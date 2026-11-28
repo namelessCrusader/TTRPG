@@ -97,6 +97,21 @@ How high the ladder reaches (RQ5) becomes: how much organised, interacting struc
 | QSG | consistent; Section 7 gives the mechanisms |
 | E8 | re-derived: Section 6 |
 
+## 8c. The library's H4 answer (2026-11-28, Library responses/2026-11-28-mark1-h4-foundation.md): what it changes
+
+- **No single real medium does it all.** None gives point charges, Z2 threads, knots AND a long-range emergent gauge field at once, for structural reasons; helium-3-A does it only below its dipole length (about 10 micrometres), and at 5 cm it behaves as an O(3) medium with no point charges.
+- **Recommended: ONE medium with THREE SECTORS.**
+  - (a) THE GAUGE SECTOR: an O(2) lattice gauge theory ("Alice electrodynamics"): each link carries a U(1) angle plus a Z2 sign. It gives the long-range field (a photon of free, designed speed), charges, and threads; a direct extension of the lab's u1rt.py. Its price: charge is defined only up to sign (carrying a charge around an Alice thread flips it; "Cheshire charge" can sit non-locally on a thread loop). The alternative is charge-2 Higgs threads with confined monopoles (continuity with RQ4). Choose one.
+  - (b) A CHIRAL ORIENTATIONAL SECTOR for knots: needs a Lifshitz (chiral) term and a pitch, as in cholesteric liquid crystals where 3D knots are stable.
+  - (c) CRYSTAL-LIKE DENSITY FIELDS for hardening: the dislocation (Nye) tensor and density with Taylor and Kocks-Mecking laws (places that harden with use).
+- **A field that reaches 5 cm must be a DESIGNED lattice gauge field**; no natural emergent field reaches the engine's scale.
+- **Polaritonic control of chemistry is about zero** for thermal equilibria and rates (contested, a factor 0.2-5 at most) and about +/-10% for photochemistry. Delete the sqrt(N) barrier claim; channel 3 is not an A2 coupling. Large chemistry control needs ORIENTED LOCAL ELECTRIC FIELDS, as in enzymes (about -144 MV/cm lowers a barrier by 7.3 kcal/mol, about 10^5 times faster), itself an anisotropic coupling.
+- **A2 restated in terms of LINEAR SOURCES**, with second-order bulk and noise terms written explicitly. Chirality does NOT vanish in homochiral matter (living tissue is homochiral, so life couples by chirality), and real granite is never exactly isotropic.
+- **Driven couplings** are cross-blocks to an explicit FUEL coordinate's affinity (C proportional to the chemical-potential difference), bounded by sqrt(lambda gamma). Mirror effect: magic changes a structure's fuel draw (casting draws on metabolism or a battery).
+- **Numerics:** an M/2-L-M/2 split with discrete-gradient and 4-bracket steps; explicit steps are stable only below 1.15 m/s.
+- **Knots** are barrier-protected (permanent at micron scale); a Q8 braid (biaxial-nematic line defects) holds about 4.5 bits; the defect tracker needs pi1 colourings.
+- Correction to the library's 2026-11-24 answer: a 3D fracton-elasticity duality exists (Pai-Pretko).
+
 ## 8b. Corrections from the library (2026-11-28)
 
 - A medium gives MODULI for free, but a GAUGE FIELD only by structure: a Fermi point (as in helium-3-A) or a Gauss-law constraint (as in spin ice). Once a gauge field emerges, its coupling and speed are themselves moduli (helium-3-A: $\gamma^{-2} = \ln(\Delta_0^2/T^2)/12\pi^2$; Wen: $c_a \sim l_0\sqrt{J g_1}$), so the field's kinetic term carries a function of the order parameter: magic's strength and speed vary with the medium's local state.
