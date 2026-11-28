@@ -60,6 +60,9 @@ with $L$ antisymmetric (waves, phase, interference, advection) and $M$ symmetric
 
 ## 6. Doorways (E8)
 
+**CORRECTED 2026-11-28 (library, responses/2026-11-28-mark1-h3-prior-work.md S4):** Maldacena-Milekhin-Popov need GAPLESS modes in a flux-threaded loop; gapped modes give Casimir energy falling as $e^{-mL}$ and hold nothing beyond their correlation length. A 1 m MATTER doorway would need a shell of about $-2.7\times10^{27}$ kg (about 1.4 Jupiter masses), short of ideal Casimir support by about $10^{43}$. What is lawful is a MEDIUM-ONLY GRAFT that passes the medium's waves, not ordinary matter, of size $L^* \sim \sqrt{N\hbar c_{\text{med}}/K}$ (quantum) or $N k_B T/K$ (thermal) with $N$ flux-threaded gapless channels and rim line energy $K$ (a 1 m graft needs about $3\times10^{14}$ quantum or $2.5\times10^{9}$ thermal channels). Built analogues exist (electromagnetic, magnetostatic, graphene and water-wave "wormholes" that route waves without changing spatial topology). The text below is the superseded first version; the owner's decision on matter doorways is pending.
+
+
 Not general relativity's wormholes held by exotic fields (phantoms are unstable; Galileon and Horndeski theories are excluded by a no-go theorem; beyond-Horndeski options are fine-tuned and superluminal). Instead: a GRAFTED ADJACENCY DEFECT of the medium, where two rings in space are identified through a thin-shell throat, held open by the negative Casimir energy of the medium's own gapped modes inside the ring (the mechanism of the Maldacena-Milekhin-Popov traversable wormholes), with the exotic stress confined to the doorway's frame. Chronology protection: the global simulation clock foliates the world (a preferred-frame, khronon-like structure), so closed timelike curves cannot form. Mass, energy and momentum are booked across the junction.
 
 ## 7. The ladder (QSG) and self-sustaining patterns
@@ -93,6 +96,14 @@ How high the ladder reaches (RQ5) becomes: how much organised, interacting struc
 | Q5.5 | re-derived: force at a distance is the medium's stress, with no running power to hold |
 | QSG | consistent; Section 7 gives the mechanisms |
 | E8 | re-derived: Section 6 |
+
+## 8b. Corrections from the library (2026-11-28)
+
+- A medium gives MODULI for free, but a GAUGE FIELD only by structure: a Fermi point (as in helium-3-A) or a Gauss-law constraint (as in spin ice). Once a gauge field emerges, its coupling and speed are themselves moduli (helium-3-A: $\gamma^{-2} = \ln(\Delta_0^2/T^2)/12\pi^2$; Wen: $c_a \sim l_0\sqrt{J g_1}$), so the field's kinetic term carries a function of the order parameter: magic's strength and speed vary with the medium's local state.
+- LORENTZ: a preferred frame leaks percent-level speed differences into ordinary physics through loops (Collins and others) unless magic waves move at exactly light's speed in vacuum, or no ordinary particle carries both charges (owner decision pending).
+- The energy bomb is confirmed independently: changing alpha by 1% costs about $1.1$-$3.9\times10^{12}$ J per kg, whatever the mechanism.
+- Vacuum energy is not a local dial (Volovik): local perturbations do not change the gravitating vacuum energy.
+- The review's statement that beyond-Horndeski wormholes are "fine-tuned and superluminal" is not what the papers say.
 
 ## 9. Open questions for the reviewer
 
