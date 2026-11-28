@@ -1,6 +1,6 @@
 # H3: effective field theory specification for MARK1's magic (draft for expert review)
 
-Draft of 2026-11-28. Status: a working hypothesis to be criticised, not a decision. Natural units ($\hbar = c = 1$) unless stated; metric signature $(+,-,-,-)$.
+Draft of 2026-11-28. Status: a working hypothesis to be criticised, not a decision. REVIEWED 2026-11-28 by an expert physicist (summary and corrections in docs/magic-science.md, "H3 REVIEW"): carriers are required, several normalisations and dimensions are wrong, operators are missing, the moduli as written contradict A2, and the reviewer proposes moving the foundation to mesoscopic non-equilibrium topological condensed matter (H4, owner decision pending). Do not use this version as is. Natural units ($\hbar = c = 1$) unless stated; metric signature $(+,-,-,-)$.
 
 ## 0. What this is and what we ask of the reviewer
 
