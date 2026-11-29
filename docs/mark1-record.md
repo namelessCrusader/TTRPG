@@ -689,3 +689,65 @@ Measured inputs, such as the size of chiral-induced spin selectivity, come from 
 9. **Coarse-graining.** Do the engine forms keep GENERIC's degeneracy conditions, or does one break G1 at its seams?
 10. **Surgery.** Is there a known local move on a rotor or string-net lattice that attaches a handle?
 11. **Early warnings.** Which automatic checks catch a G1 violation early, beyond the per-tick ledger?
+
+## 13. Reviewer reply 1 (2026-11-29) and what it changes
+
+The reviewer's reply is references/mark_1_reply_1.md. "Main session" marks points this session added or corrected.
+
+**Decided:**
+- **D8 (owner, with the reviewer): one carbonation law.** The pore-diffusion law becomes the only carbonation law and the surface law is deleted. Dense lime forms its skin and stalls.
+- **The check that goes with D8.** The skin is only about 1-2 mm thick, far thinner than a 5 cm cell, so the law must resolve it on exposed faces (the surface node below).
+- **A library request was sent** for measured lime carbonation rates (Library requests/2026-11-29-mark1-lime-carbonation.md).
+
+**Adopted into the plan.** These are technical; each lands in the wave named.
+- **A surface node on exposed faces.** A 1-D sub-cell node of about 1-2 mm on exposed solid faces: the thermally thick surface that fire models use. It makes ignition independent of the cell size, and it also holds the lime skin.
+  - Main session: the engine already has this primitive, as persistent skin faces for bodies and thin-heat records for thin things. So this is one face-node law extended to every exposed face, active only where the heat flux matters.
+  - PROPOSED: the first slice lands with D8's carbonation lane and is extended to ignition in 15e.
+- **Gas flow (the reviewer's input to D9).**
+  - Refit the burn law to the real flow.
+  - Add a subgrid eddy viscosity and a wall-shear (log-law) drag.
+  - Compile the advection and projection kernel.
+  - Main session: FDS 6's default turbulence closure is Deardorff's model, with constant Smagorinsky as an option, plus a log-law wall model. Also check each calibration fire's plume resolution (FDS's D*/δx guidance), because the overheating at 0.6 m may be under-resolution rather than missing mixing.
+- **Performance.**
+  - Fused, compiled kernels for the dense grid passes (heat, gas, light, magic). These passes are memory-bound, so fusion (fewer passes over memory) is what helps; wave 15 batch 2 found that Rust alone gained nothing.
+  - Sparse active bricks (16³, in the style of OpenVDB) for fields that are zero almost everywhere, alongside the chunk interface (EA5).
+  - Parallel tests: xdist, plus the slot pool from the architecture audit.
+  - Main session: the 25 ms tick is not a hard real-time limit (EA7). Heavy ticks slow the clock only when play is watched live; paused or turn-based play pays nothing. Also, the 26.0 ms figure was measured on a loaded machine. The concern about headroom stands.
+- **Architecture.** New domains (15d light, 16a and 16b, magic) are built as composed subsystem objects behind narrow typed interfaces, like src/mind, not as more mixins. This fits the staged law registry already decided.
+- **Conservation.** Float64 stays, with mass and fluid next. Add compensated (Kahan) summation or delta buffers wherever tiny fluxes add into huge pools.
+- **Light (15d).** Use hierarchical patch clustering or hemisphere ray probes with temporal caching, recomputed only in chunks whose geometry changed.
+- **Stiff solids (15c).** Rods with XPBD, or Cosserat rods (Macklin, Müller and Chentanez 2016; Kugelstadt and Schömer 2016). MPM keeps soft, granular and shattered matter.
+- **Splitting.** Strongly coupled actors are solved together in one Strang-split or locally coupled substep, not across distant stages of the tick.
+- **Four invariant tests for every wave,** not only magic:
+  1. Total entropy never falls in isolated runs.
+  2. Uniform resting matter gives zero net flux.
+  3. A closed cycle yields no net work.
+  4. A half-timestep audit of the seams between laws.
+- **Minds: the thirst paradox.** Two likely mechanisms:
+  - goal chattering with no commitment, so the mind starts toward water, switches, and never refills;
+  - drink acts that fail or come up empty, together with delayed credit.
+
+  First look at the trace of one fatal night. Then consider short model-based rollouts (3-5 steps) and commitment: options for temporal abstraction (Sutton, Precup and Singh 1999), or active inference.
+  - Main session: commitment must stay generic (temporal abstraction, a learned persistence), never an act-level rule, by the owner's principle.
+- **Magic.** See the review entry in docs/magic-science.md:
+  - lab de-risking: Monte Carlo for L1-L2, Langevin, Ginzburg-Landau or phase-field-crystal dynamics for L3-L4, analytic checks for L5-L6;
+  - curves for the nonlinear transitions;
+  - M1 built on a stub of M3;
+  - body heat on before M2;
+  - surgery as a 1-handle attachment;
+  - four early-warning tests;
+  - C189 revised.
+
+**Context the reviewer asked for next.** Two items need runs, which wait for the owner's go:
+- a profile of the 26 ms idle person;
+- one fatal night's trace from mindL6.
+
+The rest are code slices that can be extracted without running anything:
+- the reaction rows, `deposit` and the matter-change gate;
+- the state layout, a material record row and the surface layers;
+- `World.step` with one shadowed mixin and the skip windows;
+- the twin protocol and the quiet detector;
+- the World, MPM and bonds handoff;
+- the mind link, perception records and the menu builder;
+- the magic lab's lattice code;
+- where M1-M7 slot into the tick.

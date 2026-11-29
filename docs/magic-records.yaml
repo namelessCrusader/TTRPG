@@ -1786,6 +1786,8 @@ nogoods:
     evidence: "LIB-h3 prior work (Collins et al. 2004): loops give percent-level frame effects unless a symmetry protects them."
   - combination: [a magic climate preset that overrides temperature, A3 and a traceable cause]
     evidence: "D7, references/reply_to_decision_7.md: heat from nowhere, and nothing in the world to find or shut off."
+  - combination: [sign-free Euclidean quantum Monte Carlo, chiral twist terms or Berry phases]
+    evidence: "references/mark_1_reply_1.md: such terms break sign-free Monte Carlo; L3-L4 use classical or semiclassical Langevin, TDGL or phase-field-crystal dynamics instead."
 
 coupled_blocks:
   - block: B1-root
@@ -1846,3 +1848,4 @@ case_revisions:
   - {case: C46, date: 2026-11-29, change: "granite rune: from does nothing to practically nothing (granite leftover about 1%, unaligned)", trigger: D4}
   - {case: T4, date: 2026-11-29, change: "R0 target: bulk matter from silent to nearly silent, with leftovers explicit (exact silence is physically impossible, LIB-h4)", trigger: D4}
   - {case: C24, date: 2026-11-29, change: "teleport: from impossible in the base world (pack only) to impossible without a far mouth; possible through a carried ring pair", trigger: D5}
+  - {case: C189, date: 2026-11-29, change: "magic and light timing: same top speed within about 1e-3 (loop split of unequal matter), not exactly equal", trigger: REVIEW-1}
