@@ -1271,6 +1271,69 @@ records:
   - RQ3
   - RQ4
 
+- id: D2
+  statement: 'Threads are charge-2 (superconductor-like): half-quantum threads, sensing by wave interference, monopole bead-chains; Alice threads rejected as default and not built now; handedness-inverting
+    chiral loops instead.'
+  rests_on:
+  - D1
+  - RQ4
+  - R0
+  - Q5.1
+  - TOWER
+  status: settled
+  entrenchment: 5
+  decides:
+  - C154
+  - C155
+  discriminates: Alice (b) fails R0 T10 (no Meissner borders), Q5.1 (mixing inconsistent with exact charge conjugation) and voxel bookkeeping; building both (c) is scope creep
+  cost: none beyond RQ4; Level 0 must reproduce charge-2 pairing
+  would_reopen_if: Level 0 prefers an Alice-type breaking pattern
+  rederived_under_FQ1: 'yes'
+  history:
+  - '2026-11-29: owner chose (a) with the expert caveats (references/reply_to_decision_2.md)'
+  label:
+  - A1
+  - A2
+  - A3
+  - A4
+  - A5
+  - A6
+  - A7
+  - A8
+  - D1
+  - FQ1
+  - H1
+  - H2
+  - H4
+  - LAB-R2.1
+  - LIB-emergent-media
+  - LIB-frameworks
+  - LIB-principles
+  - LIB-science
+  - METHOD-CHANGE
+  - MS1
+  - MS2
+  - MS3
+  - Q0
+  - Q1.0
+  - Q1.1
+  - Q1.2
+  - Q2.1
+  - Q2.4
+  - Q3.1
+  - Q3.3
+  - Q4.1
+  - Q4.2
+  - Q5.1
+  - Q5.5
+  - QSG
+  - R0
+  - RQ1
+  - RQ2
+  - RQ3
+  - RQ4
+  - TOWER
+
 # ---------------------------------------------------------------- NOGOODS
 
 nogoods:
@@ -1312,6 +1375,8 @@ nogoods:
 # ---------------------------------------------------------------- COUPLED BLOCKS (design structure matrix)
 # Every decision record sits in exactly one block. A block is a set whose members depend on each
 # other; "guessed" marks the dependency I (not the owner) assumed, to be treated as provisional.
+  - combination: "Alice threads together with mixing to electromagnetism, or with Meissner (sharp-bordered) dead zones"
+    evidence: "expert reply to D2 (references/reply_to_decision_2.md): Alice threads need exact magic charge conjugation, which the mixing breaks (loops trapped on domain walls); a pure Alice phase leaves the magic field unbroken (no Meissner screening)"
 coupled_blocks:
   - block: B1-root
     members: [METHOD-CHANGE, FQ1, FQ2, FQ3, RQ1, RQ2, RQ3, RQ4, Q1.0, R0, H1, H2, LAB-R2.1]
