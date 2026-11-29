@@ -14,6 +14,8 @@ The axioms of `docs/magic-science.md` section 1 stand. A2 is restated as a DEFIN
 
 ## 2. The medium
 
+> **LORENTZ CHOICE DECIDED 2026-11-29 (D6, docs/magic-science.md):** one top speed c for all massless waves (magic, light, gravity), with equal electromagnetic and magic speeds protected by an exchange symmetry of the two gauge branches at Level 0, broken softly; the global clock's leak is bounded by MARK1's own resolution.
+
 A single multi-component order parameter $\Psi(\mathbf x, t)$ fills space. Its order-parameter space $\mathcal R$ (the manifold of equivalent ordered states) is the main open choice. Candidates, each a real material that physicists understand well:
 
 | Candidate | Order parameter | Why it is a candidate |

@@ -1568,6 +1568,85 @@ records:
   - RQ4
   - TOWER
 
+- id: D6
+  statement: All massless waves (magic, light, gravity) share one top speed c; slowness only from mass, matter and frequency. Equal speeds by an exchange symmetry of the two gauge branches at Level 0, broken
+    softly. Dodgeability from trigger-versus-consequence speed, ring-up, aim-lock, precursors and massive packets; the slow-air pack is a cutoff in air, never a flat index.
+  rests_on:
+  - Q4.2
+  - Q5.1
+  - D2
+  - D5
+  - TOWER
+  status: settled
+  entrenchment: 4
+  decides:
+  - C183
+  - C184
+  - C185
+  - C186
+  - C187
+  - C188
+  - C189
+  discriminates: a slower vacuum speed makes fast electrons radiate magic (metals hum, lightning glows); a faster one buys nothing on one planet and leaks most; letting Level 0 decide gives each wave its
+    own speed (Collins et al. 2004)
+  cost: one exchange symmetry at Level 0 (gravity's speed stays one tuned condition); the leak bounded by MARK1's own resolution
+  would_reopen_if: the lab finds the softly broken exchange symmetry gives a speed split above the engine resolution, or the twin partners cannot be kept heavy
+  rivals:
+  - 'b'': a moderately slower vacuum speed (needs a floor near c: fast electrons)'
+  rederived_under_FQ1: 'yes'
+  history:
+  - '2026-11-29: owner answered with the expert reply (references/reply_to_decision_6.md); main-session nuances: ring-up as stored energy over power, the cutoff law is Q4.2''s own, the exchange symmetry
+    breaks at one loop with unequal matter (MARK1 bound, Holdom/Foot precedent), gravity outside the multiplet, the rival''s floor raised'
+  label:
+  - A1
+  - A2
+  - A3
+  - A4
+  - A5
+  - A6
+  - A7
+  - A8
+  - D1
+  - D2
+  - D3
+  - D4
+  - D5
+  - FQ1
+  - H1
+  - H2
+  - H4
+  - LAB-R2.1
+  - LIB-emergent-media
+  - LIB-frameworks
+  - LIB-principles
+  - LIB-science
+  - METHOD-CHANGE
+  - MS1
+  - MS2
+  - MS3
+  - Q0
+  - Q1.0
+  - Q1.1
+  - Q1.2
+  - Q10
+  - Q2.1
+  - Q2.2
+  - Q2.4
+  - Q3.1
+  - Q3.3
+  - Q4.1
+  - Q4.2
+  - Q5.1
+  - Q5.2
+  - Q5.5
+  - QSG
+  - R0
+  - RQ1
+  - RQ2
+  - RQ3
+  - RQ4
+  - TOWER
+
 # ---------------------------------------------------------------- NOGOODS
 
 nogoods:
@@ -1627,6 +1706,12 @@ nogoods:
     evidence: "D5: lattice spacing sets the emergent constants, so stretched space changes physics inside (the energy bomb again)."
   - combination: [a doorway gate set by raw energy density, G4 extreme environments]
     evidence: "D5: the core, lightning and the sun would sprout doorways; the gate is organisation (a ring with a magic flux winding)."
+  - combination: [a slow-air pack by a flat huge refractive index, A2 and no Cherenkov static]
+    evidence: "D6, references/reply_to_decision_6.md: an index of about 6 million couples air massively and makes warm air and arrows radiate magic; use a cutoff instead."
+  - combination: [a vacuum top speed for magic below fast electrons' speeds, quiet metals and lightning]
+    evidence: "D6: conduction electrons (about 1,500 km/s) and lightning's runaway electrons (near c) would emit magic Cherenkov radiation."
+  - combination: [independently set wave speeds on a global-clock lattice, no preferred-frame leak]
+    evidence: "LIB-h3 prior work (Collins et al. 2004): loops give percent-level frame effects unless a symmetry protects them."
 
 coupled_blocks:
   - block: B1-root
