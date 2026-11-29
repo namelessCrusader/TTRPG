@@ -1485,6 +1485,89 @@ records:
   - RQ4
   - TOWER
 
+- id: D5
+  statement: 'Doorways are local topological surgery on a fixed 3D Level-0 lattice: inside a strongly organised ring, two adjacent discs are stitched through a conserved bundle of handle links; mouths are
+    born together and one is carried away. Matter passes; tolls, field threading and chronology fall out; pockets borrow volume. The engine form is paired ports transferring every conserved flux.'
+  rests_on:
+  - A6
+  - TOWER
+  - D1
+  - D4
+  - Q10
+  - QSG
+  status: settled
+  entrenchment: 4
+  decides:
+  - C24
+  - C143
+  - C144
+  - C175
+  - C176
+  - C177
+  - C178
+  - C179
+  - C180
+  - C181
+  - C182
+  discriminates: full quantum graphity fails stable 3D space (Chen and Plotkin 2013) and frays (disordered locality); waves-only (b) and no doorways (d) lose about 20% of wanted magic; engine-only ports
+    (c) break Choice A as a foundation
+  cost: a surgery move and a handle-link bundle in Level 0; a mouth-glide move; paired ports in the engine
+  would_reopen_if: the lab cannot make surgery local and stable on the fixed lattice, or natural extremes (G4) trigger it, or emergent gravity fails around a handle
+  rivals:
+  - 'F: a 4D bulk with a bridge through the fourth direction (Maldacena and Milekhin 2021 in spirit)'
+  rederived_under_FQ1: 'yes'
+  history:
+  - '2026-11-29: owner answered with the expert reply (references/reply_to_decision_5.md), option E over the main session''s (a); main-session nuances: fixed throat length, mouth glide with drag, gate by
+    organisation (G4), closing resisted by bonds, pockets borrow volume (stretching rejected), exact handle count'
+  label:
+  - A1
+  - A2
+  - A3
+  - A4
+  - A5
+  - A6
+  - A7
+  - A8
+  - D1
+  - D2
+  - D3
+  - D4
+  - FQ1
+  - H1
+  - H2
+  - H4
+  - LAB-R2.1
+  - LIB-emergent-media
+  - LIB-frameworks
+  - LIB-principles
+  - LIB-science
+  - METHOD-CHANGE
+  - MS1
+  - MS2
+  - MS3
+  - Q0
+  - Q1.0
+  - Q1.1
+  - Q1.2
+  - Q10
+  - Q2.1
+  - Q2.2
+  - Q2.4
+  - Q3.1
+  - Q3.3
+  - Q4.1
+  - Q4.2
+  - Q5.1
+  - Q5.2
+  - Q5.5
+  - QSG
+  - R0
+  - RQ1
+  - RQ2
+  - RQ3
+  - RQ4
+  - TOWER
+
 # ---------------------------------------------------------------- NOGOODS
 
 nogoods:
@@ -1536,6 +1619,14 @@ nogoods:
     evidence: "references/reply_to_decision_2.md and reply_to_decision_4.md: kinetic mixing needs C_M broken; exact C_M leaves lightning and plain coils powerless (against Q5.1)."
   - combination: [an enzyme-scale electric field projected through open air, catalysis at a distance]
     evidence: "D3, references/reply_to_decision_3.md: air breaks down at about 0.03 MV/cm; such fields exist only within angstroms of a pocket or surface."
+  - combination: [unconstrained dynamic adjacency (full quantum graphity), stable flat 3D space]
+    evidence: "D5, references/reply_to_decision_5.md (Chen and Plotkin 2013): superextensive link entropy keeps such graphs disordered or freezes them into 2D surfaces with handles."
+  - combination: [a ring that only lowers long-range link cost locally, clean paired doorways]
+    evidence: "D5: such a ring sprouts random links (disordered locality); mouths must be born together as one conserved bundle."
+  - combination: [a pocket space made by stretching lattice links, fixed physics inside]
+    evidence: "D5: lattice spacing sets the emergent constants, so stretched space changes physics inside (the energy bomb again)."
+  - combination: [a doorway gate set by raw energy density, G4 extreme environments]
+    evidence: "D5: the core, lightning and the sun would sprout doorways; the gate is organisation (a ring with a magic flux winding)."
 
 coupled_blocks:
   - block: B1-root
@@ -1595,3 +1686,4 @@ case_revisions:
   - {case: C33, date: 2026-11-24, change: "dice: caution that information governs order and luck, never energy budgets", trigger: LIB-science}
   - {case: C46, date: 2026-11-29, change: "granite rune: from does nothing to practically nothing (granite leftover about 1%, unaligned)", trigger: D4}
   - {case: T4, date: 2026-11-29, change: "R0 target: bulk matter from silent to nearly silent, with leftovers explicit (exact silence is physically impossible, LIB-h4)", trigger: D4}
+  - {case: C24, date: 2026-11-29, change: "teleport: from impossible in the base world (pack only) to impossible without a far mouth; possible through a carried ring pair", trigger: D5}

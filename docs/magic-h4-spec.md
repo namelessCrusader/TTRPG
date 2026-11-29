@@ -62,6 +62,8 @@ with $L$ antisymmetric (waves, phase, interference, advection) and $M$ symmetric
 
 ## 6. Doorways (E8)
 
+> **DECIDED 2026-11-29 (D5, docs/magic-science.md):** local topological handle surgery on a fixed 3D Level-0 lattice, gated by organisation; mouths born together, one carried away; matter passes; pockets borrow volume; the engine form is paired ports transferring every conserved flux. Rival kept: a 4D bulk bridge. The text below is history.
+
 **CORRECTED 2026-11-28 (library, responses/2026-11-28-mark1-h3-prior-work.md S4):** Maldacena-Milekhin-Popov need GAPLESS modes in a flux-threaded loop; gapped modes give Casimir energy falling as $e^{-mL}$ and hold nothing beyond their correlation length. A 1 m MATTER doorway would need a shell of about $-2.7\times10^{27}$ kg (about 1.4 Jupiter masses), short of ideal Casimir support by about $10^{43}$. What is lawful is a MEDIUM-ONLY GRAFT that passes the medium's waves, not ordinary matter, of size $L^* \sim \sqrt{N\hbar c_{\text{med}}/K}$ (quantum) or $N k_B T/K$ (thermal) with $N$ flux-threaded gapless channels and rim line energy $K$ (a 1 m graft needs about $3\times10^{14}$ quantum or $2.5\times10^{9}$ thermal channels). Built analogues exist (electromagnetic, magnetostatic, graphene and water-wave "wormholes" that route waves without changing spatial topology). The text below is the superseded first version; the owner's decision on matter doorways is pending.
 
 
