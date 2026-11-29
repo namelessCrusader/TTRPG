@@ -1,0 +1,691 @@
+# MARK1: the record so far
+
+Status 2026-11-29. Written for the owner and for review by the consulting physicist. It records what has been built for the voxel engine and the learned minds, the decisions behind them, where each stands, and how magic will be built on top.
+
+Sources: docs/voxel-roadmap.md (entries 1-108), the build records of waves O to 15 (kept outside the repo), the decision log, the code in src/voxel, the lab, and docs/magic-science.md. Numbers are the sources' own. "(u)" marks a number the sources flag as unverified.
+
+**Contents**
+1. What MARK1 is
+2. The rules the engine is built by
+3. The engine's architecture today
+4. What the engine simulates, by domain
+5. How the engine is verified
+6. History, phase by phase
+7. Performance
+8. Known gaps and open defects
+9. Current state and what comes next
+10. The learned minds
+11. Magic: the decisions and the implementation plan
+12. Questions for the reviewer
+
+---
+
+## 1. What MARK1 is
+
+MARK1 is a solo substitute for a tabletop RPG, which the owner plays alone. It is non-commercial. It has three parts:
+- a **voxel world with conserved physics** (the engine);
+- **characters run by learned minds**;
+- **magic added as physics**, not as rules.
+
+A small language model handles only the player's input and the narration. The latency budget is 6 GB of VRAM, and reactive play costs zero model calls for non-player characters.
+
+| Item | Value |
+|---|---|
+| Cell | 5 cm (see the note below) |
+| Tick | 25 ms (`TICK_S = 0.025`) |
+| Engine code | src/voxel: 167 modules, 83,528 lines |
+| Tests | 225 files; last green full suite 5,188 passed, 0 failed (snapshot base26) |
+| Repository | public; branch sim-waves-9-13 |
+
+The note on cell size: every working scene runs at 5 cm (56 call sites pass `voxel_cm=5`). But `World.__init__` still defaults to `voxel_cm=10`, and sim.py's top docstring still says 10 cm. Both are stale and should be fixed.
+
+## 2. The rules the engine is built by
+
+**The rulings (case law; docs/rulings.md):**
+- **Ruling 1: model the cause, not the case.** The stopping rule: model a quantity explicitly at the moment two cases the owner wants to differ would otherwise come out the same.
+- **Ruling 2: read continuous fields, not binary questions.** Objects declare how they were built, and tables must not hide cases.
+
+**Working principles:**
+- **Ask the flesh.** Read where the matter is, not the intention or a flag.
+- **Who looked?** Every field a mind reads must be perceived. There is no god channel; the old omniscient floor channel was removed.
+- **Detail follows consequence, not distance** (2026-09-13). When a local act needs information from, or changes, something running coarse, the smallest affected area is promoted to fine detail.
+- **The simulation is authoritative.** Learning belongs only at the menu seam (2026-09-09).
+- **Optimise first** (2026-10-10). An exact speedup is applied once the goldens are the same. An approximation is applied only if the facts are kept.
+
+**The owner's standing rules:**
+- **Model real life as closely as we can,** with the fewest primitives, similar interfaces and replaceable insides, and one physical-interaction interface rather than a hundred special ones (2026-11-21).
+- **Causation only:** x affects y only if they share a cause or y depends on x (2026-11-20).
+- **Every joule and every gram is booked.** Effort comes from the body (dials plus history plus state), never from a fixed constant or a trait flag.
+- **Every law on in every world.** A gate flips for every world once it is measured under its cost ceiling, and each flip is a declared golden difference (W15-Q8, 2026-11-21).
+- **One connected world:** mixins plus gates, with no new World subclasses (2026-11-20).
+- **Every number carries its origin.** The tags are WORLD, MEASURED, DERIVED, DECLARED and GUESS; later modules use (v) read, (k) from memory and (u) unverified.
+- **Every special thing acts through existing laws,** including magic, monsters and the "System" of LitRPG fiction: it is a source acting through laws that already exist, never a special case (roadmap 95).
+- **Other engines are a source of ideas, not code,** unless their licence allows the code. Powder Toy and OpenWorld are ideas only. The MPM solver is ported from Hu et al. (2018) and the Taichi examples (MIT and Apache licences).
+
+## 3. The engine's architecture today
+
+**The World.** One class built from a chain of mixins (the architecture audit counts 38, with 35 shadowed names), among them:
+- outside, lazy laws, heat history, reactions and Fick transport in solids;
+- humidity, layers, mechanisms and fields;
+- fluids, heat, air and support;
+- bodies, skeleton, pose and persons;
+- physiology, senses, motion, hands and will;
+- ledgers, things, events and perception.
+
+**State.** Dense numpy lattices over (x, y, z), with z up: material id, solid mass, fluid id and volume, thermal energy E (float64 since wave 15 batch 3), smoke, O2 and more. Temperature is derived as T = 20 + E/C. Sparse and lazy state sits beside the lattices: wood species and bound-water pools, the layer pool, the mixture table, gas stores, records of things thinner than a cell, bodies, and each person's Mind.
+
+**The tick** (`World.step`) runs a hand-ordered list:
+1. The tick-start hooks and the slow-time scheduler.
+2. Particle (MPM) matter comes off the lattice and is stepped.
+3. Bodies.
+4. Fluid flow, stirring and hydrostatic head.
+5. Grips, footing, support and torque.
+6. MPM matter goes back on the lattice.
+7. Ignition.
+8. Inside the hot window: conduction, thermal-shock cracking and the outdoor laws.
+9. Airspace labelling.
+10. Burning, boiling and melting.
+11. Acid.
+12. Smoke.
+13. Oxygen.
+14. The pneumatic field.
+15. Identity, bleeding and the slow chemistry of the living.
+16. Perception, will (decisions and reflexes), pose and joints.
+17. Thermostats.
+18. The tick-end hooks.
+
+**Exact skipping.** Laws run only where something can happen: the hot window, the oxygen box, sleeping airspaces and sleep regions. Each skip has a guard test proving it changes nothing, and `skip_quiet=False` runs everything.
+
+**Data, not code.** Numbers live in data files:
+- one SI row per material (matrec.py);
+- the species registry and the mixture tables;
+- reaction rows (rxn.py, run by one adapter);
+- body sheets, the climate record, wood species and steel data.
+
+No craft word appears in the engine. Crafts are proved from general laws.
+
+**Events and causes.** Every event is a typed record with an actor and a cause, and `why()` walks the chain. Every decision is an event. Things have ids and names ("the haft of the axe"). Perception writes records into each mind, and beliefs keep the event that made them.
+
+**The books** (ledgers.py). 27 ledger terms covering mass, energy, volume and both together. Each term has an owner, a list of modules allowed to write it, and a sign convention.
+- There is one road for a joule from an act into the world (`deposit`).
+- The one-flow rule: an act books either the actor's work or a release, never both.
+- A matter-change gate moves a cell's heat with its matter.
+- A strict lint holds every energy write to a listed writer.
+
+**The switch ledger** (switches.py). 208 rows: 38 gates, 109 crutches (stand-ins kept until a general law replaces them), 58 estimates and 3 permanent rows. Each row has an owner, a reason, a "deleted when" condition and a probe, and a test fails on any row that breaks these rules.
+
+**Slow time.**
+- A scheduler, plus a quiet detector that proves stillness by comparing whole-state digests before and after one real period.
+- Closed forms, plus twins that apply a law's own recurrence at jump time.
+- A harness that grades each twin EXACT or APPROXIMATE against a stated drift budget.
+
+**Lazy exact speedups** (memos and windows), with an audit mode that recomputes the full answer and fails on any difference.
+
+**The seams to other solvers:**
+- MLS-MPM in src/mpm, compiled with numba, for matter off the grid;
+- bonds in src/bonds, for things that must part;
+- the mind link (src/voxel/mindlink.py), which makes a World a backend for src/mind.
+
+**The other packages:**
+- src/mind is the world-free mind interface;
+- src/rooms is the inn, a second backend;
+- src/core is an older core, now frozen;
+- src/play, the play loop, is planned and not yet built.
+
+## 4. What the engine simulates, by domain
+
+Status tags: **on** (every world), **off** (built, gated off), **per-world** (opt-in by design), **stand-in** (a crutch with a "deleted when").
+
+### Matter and materials
+- **Materials** as SI rows: woods by species and grain, stone, iron and steel, flesh, glass, ash and char, tin, lead, the lime family, rope, soil and grass, and others.
+- **Porosity** is derived from how full a cell is, and so is span strength. Burning wood opens up as it thins.
+- **Mixtures:** water activity, boiling-point rise, freezing-point drop, Raoult and Van Laar distillation (a pot enriches spirit with no still code), alloys, slags, eutectics, solubility, Henry's law, pH, and gas-solid equilibria. **On.**
+- **Records** for things thinner than a cell. **Thin surface layers** (soot, dew, mud, blood) with exact mass and energy. **On.**
+
+### Heat
+- **Conduction** with T⁴ radiation, the radiation computed every 6 ticks.
+- **One surface heat-transfer coefficient,** including the boiling curve and a Churchill-Usagi blend of natural and forced convection.
+- **Thin plates** with their real area.
+- **Energy in float64,** which made closure about 1,000 times tighter and moved no fact. **On.**
+- **A sealed room** as one radiant star.
+- **Steel's heat history:** quench, temper and temper colours, using the Andrews, Koistinen-Marburger, Hollomon-Jaffe and Scheil laws. **On.** The quench film collapse constants are (u).
+- **Gap:** the sun heats nothing, and light does not exist yet (wave 15d).
+
+### Fire
+- **Combustion** uses each airspace's own oxygen.
+- **Flame temperature** is derived from the fuel and air (wave 12; the old fixed ceiling is gone), with Heskestad flame height.
+- **Ceiling heating** is capped by the flame temperature.
+- **Oil** cannot pass its fire point.
+- **The forge** sees its bed as a cavity, and the bellows is a case of the general push law. The bed reaches 1,010 °C in 10 s against 746 °C on natural draught, which is still short of a real 1,100-1,300 °C.
+- **Four fire calibrations** were fitted while the gas-flow stand-ins were in place: sealed-room O2, a spill beside a pool, a bucket on a crib, and crib spread.
+- **Open:**
+  - gas-phase combustion: fuel vapour, flash point as the lower flammability limit, smouldering and room pressure (wave 15e);
+  - the water-on-burning-wood test sits on a knife edge (33 s against a 30 s limit).
+
+### Gases and air
+- **Air:**
+  - a coarse pneumatic field of 4-voxel cells;
+  - airspaces with two-zone oxygen stirring;
+  - smoke transport, ignored below 10⁻⁶ g, where its mass is still counted;
+  - a store of named gas species;
+  - sinks for breath (open air and sealed rooms).
+- **Buoyant gas flow with momentum** (semi-Lagrangian face velocities), with one push law for bellows, fans, hands and wind. It is **off**.
+  - It costs the forge +6.4 ms a tick, against a 2-5 ms ceiling.
+  - Four fire calibrations fail with it on.
+  - Against Alpert's ceiling-jet data it is within 12% at 1.0 and 1.4 m, but 1.44 times too hot at 0.6 m.
+  - Stand-ins run in its place: eddy conductivity, capped rise and the pneumatic field.
+
+### Fluids and water
+- Fluids fall, spread, find their level, fly as drops, splash and soak in.
+- Each liquid leaves a film and a retained coat.
+- Wood takes up water by its sorptivity, with its water held in two pools, free and bound.
+- **Humidity is in every world, set by the scene's setting** (arid 0.10, indoor 0.40, temperate 0.50, damp 0.75, humid 0.90; the values are a judgement). **On.**
+- Vessels, pipes and siphons.
+- Blood is the ninth fluid.
+- **Gap:** liquids have no momentum.
+
+### Chemistry
+- **Reaction rows:**
+  - calcining, slaking and carbonating lime;
+  - fermenting, by a Monod and Pirt yeast law, with its heat (501 J/g glucose) checked by Hess's law;
+  - vegetable tanning.
+- **Fick transport in solids:** tannin, salt, sugar and ethanol, CO₂ in pore air, and wood's bound water.
+- Both start themselves wherever there is matter to act on. **On.**
+- Acid attacks at measured rates.
+- **Open:** whether plaster carbonates through its pores by default (owner call D8).
+
+### Solids and structure
+- **Support** by slack relaxation. Hanging from above needs a tension bond (a hand), so a ceiling is not a hook. Span depends on how full the cells are.
+- **Toppling and falling:** torque and toppling, falling with drag and substeps.
+- **Breaking:**
+  - impacts paid against Charpy-class toughness;
+  - shattering (shards rest and hold nothing);
+  - thermal-shock cracking.
+- **Wear and joining:**
+  - edge wear and pair friction;
+  - beam and arch checks;
+  - joinery, fasteners and locks.
+- **Mechanisms:** doors, latches, bars and springs, plus stairs and routing.
+- **The damage law is built and off.**
+- **MPM** for matter off the grid:
+  - free fall matches ½gt² to three decimals;
+  - the compiled solver took a 400k grid from 143 to 2 ms per substep;
+  - the fused substep is bit-exact.
+- **Bonds** for things that must part (trees and leaves, rope, panes), and the continuum for impacts and flow.
+- **Gaps:**
+  - MPM stiffness is scaled by 10⁻⁴ to fit the time step;
+  - MPM's stone (8 MPa) is weaker than its wood (10 MPa);
+  - there is no granular law and no penetration law;
+  - collapse falls straight down.
+
+  Rods and an XPBD or implicit bond solver come in wave 15c.
+
+### Bodies
+- **The skeleton:**
+  - a body is a tree of segments;
+  - arms are two voxels across;
+  - the shoulder is a socket inside the body (0 of 1,089 poses leave the body in pieces);
+  - joints have two axes, with three-shear rotation;
+  - a crouch is a compression;
+  - free joints swing under gravity (the pendulum period is within 3%);
+  - bodies turn, hold poses, and sweep their volume.
+- **Balance and falling:**
+  - a balance reflex using Hof's extrapolated centre of mass, with a 90-120 ms delay drawn per person, an ankle limit, counter-rotation and a hand on a hold;
+  - slips read the floor's friction;
+  - falls are prepared for according to the warning time (owner D3);
+  - fall tables give an LD50 near 14 m and 12% mortality at 6 m (anchors (u)), with soft ground rows.
+- **Exertion comes from the body:** strike energy = force × stroke × technique × person × state. The median kick is about 115 J, the population 75-217 J, paid from the body's books at 22% efficiency. **On.**
+- **Body-on-body contact:** restitution 0.20, friction 0.5 (u). **On.**
+- **The grip law is built and off** (cost).
+- **Movement:** throwing, catching, hauling, rolling and jumping.
+- **Gaps:**
+  - the body is still a rigid stand-in, moving with a hop instead of a gait;
+  - a broken leg still bears weight.
+
+  The articulated skeleton and adult bodies come in wave 15c.
+
+### Physiology and injury
+- **Wounds** come from energy:
+  - skin parts at 0.1 J/mm²;
+  - depth is the leftover energy over about 1.5 MPa × area;
+  - armour is a layer thinner than a cell that an edge passes only by shearing a plug;
+  - the blade's direction counts.
+- **Bleeding per vessel** (**on**):
+  - clotting seals about 1 cm² a minute;
+  - pressing, binding and tourniquets work, and ischaemia weakens a limb;
+  - blood loss acts as oxygen shortage: collapse near a third lost, death past half (ATLS classes).
+- **Burns** persist on skin faces.
+- **Faints:** pain can cause one (vagal), and each person has a vasovagal dial.
+- **Breathing:** a held breath faints at 143 s and kills at 5.8 min. CO clears with a 320-minute half-life. Hypoxia follows the haemoglobin curve.
+- **First aid** as acts.
+- **Body heat:** heat nodes, thermoregulation, clothing, digestion and energetics. **Per-world,** because waking it costs +15.5 ms against a +10 ms ceiling.
+- **Gaps:** no heart or perfusion, and no pharmacokinetics (wave 15c). Healing is wave 15 batch 4.
+
+### Senses and perception
+- **Sight:**
+  - sight is optical depth (Beer-Lambert);
+  - sight through smoke depends on the ambient light;
+  - light reaches over the band from the feet to the eyes.
+- **Sound:**
+  - hearing follows the mass law (5 cm of masonry takes 50 dB);
+  - impact loudness comes from how the two materials ring (glass on stone about 105 dB, a footstep about 60);
+  - voices run from a 40 dB whisper to a 90 dB shout at 1 m, with the Lombard effect;
+  - sleepers wake at 60 dB, and the awake notice at 35.
+- **Perception records** are tied to their cause events and become beliefs.
+- **Gaps:** there is no light field yet (everything is lit), hearing is not in octave bands, and smell comes in wave 15e.
+
+### The engine side of the minds
+These are covered in section 10:
+- the menu seam;
+- actions as a grammar of limbs;
+- two-level menus;
+- batched menus;
+- the decision harvest;
+- the mind link.
+
+### Outdoors and time
+- **The climate is data:**
+  - seasons and a daily temperature curve built per solar cycle;
+  - dew point and sky temperature;
+  - ground temperature, frost, dew and pond ice.
+- **The outdoor laws:** outdoor air relaxes toward the day's temperature, surfaces radiate to the sky, and the ground is a heat reservoir. The old 0 °C floor is deleted.
+- **A world is outdoors only if it has a climate.** Decision D7 gives every world a default climate; it is not yet built.
+- **Slow time:** the scheduler, the quiet detector, night skips and twins.
+
+## 5. How the engine is verified
+
+- **Bit goldens.** 48 cases, 41 quick and 7 slow. Each one hashes the whole world, field by field, after every tick, and reports the first case, tick and field to differ.
+- **Step checks.** Each step is checked in its own sandbox: the base snapshot plus the step's own files. A step passes only if every case not declared stays the same.
+- **Fact goldens.** 48 cases and 897 facts: ignition time, flame height, temperatures, survival, time to cool, and mass and energy closure. The tolerance is the largest of three: an absolute floor, a relative share, and 1.5 × the convergence spread.
+- **The convergence harness.** It halves the tick and halves the cell. It found that ignition time depends on cell size by construction.
+- **Audits:**
+  - the switch ledger, the books, and the matter-change lint (188 writes in 72 functions brought to 0 unlisted);
+  - the lazy audit;
+  - a body fuzzer over 150 random worlds;
+  - exactness guards kept in the fast test tier.
+- **Test growth:**
+
+  | Stage | Tests |
+  |---|---|
+  | early September | about 250 |
+  | waves 1-5 | 394 → 666 |
+  | wave O | 852 |
+  | wave 11a | 910 |
+  | wave 12 | 1,037 |
+  | wave 13c | 4,818 |
+  | wave 14a | 4,911 |
+  | wave 14b | 4,986 |
+  | wave 15 batch 2 | 5,188 |
+
+  The full suite takes about 62 minutes serially under one lock.
+- **Process.**
+  - Work comes in waves of lanes that own disjoint files.
+  - Each lane is built, then checked by a sceptical verifier.
+  - Golden differences must be declared, with a before/after table.
+  - A base snapshot is taken after each wave (base13 to base26), then the wave is committed and pushed.
+
+## 6. History, phase by phase
+
+| When | What landed | Check |
+|---|---|---|
+| 2026-09-03 to 09-13 (roadmap 1-71) | Fluid fall and spread, support, torque, conduction and radiation, combustion per airspace, boiling, dissolution, smoke. Porosity from fill; mass and energy books; falling with velocity and free bodies; a body with segments, joints, poses, a crouch and balance; grip, throw, catch, haul, jump; injury; sight, hearing and belief; the menu seam. Exact speedups: a quiet room went from 98 to 1 ms. | about 250 tests |
+| 09-13 to 09-17 (72-87) | Render sweep of 23 scenes; a ceiling is not a hook; shards are pieces; two-voxel arms; the shoulder socket; ownership fixed in crowds; the decision harvest and the seam text; meanings for heard lines; giving up and baulking; a fuzzer. Bug 87 (two falling men sharing a body) left open. | 131 tests |
+| 09-17 to 09-22 (88-94) | MPM ported and the seam to it built; the old free-body protocol (about 1,000 lines) deleted. Owner: MPM is for facts, motion included; done means five broken scenes fixed. | 132 voxel + 12 MPM |
+| 09-22 to 09-28 (95-97) | Owner: non-magic scenarios first, one at a time. Wounds, bleeding, projectiles, sound; bodies turn to walk. | |
+| 10-01 to 10-03 (108) | sim.py (8,794 lines) split into about 20 mixins with identical behaviour; the golden and step-check tools; src/mind. Waves 1-5: test tiers, compiled MPM, the event core, one labeller and an id on all matter, things and names, holding by id, perception records. | 394 → 666 tests; suite 21 → 10 min |
+| waves 6-8 (October; no separate reports, landed in the big commit) | The attention law; beliefs and sightings of things; reach and adopt-on-take; the cause log; named scenes and seam v2; MPM islands; the voxel mind link and a body audit. | |
+| wave O (10-10) | Exact speedups: house 182 → 38.7 ms, fire alarm 160 → 86.7, crowd 26.9 → 9.7; the MPM fused substep (plank 77.5 → 9.4 ms). | 852 passed |
+| wave 9 (10-10) | The offline model gate (NO-GO); approach bands; bonds and continuum both kept; the breathing clock. | 832 passed (3 stale fixed) |
+| wave 10 (10-10) | Two-level menus; body ids replace claims; the fire clock and cooling. The verifier caught a second-law violation, fixed in 11a. | 886 passed |
+| wave 11a (10-16) | Ceilings heat only to flame temperature; bodies land whole (4,108 bad ticks → 1); bond softening. | 910 passed |
+| wave 11b (10-18) | Named things go to bonds; rope; walls shared across solvers; sleep regions (fire alarm 85.4 → 61.9 ms). | 926 passed |
+| wave 12 (10-30) | Scale (an idle person at 1.6M cells, 64.3 → 25.6 ms); the reflex contract and Hof balance; voice levels; flame temperature from fuel and air, Heskestad, the boiling curve; liquid films; gas flow built but off. | 1,037 passed |
+| wave 13 (10-29 to 11-01) | 163 new files: species and mixtures, records, layers, the scheduler and twins, matter processes, body heat, cold, the material record, injury, mechanisms and stairs. Four switches; the switch ledger. Committed as f487bf8 (11-08). | 4,818 passed |
+| wave 14a (11-19 to 11-21) | Gas momentum and one push law; wood soak by species and grain; sight in smoke; falls; the forge cavity; humidity everywhere. Commit b500e86. | 4,911 passed |
+| wave 14b (11-21 to 11-22) | Effort from the body; body contact; slips; hypoxia; batched menus. Commit 879f157. | 4,986 passed |
+| wave 15 batches 1-2 (11-22 to 11-24) | Lazy MPM arrays; one surface coefficient; the crowd kernel; the reaction runner and Fick transport; smithing heat history; doors as menu rows and route edges; bleeding per vessel; burns on skin faces; fall preparation; the sealed-room star; the twin harness; quench film. Commit 006b4bb, snapshot base26. | 5,188 passed |
+| wave 15 batch 3 (11-24, uncommitted) | The convergence harness and fact goldens; the matter-change gate and lint; stairs fixes; fermentation and pore carbonation; thin plates, real convection, float64 energy; blade direction and first aid; the energy-hole sweep (7 of 8 closed); the default-on flips. Gas flow was tried on for every world and re-gated off. | lanes green; no full suite on the merged tree yet |
+
+## 7. Performance
+
+| Measure | Result |
+|---|---|
+| Quiet room, 317k cells | 98 → 1 ms per tick (exact skipping) |
+| 400k-cell world, early | 630 → 158 ms per tick |
+| House scene | 182 → 38.7 (wave O) → 23.0 ms (wave 14b) |
+| Fire alarm scene | 160 → 86.7 (O) → 97 (wave 10's new laws) → 61.9 ms (sleep regions) |
+| Idle person at 1.6M cells | 64.3 → 25.6 (wave 12) → 26.0 ms (14b) |
+| Crowd | 26.9 → 9.7 ms |
+| MPM | a 400k grid 143 → 2 ms per substep; plank 77.5 → 9.4 ms per tick; a felled tree at 5 cm takes 6.1 s per tick (3,261 particles, 215 substeps) |
+| Wave 15 batch 3 flips | a quiet 1.6M world got 10.6% faster; no scene slowed by more than 2% |
+| Test suite | 21 → 10 minutes (waves 1-5); now about 62 minutes serially for 5,000+ tests |
+
+## 8. Known gaps and open defects
+
+**The realism audit's ten root causes** (2026-11-22):
+1. Stiffness is paid for in time steps: MPM moduli × 10⁻⁴ and a limited bond budget.
+2. The grid is the only geometry. A cell is a mass fraction, with no surface normal or offset.
+3. Laws are built but off, with stand-ins in their place. Gas flow is the largest single error in fire scenes.
+4. One number stands where a field belongs: light, room radiation, sun, convection, smoke, sound.
+5. A rigid stand-in plays a compliant person.
+6. Physiology is closed by one scalar: no heart, no pharmacology.
+7. Rates depend on the clock and the cell size.
+8. Conservation holds by accounting, not by construction.
+9. Three solvers carry three sets of material numbers.
+10. A veto stands in place of structural analysis, and the world is one dense box.
+
+**Status of the audit's top fixes:**
+
+| Fix | Status |
+|---|---|
+| F1, gas flow | tried on for every world, still off |
+| F2, convergence and fact goldens | done |
+| F3, energy-hole sweep and matter-change gate | done; 7 of 8 holes closed |
+| F4, one material record | partial |
+| F5, rods and elastic shape-keeping | decided, not built |
+| F20, float64 energy | done |
+| The rest | scheduled in waves 15c-15e or later |
+
+**Open defects and test debts:**
+- The water-on-burning-wood test is on a knife edge. Its rewrite to the source's band (within a factor of 3, over several runs) is approved and not built.
+- Strict expected failures:
+  - the lee eddy behind a block with gas flow on;
+  - no faint at 25,000 ft;
+  - the fall force ratios of Zhang 2017.
+- Bounds loosened, to be fixed, not kept:
+  - two room-twin bounds (air rise 5% → 12%, plume layers 8% → 20%);
+  - the thin-blade limit (0.6 → 0.75);
+  - the crown-loss bound (10% → 20%).
+- Smaller defects:
+  - the MPM seam test runs dry;
+  - a one-tick transient where a body is not one lump (fuzz seed 70);
+  - an unreproduced warning in the 48-case run.
+- Bug 87 (bodies sharing cells): largely addressed by body ids (wave 10) and bodies landing whole (wave 11a). Its residue is the seed-70 transient.
+
+## 9. Current state and what comes next
+
+**Committed:** f487bf8 (waves 9-13), b500e86 (14a), 879f157 (14b) and 006b4bb (wave 15 batches 1-2), plus the magic-science documents. base26 is the last engine snapshot.
+
+**Uncommitted:** wave 15 batch 3 (about 85 files changed or new). Its end checks, the base27 snapshot, the commit and the push are paused, with base26 as the rollback point.
+
+**Gates left off,** with their measured costs:
+
+| Gate | Cost | Ceiling | Why off |
+|---|---|---|---|
+| Body heat | first person +15.5 ms; four people +20.5 ms | +10 ms, plus +3 per extra person | over by 5.5 ms |
+| Grip law | +0.2 to +0.7 ms per holder | 0.1 ms per holder | 2-7 times over |
+| Gas flow | forge +6.4 ms; fire scenes +2.8 to +3.7 ms | 2-5 ms | forge over; four fire calibrations fail; lee-eddy test |
+| Stance footprint | not measured | +0.3 ms per route | a 7-wide body could be planned through a 5-wide door |
+
+**Open owner calls:**
+- **D8:** whether plaster carbonates through its pores (one merged pore law is recommended).
+- **D9:** keep the lee-eddy expected failure, or write a wall-friction law.
+- **D10:** fix the three loosened limits.
+- **Pending a lane:** the quench-film constants, until the smithing-corrections lane.
+
+**The build order (decided):**
+1. **Wave 15 batch 3 follow-up:**
+   - the water-on-wood test rewritten to the source band;
+   - mass and fluid in float64;
+   - potential energy for lifting and climbing;
+   - then the end checks, base27, commit and push.
+2. **Then two lanes:**
+   - smithing corrections from the library's values;
+   - the default climate from each setting (D7), with every fire scene's change declared.
+3. **Batch 4, healing:** one tissue-repair law, generalising bone's callus law; infection as a population in the wound; lasting effects; fast-forward by twins.
+4. **15c, solids:**
+   - one material record for the lattice, bonds and MPM;
+   - rods plus elastic shape-keeping with XPBD or an implicit bond solver, deleting the 10⁻⁴ softening;
+   - the first slice of the articulated skeleton, and adult bodies;
+   - fractures read, and medical function records;
+   - the heart and perfusion, and pharmacokinetics.
+
+   Real-stiffness wood cannot run in 5 cm MPM (about 2,700 substeps a tick), so stiff, slender things go to rods and bonds.
+5. **15d, light:**
+   - a light field and radiant exchange on shared patches, with true darkness;
+   - natural sources: the sun with its sky, twilight and seasons; the moon with phases; stars; lightning; incandescence; bioluminescence; aurora;
+   - sight by contrast;
+   - the senses of touch, proprioception and pain.
+6. **15e, gas-phase fire:** fuel vapour, flash point, smouldering, combustion species, room pressure, and smell on the gas carrier.
+7. **16a, the primitive action layer:** built on exertion, contact and grip, with today's 28 verbs re-expressed as shortcuts, plus the body clock.
+8. **16b, knowledge and plans:** the knowledge layer and the plan cache.
+9. **Then magic** (section 11).
+
+Beside these:
+- **A playable MVP:** first on the rooms inn (a four-call session API and a narrator that sees only the character's own percepts), then on one voxel scene.
+- **The world-size interface:** designed now so it can scale to a region or a continent. A small area is built correctly first.
+
+## 10. The learned minds
+
+### 10.1 The goal and the principles
+
+The goal is characters run by minds that learn from what they live through inside the world, not by hand-written rules and not by a large language model. The plan's question (2026-10-18): "Can a character choose like a person when its choices come from what it has LIVED, and not from a sentence about its personality?" Hand-built cognitive processes are scaffolds behind a replaceable mind interface (2026-11-21).
+
+The owner's principles:
+- **The work is in the world** (2026-10-30). Select for what persists. A rich, connected, reactive world should give the behaviour, not explicit models of behaviour. "Good" is subjective (needs plus worldly hunger), so the simulation never picks between a martyr and a tyrant.
+- **No trait flags.** Cowardly, reckless or proud are descriptions computed afterwards from dials, history and current state.
+- **Blind rewards and generic learning.** The mind gets a few reward signals from the body (hunger, pain, fatigue, cold), generic learning and prediction, and a few continuous temperament dials. Patterns are written over measured quantities, never labels. The owner prefers local learning rules: Hebbian or three-factor rules, delta-rule memory, predictive coding (2026-11-21).
+- **Senses are dials** (gain, threshold, noise, delay, adaptation) that can break. Others are perceived through visible signs, never a god channel.
+- **Life experience has three parts** (2026-11-23), and experience overrides the first two:
+  - a primed childhood (priming in simpler worlds with the same laws is fine);
+  - evolved drives, separate physical drives whose urgency grows with the deficit;
+  - cultural priors from watching others and being told, which are lossy.
+  There is never an act-level rule such as "if thirsty, drink".
+- **The test is possibility, not selection** (2026-11-19). Every real behaviour must be reachable under some settings and controllable by a known dial. Measured effects from the literature become acceptance tests, not rules.
+- **Latency.** Reactive play costs zero model calls for non-player characters.
+- **The target** (AQ4, 2026-11-22). The learned mind becomes the default for every NPC once it beats the normal rules. It also needs a coarse version for off-screen play. The owner raised its priority.
+
+### 10.2 The small-language-model track, and why it moved on (August to October 2026)
+
+**Readers and choosers:**
+- Frozen small models were tried as readers and choosers (Qwen3-0.6B, then Laya, GLiClass and GLiNER).
+- They read a player's line well: Laya got intent right 60% of the time, against 10% chance.
+- None beat guessing at what a character does next.
+- Flat option lists decayed with size: 19 of 20 right at 4 options, 3 of 20 at 64.
+
+**The settled chooser** (plan v4, 2026-09-29) was GLiNER2.5-Decide (340M parameters, about 30 ms a choice).
+- It matched whatever the scene named: a named useless item was picked 100% of the time.
+- It used needs and beliefs.
+- It ignored who the character was. Removing the persona changed its score by +0.8 points, and removing the history by +0.4.
+
+**The offline model gate** (wave 9) was NO-GO: recall was 71.6% against a 95% bar.
+
+**The decision** (2026-10-18): nothing pretrained may choose actions. Models read and speak, the simulation decides, and the mind is built from the character's own life.
+
+### 10.3 The learned-mind lab (lab/mindL)
+
+**The lab's world and learners:**
+- **The world:** the inn (lab/world2), with numpy learners. No pretrained model is fine-tuned.
+- **The modules:** homeostasis (reward is the drop in weighted drive error), valence, actor-critic, habit, a world model, one model per partner, episodic memory and curiosity.
+- **The drives:** energy, safety, company, standing, wealth, rest and curiosity.
+- **The baselines,** in the same world: a contextual bandit, PPO, the hand-written rules and random choice.
+- **The tests:**
+  - L0, keeps itself well;
+  - L1, people raised alike act alike;
+  - L2, one partner treated one way;
+  - L3, betrayal;
+  - L4, drives rather than a designer's reward;
+  - L5, order effects.
+
+| Stage | What changed | Key results | Verdict |
+|---|---|---|---|
+| Round 1 (reviewed 10-29) | 300 nights, 10 seeds | Drive error: mind 0.852, rules 0.735, random 1.679, PPO 0.610. Deaths over 10 lives: mind 3, bandit 43, PPO 83, rules 110, random 808. The inner models learned (hit-back chance +0.247), but behaviour did not follow. An exploit: 18-50 provocations a night. | L0 passes weakly; L1-L5 fail |
+| Round 2 | Reprisal and wear added to the world | The exploit was closed by the world alone (70 → 1.3 provocations a night). Over 600 nights: drive error mind 0.599 against rules 0.947; deaths 2 against 111. | L1-L5 still fail |
+| Round 3 (10-30 to 11-20) | "Does the world pay?": an archetype tournament | 1 of 5 pass rules, and that one hollow. Oracle gap 0.061 (ceiling 0.130), and -0.003 after the inn fix. Luck, needs only others can meet, and stakes each left it at 1 of 5 (oracle upper bound 0.068 and 0.095, under the 0.1 bar). Delayed credit by eligibility traces moved nothing. A registry of 28 human patterns, each with a mirror "alien" pattern, was drafted (report-only). | the world does not yet reward social skill |
+| mindL4 (11-21 to 11-22) | Social value: visible signs, act meanings learned from effects, acquired concerns | Act meanings learned (9 of 9 mechanism tests). Learned worths tiny. An averaging bug was found and fixed, and an "amoral learner" found. Concerns pass synthetic controls but sit at noise in real inns. The lethal world was too deadly; its retry was underpowered; food from sources gave 0 deaths in 600 person-years. | world check still fails |
+| mindL5 (11-23) | A family inn; kin from cues, no kin flag | Rules: 2 deaths in 210 lives. Learned arms: 175 and 184 (83-88% dead by night 90). Kin care ratio 1.46, against 1.05 for rules. Root cause: the minds loaded only concern states from their coarse past, so a 30-year-old innkeeper had never learned to drink. | owner's bar not met |
+| mindL6 (11-23 to 11-24) | Drives and childhood: a separate thirst drive (Keramati-Gutkin convex reward), felt depletion, a primed childhood | Stage A: thirst deaths 89% → 67%, against 2% for rules. B1: the stepparent test fails. B2 below. | partial |
+
+**The latest result** (mindL6 stage B2): the lethal family inn, 90 nights, 15 seeds, 105 lives per arm.
+
+| Arm | Dead share | Thirst deaths | Median first-death night |
+|---|---|---|---|
+| rules | 0.019 | 0.019 | none by night 91 |
+| naive learner | 0.552 | 0.410 | 4 |
+| with childhood | 0.352 | 0.267 | 23 |
+| full (drives, childhood, culture) | 0.267 | 0.229 | 26 |
+| old childhood | 0.562 | 0.543 | 19 |
+
+**What B2 shows:**
+- Every learned arm is worse than the rules on all four food measures. For the full mind against the rules, depletion is +0.144 [+0.108, +0.181] and dead share +0.248 [+0.181, +0.314].
+- The order of effect is drives, then childhood, then culture, and none closes the gap.
+- The learned minds drink more often than the rules (8-13 against 4.8 times a night), yet still deplete, and they make about ten times fewer care acts.
+- The cause is the mind, not the world.
+
+### 10.4 Current state and next step
+
+- **The lab is idle** since stage B, which is committed (e93b589).
+- **Proposed, not started:** diagnose the full mind's thirst deaths, then retry. The diagnosis checks:
+  - its water reserve;
+  - where the water was;
+  - whether drinking was chosen;
+  - whether the felt urgency reaches the choice in time.
+
+  More childhood is not the first thing to try: B1 saw no difference between 30 and 90 nights of childhood.
+- **Caveats:**
+  - the coarse pre-history is validated only against the noise-relative yardstick;
+  - concerns sit at noise level in real inns;
+  - several constants are (u).
+- **The record so far:** learned minds have beaten the rules only on avoiding deaths in the plain inn (3 against 110, then 2 against 111), never in the lethal family inn.
+
+### 10.5 How the minds connect to the engine
+
+- **src/mind** is the world-free mind interface, using the standard library plus YAML. It imports no voxel, rooms or lab code.
+  - A backend writes its world into percepts, beliefs, self-state and options.
+  - The mind builds the menu: pre-ranked to 16 options or fewer, in a canonical order, with a "do nothing" option. It also writes the scene's description.
+  - A chooser picks. The choosers are rules, random, gated, combined, replay, the player, and a remote model.
+  - The verb catalog is src/mind/data/verbs.yaml. Menus are two-level (choose a scope, then an act) and can be batched by tournament.
+- **The voxel link** (src/voxel/mindlink.py) makes a World a backend. The world steps and calls the policy at each decision.
+  - Jobs are catalog verbs whose steps match menu rows by payload, never by label.
+  - The reflex tier makes no model calls.
+- **No learned chooser is in src yet.** A lab mind is ported only once it beats the rules. Its coarse off-screen twin is planned under the twin protocol.
+- **Waves 16a and 16b** build what the minds will act through:
+  - **16a:** the primitive action layer, habits as chunked primitive sequences, and the body clock.
+  - **16b:** the knowledge layer (typed beliefs and records) and the plan cache. In the plan cache, a model proposes a plan built only from existing actions, the simulation runs it and checks it against the intent and the books, and the plan is cached with re-adjudication. A plan that cannot be built marks a missing general law.
+
+## 11. Magic: the decisions and the implementation plan
+
+### 11.1 What magic is
+
+Magic is one change to physics: a mind can move energy and momentum at a distance through a medium, and every joule is booked.
+
+The owner's aim is as many magical things as possible that don't contradict each other, so coverage comes first, then minimality. When a wanted kind of magic doesn't fit, it goes through four checks, in order:
+1. Does it emerge on its own?
+2. Does a bounded version fit?
+3. What is the smallest revision to the theory?
+4. Only if an axiom must change does it become an optional pack.
+
+The walk that settled the theory, one question at a time, is in docs/magic-science.md. Its records are in docs/magic-records.yaml (77 records and 30 combinations known to be impossible), and its case bank runs to C193.
+
+### 11.2 Three levels, each derived from the one below
+
+| Level | What it is | Where it runs |
+|---|---|---|
+| 0, the constitution | One microscopic energy rule on a fixed 3D lattice, seeded from Levin and Wen's rotor and string-net model. It has two gauge branches, ordinary electromagnetism and magic, related by an exchange symmetry. It also has the chiral and crystal-like orders and one local surgery move. | lab/magicL, offline |
+| 1, the effective theory | The target sheet: fields, carriers, the charge-2 condensate and the couplings, with every constant a formula of Level 0's few parameters. | derivation plus small lab boxes |
+| 2, the engine | GENERIC form on the 5 cm grid: a quasi-static near field, ray-marched pulses, a Ginzburg-Landau border layer, knots as discrete objects, sparse thresholded scars, paired ports for doorways. | src/voxel |
+
+**Rules that bind every level:**
+- **The Golden Verification Loop.** Any failure is fixed at Level 0, never by patching Level 1.
+- **The offline boundary.** The lab exports about ten calibrated constants, with error bars, into the engine's tables. Until then the engine uses provisional values, which are marked in the switch ledger.
+- **No blocking.** Engine slices use the effective form as a contract.
+- **Magic reads and writes ordinary physics only through declared ports.**
+- **Guardrails G1-G7:**
+  - G1: one energy functional, with no one-way rules;
+  - G2: closed-loop exploit tests;
+  - G3: no ghosts;
+  - G4: extreme natural environments;
+  - G5: verify in 3D;
+  - G6: robust regimes;
+  - G7: the grid's speed limit.
+
+### 11.3 The decisions and their engine forms
+
+| Decision | What was decided | Engine form | Cases |
+|---|---|---|---|
+| D1 the medium | One substrate with three sectors: gauge (the field, waves, charges, threads, borders), chiral orientational (stable knots) and crystal-like (places that harden with use). Hardening has thresholds: elastic, plastic, cataclysmic. Loops must be semi-closed with an output port, and mismatch leaks. | a field solver, discrete knot objects, sparse scar records | C147-C153 |
+| D2 threads | A charge-2, superconductor-like condensate: sharp borders by screening, and quantised flux tubes. Alice threads are rejected. A thread is sensed by wave interference. Handedness-inverting loops come from the chiral sector. | a Ginzburg-Landau field (charge 2); tubes pinned to engravings | C154-C155 |
+| D3 chemistry | Three local mechanisms: pocket and surface oriented fields with alignment; redox and charge shuttling at 1-3 V; spin-state and resonant-mode driving. No varying constants, and no thermal polaritons. | rate and barrier terms on the existing reaction rows | C156-C160 |
+| D4 arrangement, not bulk | Ordinary matter couples only through the weak electromagnetic link and a spin-and-shape coupling. The medium's bandwidth filters out incoherent heat. Leftovers are explicit at their natural size. Handedness enters through chiral-induced spin selectivity. Living tissue keeps a metabolic spin activity that stops at death. Fuel draw comes from back-reaction. | a per-voxel response tensor, spin density and noise source; the fuel store as a state variable | C46, C161-C174 |
+| D5 doorways | Local handle surgery on a fixed 3D lattice, triggered by organisation, not raw energy. Mouths are born together and one is carried away. The throat length is fixed, closing is resisted by bonds, and pockets borrow volume. | paired ports that transfer every conserved flux | C24, C143-C144, C175-C182 |
+| D6 speed | One top speed for all massless waves, protected by the exchange symmetry. Dodging comes from ring-up, aim-lock, precursors and self-bound packets. A slow-air pack is a cutoff in air. | quasi-static near fields plus ray-marched pulses with ω² = ω₀² + c²k² | C183-C189 |
+| D7 climate | Every world takes a climate from its setting. There are no magic climate presets: micro-climates come only from traceable fluxes. | engine-wide | C190-C193 |
+
+### 11.4 The lab track (Levels 0 to 1)
+
+Each step has a pass rule fixed before the run and is followed by mutation tests.
+
+| Step | Content | Pass rule |
+|---|---|---|
+| L0 | The minimal target universe on one page: one light fermion, one heavy core, one photon, linearised gravity, the magic branch | the reviewer's sign-off |
+| L1 | The seed: emergent photons and conserved charges from one rotor rule, by sign-free quantum Monte Carlo on a U(1) quantum-spin-ice-type model (Banerjee et al. 2008; Shannon et al. 2012) | linear dispersion; Coulomb force within 1%; exact charge conservation; in 3D |
+| L2 | The magic branch on the same lattice, exchange-symmetric. This absorbs the stopped runs R2.2 (charge-2 matter) and R2.3 (monopoles). | two photons at equal speed; the mixing derived; the charge-2 condensate with sharp borders; monopoles; magic cancels in uniform matter |
+| L3 | The chiral sector | knots stable with a pitch; a retention barrier of 40-43 kT; gauge pulses fuse, split and relink knots |
+| L4 | The crystal-like sector | thresholded hardening; annealing heals |
+| L5 | Surgery | a local, stable handle move; triggered by organisation only; mouths glide with drag |
+| L6 | Linearised gravity, last (Gu and Wen) | the weak-field law, including around a handle |
+| L7 | Export | the constants with error bars, plus benchmark boxes |
+
+The bosonic sectors can be simulated. Emergent fermions carry a sign problem, so they and gravity are checked analytically. Compute is one laptop.
+
+### 11.5 The engine track: the magic slices, after wave 16b
+
+Slice M1 was decided earlier (magic question Q16). The numbering of the rest is PROPOSED.
+
+| Slice | Content | Tier | Key tests |
+|---|---|---|---|
+| M1 | The fireball from a gem: the magic ledger, the store, the trigger, the ring-up tell, the waste split, the hand-off to fire | 1 | zero-magic goldens bit for bit; the ledger closes; C185 |
+| M2 | The body-only spark: power and heat caps, the fuel draw, the brain's coupling, the weak electromagnetic link | 1 | C169; 1 MJ warms a 70 kg body about 4 °C |
+| M3 | The wave machinery: near field plus pulses, dispersion and air's cutoff, interference and counterspells, sensing | 1 | C183-C189, C162 |
+| M4 | Materials and the D4 couplings | 1 | C46, C161-C174, C170 |
+| M5 | The border layer, knots as sub-grid objects, sparse scars | 2 | C147-C155 |
+| M6 | Chemistry control | 3 | C156-C160, C171 |
+| M7 | Doorways and pockets | 3 | C24, C143-C144, C175-C182, C190 |
+| later | Spirits as self-sustaining patterns, bounded rebuild, planes, the regional layer, packs | - | - |
+
+The physicist estimated that tier 1 passes about 60% of the cases, tier 2 about 85% and tier 3 about 100%.
+
+PROPOSED: wave 15c's one material record reserves magic's per-voxel fields, all zero by default. The zero-magic world then stays exactly today's engine.
+
+**The gates every magic slice passes:**
+1. With every coupling at zero, all goldens stay bit for bit.
+2. One energy functional, with the ledger closing every tick.
+3. Closed-loop exploit tests.
+4. No ghosts, and nothing fast on the explicit grid.
+5. Each threshold is run in a molten core, a lightning channel, deep crust and a star's interior.
+6. Each effect is robust over a factor of 2-10 in its parameters.
+7. Case-bank tests and mutation tests.
+8. An idle world pays almost nothing.
+
+**The constants exported (PROPOSED):**
+- the mixing strength;
+- the magic coupling;
+- the carrier scale;
+- air's cutoff;
+- the condensate threshold;
+- the flux-tube tension and the pinning strength;
+- the knot barrier;
+- the yield and fracture thresholds;
+- the surgery gate and rim tension;
+- the spin coupling;
+- the bandwidth.
+
+Measured inputs, such as the size of chiral-induced spin selectivity, come from sources.
+
+## 12. Questions for the reviewer
+
+**The engine:**
+1. **Gas flow.** Should we refit the burn law to the flow, using crib and pool data, and delete the stand-ins? Or is there a better route? Is a wall-friction law the right fix for the lee eddy?
+2. **Resolution.** Ignition time depends on cell size by construction. What is the cleanest way to make rate laws independent of resolution on a 5 cm, 25 ms grid?
+3. **Stiffness.** Is it sound to put slender stiff things on rods with XPBD or an implicit bond solver, and keep MPM for soft matter?
+4. **Conservation.** We chose float64 for energy, mass and fluid, with integer quanta only if rounding is shown to hide real error. Is that enough?
+5. **Light and radiation (15d).** Are shared patches with 4 shortwave and 2 thermal bands and a few bounces reasonable at 5 cm?
+
+**Magic:**
+
+6. **Two branches on one lattice.** Can a second, exchange-symmetric gauge branch live on the same rotor lattice without destroying the first branch's photon? With unequal matter in the two branches, does the softly broken symmetry keep the speed split below the engine's resolution?
+7. **The export.** Are about ten constants enough, or does the engine need curves?
+8. **Slice order.** Should anything move earlier, for example the wave machinery before the gem slice?
+9. **Coarse-graining.** Do the engine forms keep GENERIC's degeneracy conditions, or does one break G1 at its seams?
+10. **Surgery.** Is there a known local move on a rotor or string-net lattice that attaches a handle?
+11. **Early warnings.** Which automatic checks catch a G1 violation early, beyond the per-tick ledger?
