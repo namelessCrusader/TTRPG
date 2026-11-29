@@ -1147,6 +1147,130 @@ records:
   - RQ2
   - RQ3
 
+# ---------------------------------------------------------------- DECISIONS 2026-11-29
+- id: D1
+  statement: The medium has three sectors (gauge, chiral orientational, crystal-like) as a Level-2 engine decomposition of ONE Level-0 substrate; hardening is thresholded (elastic, plastic, fracture) and
+    gives the metallurgy of places.
+  rests_on:
+  - FQ1
+  - H4
+  - QSG
+  - RQ1
+  status: settled
+  entrenchment: 5
+  decides:
+  - C147
+  - C148
+  - C149
+  - C150
+  - C151
+  - C152
+  - C153
+  discriminates: gauge only (c) loses stable knots and hardening; waiting (d) stalls design; gauge+chiral (b) loses the metallurgy of places
+  cost: more numbers; sparse storage of scars above yield
+  would_reopen_if: a sector fails in the lab or Level 0 cannot produce it
+  rederived_under_FQ1: 'yes'
+  history:
+  - '2026-11-29: owner chose (a) with the expert caveats (references/reply_to_decision_1.md)'
+  label:
+  - A1
+  - A2
+  - A3
+  - A4
+  - A5
+  - A6
+  - A7
+  - A8
+  - FQ1
+  - H1
+  - H2
+  - H4
+  - LAB-R2.1
+  - LIB-emergent-media
+  - LIB-frameworks
+  - LIB-principles
+  - LIB-science
+  - METHOD-CHANGE
+  - MS1
+  - MS2
+  - MS3
+  - Q0
+  - Q1.0
+  - Q1.1
+  - Q1.2
+  - Q2.1
+  - Q2.4
+  - Q3.1
+  - Q3.3
+  - Q4.1
+  - Q4.2
+  - Q5.1
+  - Q5.5
+  - QSG
+  - R0
+  - RQ1
+  - RQ2
+  - RQ3
+  - RQ4
+- id: TOWER
+  statement: 'Three-level tower and Choice A: Level 0 one microscopic rule (string-net or rotor lattice) from which ordinary physics AND magic are derived; Level 1 the effective theory (H3 corrected, derived);
+    Level 2 the engine (H4 form). Failures are fixed at Level 0.'
+  rests_on:
+  - D1
+  - FQ1
+  - H4
+  - RQ2
+  status: provisional
+  entrenchment: 5
+  decides: []
+  discriminates: 'owner preference with the expert: hand-picked constants would remain guesses'
+  cost: a long research programme in lab/magicL; the engine is not blocked
+  would_reopen_if: Level 0 cannot reproduce stable atoms, a massless photon, A2 cancellation and the magic branch together
+  rederived_under_FQ1: 'yes'
+  history:
+  - '2026-11-29: owner direction with the expert (references/reply_to_decision_1.md)'
+  label:
+  - A1
+  - A2
+  - A3
+  - A4
+  - A5
+  - A6
+  - A7
+  - A8
+  - D1
+  - FQ1
+  - H1
+  - H2
+  - H4
+  - LAB-R2.1
+  - LIB-emergent-media
+  - LIB-frameworks
+  - LIB-principles
+  - LIB-science
+  - METHOD-CHANGE
+  - MS1
+  - MS2
+  - MS3
+  - Q0
+  - Q1.0
+  - Q1.1
+  - Q1.2
+  - Q2.1
+  - Q2.4
+  - Q3.1
+  - Q3.3
+  - Q4.1
+  - Q4.2
+  - Q5.1
+  - Q5.5
+  - QSG
+  - R0
+  - RQ1
+  - RQ2
+  - RQ3
+  - RQ4
+
 # ---------------------------------------------------------------- NOGOODS
 
 nogoods:
