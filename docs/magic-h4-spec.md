@@ -10,7 +10,7 @@ H3 treated magic as beyond-the-Standard-Model particle physics: a hidden gauge g
 
 The axioms of `docs/magic-science.md` section 1 stand. A2 is restated as a DEFINITION rather than a defended property:
 
-> **A2 (H4 form).** The medium couples to ordinary matter only through observables that vanish IDENTICALLY in isotropic matter at equilibrium: (i) anisotropy, chirality and circulation (traceless or antisymmetric rank-2 tensors such as orientational order $Q_{ij}$, chirality pseudoscalars, current helicity $\mathbf J\cdot(\nabla\times\mathbf J)$, spin vorticity); (ii) broken detailed balance (probability currents and entropy production of driven, dissipative structures). A lump of granite (polycrystalline, isotropic on average, at equilibrium) has zero coupling, exactly; an aligned crystal, an engraved conductor, a brain or a lightning channel does not.
+> **(Superseded in precise form by D4; see section 3.)** **A2 (H4 form).** The medium couples to ordinary matter only through observables that vanish IDENTICALLY in isotropic matter at equilibrium: (i) anisotropy, chirality and circulation (traceless or antisymmetric rank-2 tensors such as orientational order $Q_{ij}$, chirality pseudoscalars, current helicity $\mathbf J\cdot(\nabla\times\mathbf J)$, spin vorticity); (ii) broken detailed balance (probability currents and entropy production of driven, dissipative structures). A lump of granite (polycrystalline, isotropic on average, at equilibrium) has zero coupling, exactly; an aligned crystal, an engraved conductor, a brain or a lightning channel does not.
 
 ## 2. The medium
 
@@ -36,6 +36,8 @@ A single multi-component order parameter $\Psi(\mathbf x, t)$ fills space. Its o
 | moduli (B2) | smooth amplitude and orientation modes of the medium |
 
 ## 3. Coupling to ordinary matter
+
+> **SUPERSEDED by D4 (docs/magic-science.md, 2026-11-29).** Ordinary matter couples through two couplings only: the weak electromagnetic link and a spin-and-shape coupling (electron spin; the traceless part of fabric and strain). Channel 1's chirality term, channel 2's driven coupling and channel 3 are not written as laws; handedness (through CISS and chiral response), the fuel draw (through back-reaction) and the coherence filter (the medium's bandwidth) are consequences to verify. The text below is kept as the reviewed version.
 
 Three channels, each written so that it vanishes in isotropic equilibrium matter:
 

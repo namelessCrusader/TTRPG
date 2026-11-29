@@ -1399,6 +1399,88 @@ records:
   - RQ3
   - RQ4
 
+- id: D4
+  statement: 'A2''s precise form: ordinary matter couples to the medium only through the weak electromagnetic link and a spin-and-shape coupling (electron spin; traceless fabric and strain). First-order
+    sources vanish on average in uniform resting matter; leftovers, second-order response and thermal noise are explicit at natural size. Handedness enters through CISS and chiral response; fuel draw through
+    back-reaction; the coherence filter is the medium''s bandwidth.'
+  rests_on:
+  - A2
+  - H4
+  - Q5.1
+  - Q2.2
+  - D1
+  - D2
+  - D3
+  - TOWER
+  status: settled
+  entrenchment: 4
+  decides:
+  - C46
+  - C161
+  - C162
+  - C163
+  - C164
+  - C165
+  - C166
+  - C167
+  - C168
+  - C169
+  - C170
+  - C171
+  discriminates: 'exact A2 is impossible (LIB-h4: second-order terms, homochirality, granite leftovers); pure gradient coupling fails Q5.1 coils; bandwidth alone fails C165 and C164; exact C_M forbids the
+    weak link'
+  cost: one new coupling (spin) beside the weak link and the traceless coupling; a per-voxel response value and a noise source in the engine
+  would_reopen_if: Level 0 cannot produce both couplings, or the lab finds a brain cannot out-couple a sunlit rock, or a closed loop extracts work from resting granite
+  rederived_under_FQ1: 'yes'
+  history:
+  - '2026-11-29: owner chose the expert reply (references/reply_to_decision_4.md) over the main session''s 2x2; main-session nuances: CISS needs moving electrons (resting biomass is a chiral responder,
+    not a source); mirror molecules come from D3 chemistry, not D2 loops; lodestones and rotation (Barnett) as first-order sources; static fabric included; fuel coordinate kept at Level 2 as a check'
+  label:
+  - A1
+  - A2
+  - A3
+  - A4
+  - A5
+  - A6
+  - A7
+  - A8
+  - D1
+  - D2
+  - D3
+  - FQ1
+  - H1
+  - H2
+  - H4
+  - LAB-R2.1
+  - LIB-emergent-media
+  - LIB-frameworks
+  - LIB-principles
+  - LIB-science
+  - METHOD-CHANGE
+  - MS1
+  - MS2
+  - MS3
+  - Q0
+  - Q1.0
+  - Q1.1
+  - Q1.2
+  - Q2.1
+  - Q2.2
+  - Q2.4
+  - Q3.1
+  - Q3.3
+  - Q4.1
+  - Q4.2
+  - Q5.1
+  - Q5.5
+  - QSG
+  - R0
+  - RQ1
+  - RQ2
+  - RQ3
+  - RQ4
+  - TOWER
+
 # ---------------------------------------------------------------- NOGOODS
 
 nogoods:
@@ -1442,6 +1524,15 @@ nogoods:
 # other; "guessed" marks the dependency I (not the owner) assumed, to be treated as provisional.
   - combination: "Alice threads together with mixing to electromagnetism, or with Meissner (sharp-bordered) dead zones"
     evidence: "expert reply to D2 (references/reply_to_decision_2.md): Alice threads need exact magic charge conjugation, which the mixing breaks (loops trapped on domain walls); a pure Alice phase leaves the magic field unbroken (no Meissner screening)"
+  - combination: [a constant-coefficient coupling to reaction affinities, matter at rest]
+    evidence: "LIB-h4 item 7: Onsager reciprocity then lets the medium drive reactions in equilibrium granite (a free-energy machine). D4: couple to state variables only; fuel draw follows from back-reaction."
+  - combination: [raw entropy production as the coupling measure, brains out-couple sunlit rock]
+    evidence: "LIB-h4: a sunlit 1 m2 rock face produces about 3 W/K, a brain 0.065 W/K. D4: the medium's bandwidth selects coherent, slow patterns."
+  - combination: [exact C_M symmetry (no leftovers), the weak electromagnetic link]
+    evidence: "references/reply_to_decision_2.md and reply_to_decision_4.md: kinetic mixing needs C_M broken; exact C_M leaves lightning and plain coils powerless (against Q5.1)."
+  - combination: [an enzyme-scale electric field projected through open air, catalysis at a distance]
+    evidence: "D3, references/reply_to_decision_3.md: air breaks down at about 0.03 MV/cm; such fields exist only within angstroms of a pocket or surface."
+
 coupled_blocks:
   - block: B1-root
     members: [METHOD-CHANGE, FQ1, FQ2, FQ3, RQ1, RQ2, RQ3, RQ4, Q1.0, R0, H1, H2, LAB-R2.1]
@@ -1498,3 +1589,5 @@ case_revisions:
   - {case: C44, date: 2026-11-24, change: "anaesthesia: revised: raw synchrony rises but structured coherence is destroyed", trigger: LIB-science}
   - {case: C18, date: 2026-11-24, change: "horse: expectation fixed by Q5.3's port rule; the earlier text is not kept (unknown)", trigger: Q5.3}
   - {case: C33, date: 2026-11-24, change: "dice: caution that information governs order and luck, never energy budgets", trigger: LIB-science}
+  - {case: C46, date: 2026-11-29, change: "granite rune: from does nothing to practically nothing (granite leftover about 1%, unaligned)", trigger: D4}
+  - {case: T4, date: 2026-11-29, change: "R0 target: bulk matter from silent to nearly silent, with leftovers explicit (exact silence is physically impossible, LIB-h4)", trigger: D4}
