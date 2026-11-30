@@ -1788,6 +1788,10 @@ nogoods:
     evidence: "D7, references/reply_to_decision_7.md: heat from nowhere, and nothing in the world to find or shut off."
   - combination: [sign-free Euclidean quantum Monte Carlo, chiral twist terms or Berry phases]
     evidence: "references/mark_1_reply_1.md: such terms break sign-free Monte Carlo; L3-L4 use classical or semiclassical Langevin, TDGL or phase-field-crystal dynamics instead."
+  - combination: [quasi-static field re-solved from new positions with forces from the old field, exact energy closure]
+    evidence: "references/mark_1_reply_2.md: the work already done is not tracked, so energy drifts by about (F_n - F_n-1).dx a tick; use a velocity-Verlet split with the work debited in the magic substep."
+  - combination: [thermal hiss materialised in every warm voxel every tick, an idle world pays almost nothing]
+    evidence: "references/mark_1_reply_2.md: no warm room is ever quiet; sample noise only where a sensor reads or a spell is active."
 
 coupled_blocks:
   - block: B1-root

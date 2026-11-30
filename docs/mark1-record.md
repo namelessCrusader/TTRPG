@@ -751,3 +751,46 @@ The rest are code slices that can be extracted without running anything:
 - the mind link, perception records and the menu builder;
 - the magic lab's lattice code;
 - where M1-M7 slot into the tick.
+
+## 14. Reviewer reply 2 (2026-11-29) and what it changes
+
+The reviewer's reply is references/mark_1_reply_2.md, on docs/review-context-1.md. The magic parts are in docs/magic-science.md (REVIEW 2).
+
+**Adopted (technical):**
+- **Performance, exact, no approximation:**
+  1. **A coarse brick occupancy bitmap** (8³ or 16³ cells per brick; about 3,000 bytes for 1.6M cells) for the "is anything happening" gates: E nonzero, burning, pushed. It replaces the whole-lattice scans, about 9 ms of a 21 ms idle tick.
+  2. **Integer version counters** bumped by the writers. They replace the whole-array cache compares (`_same_as_key`), 31% of the profiled idle tick.
+  3. **A cached footing answer for a standing person,** keyed on the pose and the local floor (4.9 ms for one idle person today).
+  4. **An incremental structure check.**
+
+  The reviewer estimates 21 → about 8-9 ms for the idle tick.
+  - Main session: both the bitmap and the counters need every writer to report what it wrote. The matter-change lint already enumerates the writers (0 unlisted), so each law can re-flag only the box it wrote. That keeps it exact.
+- **Seams:**
+  - reaction heat through the matter-change gate;
+  - `slow_residual` wired into the books;
+  - a test that every `_tick_end` and similar shadowed hook calls `super()`;
+  - new domains (15d light, magic) as composed subsystems, not mixins 39 and 40;
+  - a force and impulse port into MPM and bonds.
+- **Minds (to test in the lab):**
+  - **Gran's loop.** The destination credit on a walk must be discounted relative to satisfying the need where one stands, and suppressed when the need can be met here.
+    - Main session: in its generic form, the credit is the relief there minus the relief here, discounted by travel time. That makes the two-room cycle impossible without any act-level rule. The reviewer's second fix, a penalty on reversing the last move, is a special-case rule, kept only as a fallback.
+  - **Jon's death.** First check the carer's reward: does a carer get an immediate signal when a visibly thirsty person drinks the water it brought? Without reliable care, "ask for a drink" extinguishes in the sick, which is what Jon's trace shows.
+
+**The reviewer's three next moves:**
+1. the bitmap and the counters;
+2. Gran's loop fix and the carer-reward test;
+3. the two ledger and seam gaps.
+
+**Owner calls raised by this reply** (taken one at a time):
+1. **The build order.** Do performance and gas flow before 15c-15e. Split 15c so the material record and rods land first, with heart, perfusion and pharmacokinetics after a playable voxel MVP. Pull a one-room voxel MVP and a contact-only M1 much earlier. Switch the NPC menu default to the two-level scope menu now. This also settles D9, since gas flow goes on before 15e and M7.
+2. **The magic slice order:** M1 contact-only, then M3, then M2 after body heat is on.
+3. **Defer sector (c)** (crystal hardening) until tiers 1-2 run, if chiral knots' jamming covers the metallurgy-of-places cases.
+4. **A distance-scaled upkeep on permanent doorways.**
+
+**More context the reviewer asked for** (all read-only):
+- `_law_footing` and the body-heat code;
+- the gas-flow kernel and matbeam.py's crop;
+- the mind lab's action scoring and reward code (the destination credit, concerns, actor-critic);
+- heat.py's `_face_flux` and `_law_conduct`, and the sky sink;
+- the M1 design and the 31 impossible combinations.
+
