@@ -1918,3 +1918,4 @@ case_revisions:
   - {case: T4, date: 2026-11-29, change: "R0 target: bulk matter from silent to nearly silent, with leftovers explicit (exact silence is physically impossible, LIB-h4)", trigger: D4}
   - {case: C24, date: 2026-11-29, change: "teleport: from impossible in the base world (pack only) to impossible without a far mouth; possible through a carried ring pair", trigger: D5}
   - {case: C189, date: 2026-11-29, change: "magic and light timing: same top speed within about 1e-3 (loop split of unequal matter), not exactly equal", trigger: REVIEW-1}
+  - {case: C181, date: 2026-11-29, change: "equator to pole: the ring cannot brake 465 m/s over 5 cm; survival needs a catch structure; the open throat streams air", trigger: D13}
