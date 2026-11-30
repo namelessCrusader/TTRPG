@@ -1784,6 +1784,78 @@ records:
   - RQ4
   - TOWER
 
+- id: D13
+  statement: 'Doorways have no upkeep rule (physics only: costly to build, cheap to keep, flux creep as natural upkeep). Velocity crosses frame-matched, v_out - v_B = R (v_in - v_A), from the gluing of
+    moving mouths; the recoil goes to the anchors (symmetric split closes momentum and energy).'
+  rests_on:
+  - D5
+  - A2
+  - Q6
+  status: settled
+  entrenchment: 5
+  decides:
+  - C181
+  - C194
+  - C195
+  - C196
+  - C197
+  discriminates: a distance upkeep rule breaks Q6; medium-frame inertial continuity flings travellers through any turned mouth; the hybrid transform fails a round trip (G2)
+  cost: anchor loads booked per crossing; the split fixed at L5
+  would_reopen_if: L5 shows the handle does not glue in the mouths frames
+  rederived_under_FQ1: 'yes'
+  history:
+  - '2026-11-29: owner (a) physics only (references/mark_1_reply_7.md); D13b frame-matched after the main session corrected its A2 error and found the G2 failure of the interim transform (references/mark_1_reply_9.md)'
+  label:
+  - A1
+  - A2
+  - A3
+  - A4
+  - A5
+  - A6
+  - A7
+  - A8
+  - D1
+  - D2
+  - D3
+  - D4
+  - D5
+  - FQ1
+  - H1
+  - H2
+  - H4
+  - LAB-R2.1
+  - LIB-emergent-media
+  - LIB-frameworks
+  - LIB-principles
+  - LIB-science
+  - METHOD-CHANGE
+  - MS1
+  - MS2
+  - MS3
+  - Q0
+  - Q1.0
+  - Q1.1
+  - Q1.2
+  - Q10
+  - Q2.1
+  - Q2.2
+  - Q2.4
+  - Q3.1
+  - Q3.3
+  - Q4.1
+  - Q4.2
+  - Q5.1
+  - Q5.2
+  - Q5.5
+  - Q6
+  - QSG
+  - R0
+  - RQ1
+  - RQ2
+  - RQ3
+  - RQ4
+  - TOWER
+
 # ---------------------------------------------------------------- NOGOODS
 
 nogoods:
@@ -1857,6 +1929,10 @@ nogoods:
     evidence: "references/mark_1_reply_2.md: the work already done is not tracked, so energy drifts by about (F_n - F_n-1).dx a tick; use a velocity-Verlet split with the work debited in the magic substep."
   - combination: [thermal hiss materialised in every warm voxel every tick, an idle world pays almost nothing]
     evidence: "references/mark_1_reply_2.md: no warm room is ever quiet; sample noise only where a sensor reads or a spell is active."
+  - combination: [a doorway velocity map v_out = v_A + R (v_in - v_A) with R not I and moving mouths, G2]
+    evidence: "D13b: a round trip A -> B -> A changes velocity by (I - R^-1)(v_B - v_A), free momentum and energy."
+  - combination: [medium-frame inertial continuity v_out = R v_in, turnable doorway mouths on a moving planet]
+    evidence: "D13b: turning one mouth flings travellers at the planet's spin or orbital speed relative to the far ground."
 
 coupled_blocks:
   - block: B1-root
@@ -1919,3 +1995,5 @@ case_revisions:
   - {case: C24, date: 2026-11-29, change: "teleport: from impossible in the base world (pack only) to impossible without a far mouth; possible through a carried ring pair", trigger: D5}
   - {case: C189, date: 2026-11-29, change: "magic and light timing: same top speed within about 1e-3 (loop split of unequal matter), not exactly equal", trigger: REVIEW-1}
   - {case: C181, date: 2026-11-29, change: "equator to pole: the ring cannot brake 465 m/s over 5 cm; survival needs a catch structure; the open throat streams air", trigger: D13}
+  - {case: C195, date: 2026-11-29, change: "open long link: no jet under frame-matching; anchors take the air mass flow", trigger: D13b}
+  - {case: C196, date: 2026-11-29, change: "from deceleration halls to anchor shear (frame-matching)", trigger: D13b}
