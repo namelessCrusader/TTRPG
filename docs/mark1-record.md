@@ -701,7 +701,7 @@ The reviewer's reply is references/mark_1_reply_1.md. "Main session" marks point
 
 **Adopted into the plan.** These are technical; each lands in the wave named.
 - **A surface node on exposed faces.** A 1-D sub-cell node of about 1-2 mm on exposed solid faces: the thermally thick surface that fire models use. It makes ignition independent of the cell size, and it also holds the lime skin.
-  - Main session: the engine already has this primitive, as persistent skin faces for bodies and thin-heat records for thin things. So this is one face-node law extended to every exposed face, active only where the heat flux matters.
+  - Main session (corrected after reading the code; docs/review-context-1.md section 2): two pieces exist. The thin-layer pool is keyed by face and exact in energy, but its heat coupling is not wired. The body's skin faces are 1-D 8-node columns, but they cover flesh only. The general node needs a per-face flux in the heat law (today an empty seam) plus those two pieces generalised. So it is one face-node law, active only where the heat flux matters, but not a primitive that already exists.
   - PROPOSED: the first slice lands with D8's carbonation lane and is extended to ignition in 15e.
 - **Gas flow (the reviewer's input to D9).**
   - Refit the burn law to the real flow.
