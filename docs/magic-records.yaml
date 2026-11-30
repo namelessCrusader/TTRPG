@@ -1719,6 +1719,71 @@ records:
   - RQ4
   - TOWER
 
+- id: D12
+  statement: 'The crystal-like sector is deferred: M5 uses gauge and chiral sectors only, and C147-C153 decide. Pass: arrested chiral tangles, a defect-nucleation yield threshold and avalanche reconnection
+    bursts meet the metallurgy-of-places cases, and D1 becomes two sectors; fail: lab step L4 and sparse scars return.'
+  rests_on:
+  - D1
+  - TOWER
+  status: provisional
+  entrenchment: 5
+  decides:
+  - C147
+  - C148
+  - C149
+  - C150
+  - C151
+  - C152
+  - C153
+  discriminates: building the third sector first adds a primitive the cases may not need; dropping it untested risks losing century scars (C151)
+  cost: a test in M5 and L3; L4 waits
+  would_reopen_if: C150 or C151 fail with chiral tangles alone
+  rederived_under_FQ1: 'yes'
+  history:
+  - '2026-11-29: owner chose (a) with the reviewer (references/mark_1_reply_6.md)'
+  label:
+  - A1
+  - A2
+  - A3
+  - A4
+  - A5
+  - A6
+  - A7
+  - A8
+  - D1
+  - FQ1
+  - H1
+  - H2
+  - H4
+  - LAB-R2.1
+  - LIB-emergent-media
+  - LIB-frameworks
+  - LIB-principles
+  - LIB-science
+  - METHOD-CHANGE
+  - MS1
+  - MS2
+  - MS3
+  - Q0
+  - Q1.0
+  - Q1.1
+  - Q1.2
+  - Q2.1
+  - Q2.4
+  - Q3.1
+  - Q3.3
+  - Q4.1
+  - Q4.2
+  - Q5.1
+  - Q5.5
+  - QSG
+  - R0
+  - RQ1
+  - RQ2
+  - RQ3
+  - RQ4
+  - TOWER
+
 # ---------------------------------------------------------------- NOGOODS
 
 nogoods:
