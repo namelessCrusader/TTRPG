@@ -794,3 +794,39 @@ The reviewer's reply is references/mark_1_reply_2.md, on docs/review-context-1.m
 - heat.py's `_face_flux` and `_law_conduct`, and the sky sink;
 - the M1 design and the 31 impossible combinations.
 
+
+## 15. Decision 9: the build order (2026-11-29)
+
+**Decided: option (c),** with the reviewer's agreement (references/mark_1_reply_3.md). This replaces the build order in section 9.
+
+1. **The wave 15 batch 3 follow-up:**
+   - the water-on-wood test rewritten to the source band;
+   - mass and fluid in float64;
+   - potential energy for lifting and climbing;
+   - then the end checks, base27, commit and push.
+2. **The performance-and-seams lane:**
+   - the brick occupancy bitmap and version counters, each writer re-flagging its own box;
+   - a version-keyed claim, so idle footing drops from 4.9 ms to about 0;
+   - zone masks in the body-heat step precomputed when the body's cells change;
+   - an incremental structure check: per-cluster boxes, the 4-cell filter before extraction, cached columns and loads;
+   - reaction heat through the matter-change gate, `slow_residual` wired into the books, the `super()` hook lint, and the force and impulse port into MPM and bonds;
+   - **the lazy path taught the outdoor gates,** or made obsolete by the bitmap, before D7 (sequencing rule 1);
+   - body heat measured again, and turned on for every world if it is under its ceiling.
+3. **The gas-flow lane:**
+   - a Smagorinsky eddy viscosity, ν_t = (C_s H)² √(2 S_ij S_ij), with C_s about 0.15-0.20, replacing the speed-only mixing;
+   - a quadratic wall-shear drag (`GAS_DRAG_QUAD`) on faces next to solids, with `GAS_DRAG_MOM` and the four fire calibrations refitted together;
+   - the 20 cm face flux split across the open 5 cm sub-faces by downstream conductance, which retires the max-principle clamp;
+   - gasmom, buoyancy, divergence and the PCG vector algebra compiled;
+   - then gas flow on for every world, with the stand-ins deleted.
+4. **The default climate (D7),** after the lazy path handles climates. Also the smithing corrections.
+5. **MVP-1:** a playable one-room voxel scene, with two-level menus on and their behaviour changes declared.
+6. **M1, contact-only:** the gem ignites what touches it. It must stay on inanimate fuel and gem cells, away from body heat, until M2 (sequencing rule 2).
+7. **Then:** batch 4 (healing), 15c split (the material record and rods first; the skeleton and adult bodies; the heart, perfusion and pharmacokinetics last), 15d, 15e, 16a, 16b, then the rest of magic.
+
+**Alongside, in the lab** (minds), the next run tests:
+- **destination credit** = max(0, γ^dur × relief there - relief here);
+- **remembered reliefs** capped at 1× and invalidated when stale or contradicted on arrival;
+- **τ raised** from 0.01. Main session: as a per-person decisiveness dial in about 0.05-0.10, not one constant, since traits are dials;
+- **the full arm with acquired concerns on,** checking that the carer gets an immediate signal when a thirsty person drinks the water it brought.
+
+**Also adopted:** igniters and external heat sources are given as a surface flux in W/m² over their contact area, and the per-cell skin becomes a per-exposed-face node (with layers.py and faceenv.py). Together these fix the cell-size dependence of ignition and resolve D8's lime skin.
