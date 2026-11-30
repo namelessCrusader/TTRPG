@@ -830,3 +830,10 @@ The reviewer's reply is references/mark_1_reply_2.md, on docs/review-context-1.m
 - **the full arm with acquired concerns on,** checking that the carer gets an immediate signal when a thirsty person drinks the water it brought.
 
 **Also adopted:** igniters and external heat sources are given as a surface flux in W/m² over their contact area, and the per-cell skin becomes a per-exposed-face node (with layers.py and faceenv.py). Together these fix the cell-size dependence of ignition and resolve D8's lime skin.
+
+**Decision 10 (2026-11-29): the loosened test limits, option (a),** with the reviewer's agreement (references/mark_1_reply_4.md). In the batch 3 follow-up, diagnose all four limits before base27:
+- **The room twin (5 → 12%, 8 → 20%).** Check first whether the full law gained physics in batch 3 (real convection, thin plates, float64) that the twin's closed form was not updated to match. If so, update the twin now, or log it against the gas-flow lane (deleted when: gas flow on and the twin refitted).
+- **The thin blade (0.6 → 0.75).** Is it a bug in batch 3's partial-cell or thin-plate math (fix now), or the one-skin-node-per-cell averaging across a thin heated edge (deleted when: the per-face skin node lands)?
+- **The tree crown loss (10 → 20%).** Neither gas flow nor face heat touches it. Is it a bug in the MPM or bond write-back seam (fix now), or the 10⁻⁴ MPM softening (deleted when: 15c's rods and bond solver)?
+
+Any limit that is a bug is restored at once. Any limit whose cause is due to be replaced gets a switch-ledger row naming that lane. Nothing stays loose without a named cause and a named fix.
