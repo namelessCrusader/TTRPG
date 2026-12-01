@@ -1,0 +1,66 @@
+PASS RULE L1 (written BEFORE any computation; 2026-12-01)
+Model: spin-1/2 quantum link / quantum spin ice on the pyrochlore lattice (spins on the bonds of the diamond lattice).
+  E_b = S^z_b = +-1/2 is the flux on bond b, oriented sublattice A -> B. Gauss/ice rule: sum of E over the 4 bonds at every vertex = 0
+  (2-in 2-out). Hamiltonian in the ice sector, hexagon plaquettes h (the 6-rings of the diamond lattice, circulation states |R>,|L>):
+    H = -g sum_h ( |R><L| + |L><R| ) + V sum_h ( |R><R| + |L><L| ),   g > 0 sets the unit (g = 1).
+  RK point V = g: H = g sum_h (|R>-|L>)(<R|-<L|) >= 0, exact zero-energy state = equal-weight superposition per sector.
+  Sources (as named in the review; details not re-checked offline, so no numbers below are taken from them): Hermele, Fisher, Balents
+  2004 (pyrochlore photons); Banerjee, Isakov, Damle, Kim 2008; Shannon, Sikora, Pollmann, Penc, Fulde 2012 (quantum ice by QMC);
+  Moessner and Sondhi 2003 (RK point); reviewer reply 2 (references/mark_1_reply_2.md). lgt.py diagnostics are kept (Gauss residual,
+  dispersion fit, Coulomb fit, monopole count, Wilson loops).
+Sign-free condition: all off-diagonal elements are -g <= 0 in the S^z basis, so the ground state is positive (Perron-Frobenius) and
+  QMC (SSE, worldline, GFMC) has no sign problem for g > 0 at every V. Static test charges (modified Gauss rule) keep this. Dynamical
+  charge hopping and any chiral or Berry term are NOT assumed sign-free (reviewer: L3 and later go classical).
+Verdict words: SUPPORTS, REFUTES, UNCLEAR. Nothing is tuned after seeing results; any change is stated in the report.
+
+PART A: THE ED BASELINE (judged now; qsi_ed.py and test_qsi_ed.py)
+  Clusters: periodic cubic supercells (Lx,Ly,Lz) = (1,1,1), (2,1,1), (2,2,1): 16, 32, 64 sites, ice sector only, sparse Lanczos.
+  A1 Counting. Hexagons: exactly N_sites of them (4 per A vertex), each of 6 distinct bonds, every bond in exactly 6. Ice states of the
+     16-site cluster equal an independent brute-force filter over all 2^16 patterns (exact). The other sizes agree between two
+     different vertex orders (exact). Pauling estimate 2^N (3/8)^(N/2) is quoted for context only (no tolerance).
+  A2 Closure. Every hexagon flip maps an ice state to an ice state (exact). H is real symmetric (exact). Flip-graph connected
+     components are the sectors; the three flux windings (W_x, W_y, W_z) are constant on every component (exact).
+  A3 RK point. At V = g: lowest eigenvalue in every sector is 0 within 1e-9; it is non-degenerate within a sector; its eigenvector is
+     uniform in modulus to 1e-6. At V > g every sector has E0 >= 0 (frozen sectors, with no flippable plaquette, sit at exactly 0); at V < g the sector holding a flippable plaquette has E0 < 0. [Corrected 2026-12-01 after the first ED run, on logic, not on a number: the first wording forgot the frozen states.]
+  A4 Variational and bounds. E0(V) is non-decreasing and concave in V within 1e-9. E0 <= V * n_min where n_min is the least number of
+     flippable hexagons in any state; -E0 <= g * (largest flippable count) (Gershgorin).
+  A5 Symmetry. Every lattice translation, as a permutation of bonds, maps the ice set and the hexagon set to themselves and commutes
+     with H to 1e-12. The (0,0,0) winding sector is the ground sector at V < g (reported).
+  A6 Reported, not pass/fail: E0 per plaquette against V/g for the three sizes; the lowest three gaps in the ground sector; the k = 0
+     and zone-boundary content of the 16-site gaps; g -> -g spectrum symmetry (observed, not required).
+  Published small-cluster numbers: none are cited. Matching any would need the exact cluster and sign convention of the source, which
+  cannot be checked offline; the checks above are what replaces them. Part A cannot say anything about a photon (clusters have
+  no resolvable small k); it only certifies the Hamiltonian, the sectors and the sign-free structure.
+  Part A verdict: SUPPORTS the implementation if A1-A5 all hold; any failure is REFUTES of the code, to be fixed before Part B.
+
+PART B: THE QMC STUDY OF THE EMERGENT PHOTON (L1 proper; fixed now, run later)
+  Method: SSE (or worldline) in the ice sector, cubic supercells L x L x L with L = 3, 4, 5, 6 (864 to 3456 sites), V/g in
+  {-0.5, 0, 0.5, 0.8, 0.9}, beta g = 4 L / c_est (c_est from a first pass), 3 seeds, blocked errors (>= 10 blocks; error = larger of
+  block error and seed spread).
+  (a) GAUSS LAW. Divergence residual of every sampled configuration is exactly 0 (integer arithmetic). Any nonzero value REFUTES the code.
+  (b) DISPERSION. omega(k) from single-exponential fits of the imaginary-time correlator of the transverse E mode at
+      k = 2 pi n / L (n = 1, 2) along [001] and [111]; fit window chosen by plateau of the effective mass in advance rule: the
+      first window of 3 consecutive tau steps where the effective mass varies < 5%.
+      SUPPORTS a photon if, at V/g <= 0.5 and L >= 5: omega/k agrees between n = 1 and n = 2 within 15%; the fit omega^2 = D^2 + c^2 k^2
+      gives D < 0.2 * omega(n=1); c from L = 4 and L = 6 agrees within 15%; and the equal-time product S_E(k) S_B(k) is proportional
+      to k^2 within 15% over n = 1, 2.
+      REFUTES if omega is gapped (D >= 0.5 omega(n=1)), or if omega proportional to k^2 fits better than linear (chi^2 ratio > 2)
+      at V/g <= 0.5.
+  (c) VELOCITY AGAINST COUPLING. c(V/g) measured at the 5 values: SUPPORTS if c decreases monotonically with V/g at 2 sigma and
+      c(0.9) < 0.6 c(0) with the trend heading to 0 at V/g = 1 (a fit of c against (1 - V/g)^nu with nu reported, not pre-claimed;
+      the literature's exact form is not asserted here). A flat c or one that rises towards the RK point REFUTES the identification of
+      the RK point as the photon's softening point. Below the Coulomb window (if an ordered plaquette crystal appears, a peak of
+      the diagonal plaquette structure factor above 5 times its L=3 value growing with L) the photon test is not applicable there
+      and the point is labelled ORDERED, not REFUTED.
+  (d) COULOMB LAW. Two static test charges +-Q (Gauss rule modified at two vertices) at separations r = 2..L/2 lattice steps: the
+      time-averaged radial field E(r) fits r^-p. SUPPORTS if p = 2 within 0.15 for r in the window where r < L/2 and the flux
+      through a sphere around one charge equals Q within 1% (exact in the constraint; measured as a sanity). The record's target
+      "Coulomb force within 1%" is carried as the L1 end target: the amplitude from the field profile and from -dU/dr agree within
+      1% at the largest L; failure at L <= 6 with p fine is UNCLEAR (finite size), not REFUTES.
+  (e) MONOPOLES AND WILSON LOOPS. Single-defect (3-in 1-out) states are excluded by the ice rule in the sampled sector; the monopole
+      count from a charge-extended run (small hopping allowed only in a side study) is reported. The Wilson loop in the flux
+      language is area-law (confining) iff the E-flux tube between static charges has r-independent energy per length; in the
+      Coulomb phase the perimeter law holds. SUPPORTS the Coulomb phase if the perimeter-law fit beats the area-law fit (chi^2 ratio >
+      2) at V/g <= 0.5.
+  Compute: nice 19, flock lab.lock, MEM_CAP at most 800M, one process, never test.lock, no background jobs. Part B total at most
+  several hours and is not started before the sign-off of Part A.
