@@ -837,3 +837,51 @@ The reviewer's reply is references/mark_1_reply_2.md, on docs/review-context-1.m
 - **The tree crown loss (10 → 20%).** Neither gas flow nor face heat touches it. Is it a bug in the MPM or bond write-back seam (fix now), or the 10⁻⁴ MPM softening (deleted when: 15c's rods and bond solver)?
 
 Any limit that is a bug is restored at once. Any limit whose cause is due to be replaced gets a switch-ledger row naming that lane. Nothing stays loose without a named cause and a named fix.
+
+## 16. The learned minds at scale: the reviewer's assessment (2026-12-01)
+
+The reviewer's assessment is references/mark_1_reply_9-com.md. Its final position keeps to the owner's principles: no social rules, the complexity in the world, general learning biases, and measured effects as acceptance tests.
+
+**The research it cites** (to be checked by the library before any number enters code):
+- homeostatic reinforcement learning over long lifetimes: the Keramati-Gutkin line (Yoshida et al. 2024 and 2026);
+- empathic coupling of homeostatic states as what makes care emerge (Yoshida and Man): self-regulating agents do not reliably learn to help unless another's visible distress enters their own drive error;
+- compact world-model agents without language models (AXIOM, 2025; schema-based active inference, 2026);
+- loss of plasticity in lifelong learners (Dohare, Sutton et al., Nature 2024; Javed and Sutton's Big World Hypothesis).
+
+**Its estimates:**
+
+| Scale | Odds |
+|---|---|
+| Computational scale (hundreds of NPCs, no GPU per tick) | about 90-95% |
+| Survival scale, as mindL6 stands (one-step TD, a linear policy, τ 0.01) | about 25% |
+| Survival scale, with the upgrades and the 16a/16b hierarchy | about 75-85% |
+| "Emergent humanity", given the cultural copying and the plan cache already planned | about 85% for temperament, trust, grudges, kin care and learning hazards by getting burned |
+
+**What the minds need, in the owner's terms** (each general; none mentions people, promises or magic):
+1. **The fixes now** (stage B3, running): marginal destination credit, no memory inflation, confidence on remembered options, τ as a per-person dial, habituation, care through concerns or empathic coupling, from visible signs only.
+2. **Social complexity in the world, not the mind:**
+   - tasks one body cannot do (a 120 kg beam, holding a wound while another binds it, watch while others sleep);
+   - consequences that depend on who saw;
+   - real scarcity and unequal vulnerability.
+3. **Three general cognitive upgrades:**
+   - k-step world-model rollouts (k = 2-4), treating others as moving parts of the world (replacing the destination credit);
+   - surprise-scaled learning and episodic memory with eligibility traces on (one burn or one betrayal is remembered);
+   - talk as uninterpreted perceived tokens whose reliability the listener learns.
+4. **Biological learning biases:**
+   - convex homeostasis (built);
+   - a bounded horizon with habit inertia;
+   - habituation;
+   - losses weighted about 1.5-2.5 times gains;
+   - a bias to copy peers seen succeeding.
+5. **The hierarchy:**
+   - the mind chooses what to pursue (scope menus);
+   - habits (16a), cultural imitation and the plan cache (16b) carry out how;
+   - sleep consolidation prunes stale entries and keeps plasticity.
+6. **The budget:** reflexes every tick; choices only when a habit ends or something interrupts, staggered; off-screen people as coarse twins.
+
+**Acceptance tests from psychology** (passed by tuning general dials only):
+1. outcome devaluation and habit lag (Dickinson);
+2. the partial-reinforcement extinction effect;
+3. one-trial aversion;
+4. risk sensitivity under scarcity;
+5. social learning and order effects (L1-L5).
