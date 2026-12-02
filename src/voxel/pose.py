@@ -13,6 +13,35 @@ _SWEEP_RAD = 0.08              # how finely a limb's turn is swept for
 
 class PoseMixin:
 
+    @staticmethod
+    def _leaves_one_piece(own, part):
+        """Is `own` without the cells `part` still ONE 6-connected lump? (An empty
+        remainder is one.) Local to the body's own box: a few hundred voxels."""
+        mine = {tuple(c) for c in np.asarray(part, np.int64).tolist()}
+        rest = np.array([c for c in np.asarray(own, np.int64).tolist()
+                         if tuple(c) not in mine], np.int64).reshape(-1, 3)
+        if len(rest) <= 1:
+            return True
+        lo = rest.min(axis=0)
+        shape = tuple(int(v) for v in rest.max(axis=0) - lo + 1)
+        box = np.zeros(shape, np.bool_)
+        loc = rest - lo
+        box[tuple(loc.T)] = True
+        seen = np.zeros(shape, np.bool_)
+        stack = [tuple(int(v) for v in loc[0])]
+        seen[stack[0]] = True
+        n = 1
+        while stack:
+            x, y, z = stack.pop()
+            for dx, dy, dz in _SIX:
+                a, b, c = x + dx, y + dy, z + dz
+                if (0 <= a < shape[0] and 0 <= b < shape[1] and 0 <= c < shape[2]
+                        and box[a, b, c] and not seen[a, b, c]):
+                    seen[a, b, c] = True
+                    n += 1
+                    stack.append((a, b, c))
+        return n == len(rest)
+
     def _swing(self, p, name, toward=None, back=0.0, kind=None):
         """Put a LIMB in motion about its joint, driven by a muscle.
 
@@ -59,6 +88,16 @@ class PoseMixin:
         if obj is not None and self._in_reach(limb, obj):
             limb = np.concatenate([limb, obj])
             segof = np.concatenate([segof, np.full(len(obj), -1, np.int32)])
+        # A LIMB IS ONE RIGID THING HUNG FROM THE REST OF HIM, so lifting it
+        # must leave the rest of him in one piece. When the skeleton book no
+        # longer describes the flesh (a whole body that landed turned over keeps
+        # the offsets of the frame it stood in; fuzzer seed 70, tick 218), the
+        # "arm" it names is a slice of the torso, and swinging it cuts the body
+        # in two and leaves a stub on the floor. Nothing is lifted then: the
+        # limb is not where the book says. (The cause is the landing, bodies.py
+        # `_land_body`: it does not re-base a person's own segs.)
+        if not self._leaves_one_piece(own, limb):
+            return None
         piv = self._pivot_of(p, name)
         if piv is None:
             return None

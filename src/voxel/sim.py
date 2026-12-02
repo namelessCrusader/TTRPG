@@ -39,8 +39,6 @@ import numpy as np
 from .kernels import (  # noqa: F401
     HAVE_NUMBA,
     njit,
-    _o2_diffuse,
-    _gas_overturn,
 )
 from .materials import (  # noqa: F401
     NOFLUID,
@@ -161,9 +159,10 @@ from .heathist_world import HeatHistoryMixin
 from .reactions import ReactionMixin
 from .fick_solids import FickSolidsMixin
 from .lazylaws import LazyLawsMixin
+from .outside_world import OutsideMixin
 
 
-class World(LazyLawsMixin, HeatHistoryMixin, ReactionMixin, FickSolidsMixin, HumidMixin, LayersMixin, MechanismsMixin, FieldsMixin, FluidsMixin, HeatMixin, AirMixin, SupportMixin,
+class World(OutsideMixin, LazyLawsMixin, HeatHistoryMixin, ReactionMixin, FickSolidsMixin, HumidMixin, LayersMixin, MechanismsMixin, FieldsMixin, FluidsMixin, HeatMixin, AirMixin, SupportMixin,
             BodiesMixin, SkeletonMixin, PoseMixin, PersonsMixin,
             PhysiologyMixin, SensesMixin, MotionMixin, HandsMixin, WillMixin,
             LedgersMixin, ThingsMixin, EventsMixin, PerceiveMixin):
@@ -184,14 +183,15 @@ class World(LazyLawsMixin, HeatHistoryMixin, ReactionMixin, FickSolidsMixin, Hum
     fcomp = None           # T1: fluid mix id per cell, uint32 (0 = pure)
     dmg = None             # T9: damage per cell, float32 0 .. 0.999
     bzone = None           # T7: overlay id per cell (person slot x 16 + zone), uint16
-    ice_g = None           # T6: grams of ice in a cell that is not an ICE cell, float32
+    ice_g = None           # T6: grams of ice in a cell that is not an ICE cell, float64 (F4)
     records = None         # T2: the record pools (record.Records)
     layers = None          # T3: the surface-layer pool (layers.Layers)
     face_env = None        # the face-environment bundle (faceenv.FaceEnv): heat's plug
-    # THE TYPE OF E. float32 is the lattice's, and every golden hash. A world
-    # that needs finer energy (a warm body: a flesh voxel holds 7400 J and a
-    # float32 step there is 5e-4 J; D4) is built with E_dtype=np.float64.
-    E_dtype = np.float32
+    # THE TYPE OF E (owner EA6, wave 15 batch 3). The conserved energy of the lattice is float64: a
+    # flesh voxel holds 7400 J and a float32 step there is 5e-4 J, a small drain next to a large store
+    # was lost to rounding, and the books closed only to float32. Every DERIVED field (temperature,
+    # skin, areas) stays float32. A world can still be built with E_dtype=np.float32 (the old lattice).
+    E_dtype = np.float64
 
     def __init__(self, nx, ny, nz, voxel_cm=10, E_dtype=None):
         if E_dtype is not None:
@@ -201,9 +201,9 @@ class World(LazyLawsMixin, HeatHistoryMixin, ReactionMixin, FickSolidsMixin, Hum
         self.vox_l = self.scale ** 3              # liters per voxel (10 cm ref = 1 L)
         self.cap = 1000.0 * self.vox_l            # ml of fluid one voxel holds
         self.mat = np.zeros(self.shape, np.uint8)
-        self.smass = np.zeros(self.shape, np.float32)
+        self.smass = np.zeros(self.shape, np.float64)   # F4: mass and fluid are float64 (owner EA6)
         self.fl = np.zeros(self.shape, np.uint8)
-        self.fvol = np.zeros(self.shape, np.float32)
+        self.fvol = np.zeros(self.shape, np.float64)
         self.fpot = np.zeros(self.shape, np.float32)    # POTENCY: fraction of the fluid
                                                         # that is still active reagent —
                                                         # spent/diluted acid pales toward
@@ -381,8 +381,8 @@ class World(LazyLawsMixin, HeatHistoryMixin, ReactionMixin, FickSolidsMixin, Hum
             self._law_conduct(hot)
             self._law_crack()                    # thermal shock reads what conduction wrote
             risen = self._hot_window()           # conduction just MOVED heat, so
-            if risen is not None:                # ask again before moving it more
-                self._law_rise(risen)
+            if risen is not None:                # ask again before the weather works
+                self._law_outdoors(risen)
         self._air_regions()                      # (re)label airspaces if walls/gaps changed
         if self._heat_busy():
             self._law_burn()
@@ -413,7 +413,7 @@ class World(LazyLawsMixin, HeatHistoryMixin, ReactionMixin, FickSolidsMixin, Hum
                 for (tx, ty, tz, tT) in self.thermostats:   # losses — heat without fire
                     self.E[tx, ty, tz] = (tT - AMBIENT) * C[tx, ty, tz]
             # AND WHAT THE WORLD SHEDS, IT SAYS IT SHED. Heat leaves the world
-            # only through exposed faces now (`_law_conduct`, `_law_rise`,
+            # only through exposed faces now (`_law_conduct`,
             # `_law_burn`), and each of those writes down what it sheds. What
             # is left here is the 0 °C floor, which can only put heat back:
             # it nets into `shed` too, so "energy is conserved" stays a
@@ -424,11 +424,9 @@ class World(LazyLawsMixin, HeatHistoryMixin, ReactionMixin, FickSolidsMixin, Hum
         self._tick_end()                         # what a tick reports at its end
         self.tick += 1
 
-    def _floor(self):
-        """THE SEAM for the 0 °C floor: the one place the world puts heat back.
-        No golden case ever goes below 0 °C (B0's floor probe, 35 of 35), so
-        cold (T8) deletes it by overriding this; here it is as it always was."""
-        was = float(self.E.sum())
-        self.E = np.maximum(self.E, -AMBIENT * self.heat_capacity())   # nothing below 0 °C here
-        self.shed += was - float(self.E.sum())  # net: the floor above is a
-                                                # SOURCE, and nets in here
+    # THE 0 C FLOOR IS GONE (batch 3c, the cold flip, owner W15-Q8). `_floor`, the seam where the
+    # world put heat back below 0 C, is OutsideMixin's now (outside_world.py): it asks for the
+    # heat capacity as the old floor did and puts nothing back. OutsideMixin is World's first base
+    # (ColdWorld, BodyWorld and the rest are World with a climate or a body set), so every world
+    # can be given a climate (`set_climate`); with none it behaves as the old World did (B0's
+    # floor probe: no golden case goes below 0 C).

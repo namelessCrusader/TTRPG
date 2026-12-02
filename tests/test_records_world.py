@@ -2,6 +2,7 @@
 death of a host, snapshot round trip, and joints. The record laws themselves are tested stand-alone
 in tests/test_records_*.py; this file tests that the world carries them."""
 import numpy as np
+import pytest
 
 from src.voxel import record as R
 from src.voxel.materials import AIR
@@ -69,7 +70,10 @@ def test_books_close_with_records_in_the_world():
     w2, _ = quench_blade(2.0, record=False)
     for _ in range(40):
         w2.step()
-    assert w.total_energy() == w2.total_energy()         # a record never moves a joule of the lattice
+    # a record never moves a joule of the lattice. (The two worlds no longer run the same dynamics bit for bit: the
+    # blade with a record has its real plate geometry (shapeclass), the other the old sqrt(fill). What both must
+    # keep is the total, to float64 rounding.)
+    assert w.total_energy() == pytest.approx(w2.total_energy(), rel=1e-12)
     assert E0 > 0.0
 
 
@@ -164,24 +168,38 @@ def test_a_thing_in_no_composite_has_no_composite_props():
 
 
 # ---- wave 15, lane 1b (S4-2): the record port uses the boiling curve and radiation ----
-def _run_blade(th, water, ticks=200):
+def _run_blade_stone(th, water, ticks=200):
+    """_run_blade, and the joules the stone slab took meanwhile (the host's contact loss, a road the record has no port on)."""
     w, rid = quench_blade(th, water=water)
     e = int(w.eid[2, 4, 1])
     E0 = w._host_state(e)[2]
+    stone = w.mat == STONE
+    S0 = float(w.E[stone].sum(dtype=np.float64))
     for _ in range(ticks):
         w.step()
     st = w._host_state(e)
-    return w, rid, E0 - st[2], st[3]
+    return w, rid, E0 - st[2], st[3], float(w.E[stone].sum(dtype=np.float64)) - S0
+
+
+def _run_blade(th, water, ticks=200):
+    return _run_blade_stone(th, water, ticks)[:4]
 
 
 def test_a_blade_in_water_rides_a_vapour_film_not_plain_water():
     # BEFORE (plain h_conv, 830 W/m2K): the record cooled 2 mm 4x faster than the host and
     # reconcile put back 76 kJ against a host loss of 20.6 kJ (3.7x). AFTER: film h.
-    w, rid, lost, Th = _run_blade(2.0, True)
+    # (wave 15 batch 3, thin plate: the host now loses its REAL area, so a 2 mm blade is nearly at the bath's
+    # temperature after 200 ticks and its port is plain water again. The film is read while the blade is hot.)
+    w, rid = quench_blade(2.0)
     p, r = w.records.row(rid)
+    for _ in range(20):
+        w.step()
     # wave 15 lane 2f: a 20 C bath is far below boiling, so the blanket collapses (heat.py
     # H_COLLAPSE): h is the quench handbook's 3000-8000 (nucleate peak near 150 C), not 250
     assert 1500.0 < p.a["port_h"][r, 1] < 12000.0
+    w, rid, lost, Th = _run_blade(2.0, True)
+    p, r = w.records.row(rid)
+    assert Th < 150.0 and p.a["port_h"][r, 1] < 1500.0             # cooled: single-phase water
     assert abs(w.rec_read[rid]["T_surf"] - Th) < 15.0
     # a saturated bath keeps the film: the port h is the film + radiation (150-450), not 800+
     from src.voxel.surfaceh import h_liquid, effusivity, effusivity_water
@@ -193,17 +211,31 @@ def test_a_blade_in_water_rides_a_vapour_film_not_plain_water():
 def test_every_thickness_in_water_and_air_reads_the_host_level():
     for th in (2.0, 6.0, 20.0):
         for water in (True, False):
-            w, rid, lost, Th = _run_blade(th, water)
+            w, rid, lost, Th, stone = _run_blade_stone(th, water)
             # the surface runs cooler than the mean by about Bi/(Bi+3) of the excess over the bath
             gap = abs(w.rec_read[rid]["T_surf"] - Th)
             assert gap < 15.0 + 0.2 * max(Th - 20.0, 0.0), (th, water, gap)
             # (2 mm in water: the record's gross flux is 1.6x the host's; the record counts both
-            # broad faces wet while the blade lies on stone, open problem 1 of lane 1b)
+            # broad faces wet while the blade lies on stone, open problem 1 of lane 1b. Wave 15 batch 3, repair 3r:
+            # the port's h is scaled by the area the lattice really exposes (records_world._port_env), and
+            # the water rows read 0.14 to 0.17 of the host's loss.)
             lim = 1.6 if (water and th < 3.0) else 0.6
-            assert w.rec_read["_stat"]["absorb_J"] < lim * lost, (th, water)
+            absorb = w.rec_read["_stat"]["absorb_J"]
+            if water:
+                assert absorb < lim * lost, (th, water)
+            else:
+                # IN AIR the host also sheds into the stone slab it lies on (64 % of its loss at 2 mm, 48 % at 20 mm,
+                # measured), a road the record has no port on, so reconcile moves that share and a bound as a fraction
+                # of the host's loss (0.6, once 0.75) only measures how big the stone road is (it was 0.31 on base26,
+                # when the host's air faces were over-counted by sqrt(fill)). The record's OWN port loss is what is
+                # tested: reconcile's absorb must be the stone's share, to 12 % of the host's loss (u: measured 3 to 9 %,
+                # all three thicknesses; D10 diagnosis, lane F3).
+                assert abs(absorb - stone) < 0.12 * lost, (th, absorb, stone, lost)
 
 
 def test_a_hot_blade_in_air_loses_heat_by_radiation_too():
     w, rid, lost, Th = _run_blade(2.0, False, ticks=40)
     p, r = w.records.row(rid)
-    assert p.a["port_h"][r, 1] > 60.0                          # convection alone is about 9
+    # (repair 3r: the port's h is scaled by the lattice's exposed area over the record's 2 broad faces, 0.56 here, so
+    # the radiation's 90 reads about 51 per record face; convection alone is about 9)
+    assert p.a["port_h"][r, 1] > 30.0

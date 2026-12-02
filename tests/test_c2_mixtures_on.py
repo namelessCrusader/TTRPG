@@ -71,32 +71,56 @@ def _species_total(w, species_id):
     return t + mx.ledger("gone").get(species_id, 0.0)
 
 
+def _vapour_g(w):
+    """Grams of water vapour the wet world holds above its background, and what has left through its edges."""
+    return float(w.wet.store.excess("H2O").sum(dtype=np.float64)) + w.gone.get("vapour", 0.0)
+
+
+def _all_water(w, water):
+    """Every gram of water: in the mixes (and the mix table's gone book), as pure liquid in the cells, as vapour
+    above the background, as mist and ice, and what the open edges took."""
+    pure = (w.fl == 1) & (w.fcomp == 0) & (w.fvol > 0)                  # pure liquid water (fl 1 is WATER)
+    return (_species_total(w, water) + float(w.fvol[pure].sum(dtype=np.float64)) * 0.998
+            + float(w.wet.store.total("H2O") + w.wet.store.total("MIST")) - _bg_water(w) + w.gone.get("vapour", 0.0))
+
+
+def _bg_water(w):
+    """The background vapour the store held at the start (its excess is what a law added)."""
+    return float(w.wet.store.total("H2O") - w.wet.store.excess("H2O").sum(dtype=np.float64))
+
+
 def test_a_pot_boiled_dry_keeps_its_salt_and_every_gram_and_joule_is_booked():
+    """Lane 3h (mix.steam_to_gone): the water of the steam is no longer deleted into the mix table's `gone`
+    book. It goes to the wet world's vapour store (and out through the edges, booked there), so the water
+    cycle is closed: lattice water + vapour above the background + vapour that left + the mix's gone water."""
     w = brine_pot(BRINE10)
     water, salt = SP.BY_NAME["water"], SP.BY_NAME["sodium_chloride"]
     w0, s0 = _species_total(w, water), _species_total(w, salt)
-    e0, shed0 = float(w.E.sum()), w.shed
+    e0 = w.total_energy()
     put = 0.0
-    for _ in range(420):
+    for _ in range(1500):
         w.E[C] += 400.0
         put += 400.0
         w.step()
+        if w.fvol[C] == 0:
+            break
     assert w.fvol[C] == 0 and w.fl[C] == NOFLUID and w.fcomp[C] == 0       # the liquid is gone
     assert w.smass[C] > 5.0 and w.scomp[C] > 0 and w.mat[C] != AIR          # and the salt is a crust
     assert abs(_species_total(w, salt) - s0) < 1e-3                          # not a gram of salt lost
-    assert abs(_species_total(w, water) - w0) < 1e-3                         # the water went to `gone`
-    assert w.mixes.ledger("gone").get(water, 0.0) > 0.99 * w0
-    # joules: what went in = what the lattice holds more + the steam took + the crystals gave
-    # back + the heat shed
-    closed = (float(w.E.sum()) - e0) + w.boiled_J + w.dissolved_J + (w.shed - shed0)
-    assert abs(closed - put) < 0.002 * put, (closed, put)
-    assert w.boiled_J == pytest.approx(w0 * 2260.0, rel=0.01)
+    # the water is accounted for: in the lattice, in the vapour store, out of the edges, or in the mix's gone
+    assert abs(_all_water(w, water) - w0) < 1e-3 * w0                      # measured 4e-4: float32 volumes
+    assert w.mixes.ledger("gone").get(water, 0.0) < 0.01 * w0                # the steam is NOT deleted
+    assert _vapour_g(w) > 0.1 * w0                                           # (the rest is mist and water on the cold walls)
+    # joules: what went in = what total_energy holds more (heat, the vapour's latent heat, shed) + the books
+    closed = (w.total_energy() - e0) + w.boiled_J + w.dissolved_J
+    assert abs(closed - put) < 1e-4 * put, (closed, put)           # measured 4e-8: tighter than the 0.002 it had
     assert w.dissolved_J < 0                                                 # crystallising gives heat
 
 
-def test_the_steam_goes_to_the_gone_book_and_the_pressure_pushes_as_the_pure_law_does():
+def test_the_steam_goes_to_the_vapour_store_and_the_pressure_pushes_as_the_pure_law_does():
     w, _p, _t = _heat_pot(BRINE10, 400.0, 150)
-    assert w.mixes.ledger("gone").get(SP.BY_NAME["water"], 0.0) > 1.0
+    assert w.mixes.ledger("gone").get(SP.BY_NAME["water"], 0.0) < 0.05
+    assert _vapour_g(w) > 1.0
 
 
 def test_the_gate_off_is_the_wave_13a_guard():

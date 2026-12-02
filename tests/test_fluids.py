@@ -180,7 +180,7 @@ def test_ONE_MOVE_is_the_PLAIN_MOVE_to_the_bit():
         w.restore(ref)
         flat = [a.reshape(-1) for a in (w.fl, w.fvol, w.fpot, w.E, w.smass, w.mat)]
         F._move(0, 1 * w.shape[1] * w.shape[2], float(ml), isinstance(ml, np.float32),
-                *flat, np.float32(w.cap), np.float32(w.c_airbase), tb)
+                *flat, float(w.cap), float(w.c_airbase), tb)   # F4: the kernel call sites pass float64
         for got, ex in zip((w.fl, w.fvol, w.fpot, w.E), want):
             if got.tobytes() != ex.tobytes():
                 bad += 1

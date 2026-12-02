@@ -94,6 +94,7 @@ from src.mind.api import Belief, Job, JobEvent, Percept, Ref, SelfState
 from src.mind.loop import Mind, MindConfig
 from src.mind.record import Recorder
 
+from . import aidlaw
 from .beliefs import HARM, view, _percept
 from .events import _rid
 from .materials import CHEST0, FLESH, TICK_S
@@ -155,7 +156,9 @@ ACT = {"take": "takes", "swing": "swings", "let_go": "releases",
        # a door is worked, or kicked (mechlaw: the events a mechanism raises
        # with the body as actor). 'jams' is the law's refusal: it is an answer too.
        "operate": ("opens", "closes", "locks", "unlocks", "picks", "forces", "jams"),
-       "kick": ("kicks", "jams")}
+       "kick": ("kicks", "jams"),
+       # first aid (aidlaw): the act is a 'holds' of the body's own, told apart by its result
+       "press": ("holds",), "bind": ("holds",), "tourniquet": ("holds",)}
 # What an 'operated' step counts as done: this body's own act on a mechanism is
 # on the record. 'jams' is not among them: it FAILS the step, with the law's
 # word (locked, held, barred, blocked) as the reason.
@@ -168,6 +171,13 @@ OPERATED = frozenset({"opens", "closes", "locks", "unlocks", "picks", "forces", 
 # the right key first, then a kick, then the picks (which take long). With
 # nothing to fear, or no refusal to answer, working a door is NO_REASON.
 DOOR_REPLY = {"use_key": 0.9, "kick_in": 0.6, "pick_lock": 0.4}
+# THE FIRST-AID VERBS of the catalog, and the order a person tries them in when it has no taste to
+# go by ((u), ordered, not measured: direct pressure first, a band when a strap is to hand, the
+# tourniquet when it must be: a wound it has pressed and that still bleeds, or an artery cut).
+_AID_VERBS = frozenset({"press_wound", "bind_wound", "tourniquet_limb"})
+AID_SCORE = {"press_wound": 0.5, "bind_wound": 0.45, "tourniquet_limb": 0.4}
+_AIDED = frozenset(aidlaw.AIDED)
+AID_TAG = {"press_wound": "press", "bind_wound": "bind", "tourniquet_limb": "tourniquet"}
 _DOOR_VERBS = frozenset({"open", "close_door", "use_key", "pick_lock", "bar_door",
                          "unbar_door", "kick_in"})
 # The limbs each stage of a reaction asks (will.py `_decide`): a flinch the
@@ -292,6 +302,9 @@ class VoxelBackend:
         feels = [word for word, on in (
             ("hurt", p["hurt"] > 0.0), ("short of breath", p["smoke"] > 0.05),
             ("bleeding", any(wd.get("open") for wd in p.get("wounds") or ())),
+            ("pressed", any((wd.get("press") or {}).get("F_eff") for wd in p.get("wounds") or ())),
+            ("bound", any(wd.get("bind") for wd in p.get("wounds") or ())),
+            ("tourniqueted", bool(p.get("tourniquets"))),
             ("afraid", bool(afraid))) if on]
         if harm:
             feels.append("angry at " + " and ".join(sorted(harm)))
@@ -572,6 +585,8 @@ class VoxelBackend:
                         duration=ticks)
             if w.mech_menu and w.__dict__.get("mechs"):
                 self._door_options(p, cells, add)
+            if w.aid_menu:
+                self._aid_options(p, cells, add)
             holds = self._holds(p)
             # A FREE HAND TAKES (the catalog's `free_hand`), whatever the
             # other one holds; which things it is offered is the hands'
@@ -662,6 +677,26 @@ class VoxelBackend:
             add("kick_in", {"target": ref}, dict(pay, op="kick"),
                 duration=r["cost_ticks"] + self.cat.verbs["kick_in"].duration(NAME))
 
+    def _aid_options(self, p, cells, add):
+        """An option for each first-aid act the body's hands could do now, by the rows its
+        hands would be offered (`aidlaw.rows`: the same rows whether the act would help or
+        not): per person and verb the bone that bleeds most. Only facts filter; what it wants
+        is its rule scores."""
+        w = self.w
+        best = {}
+        for r in aidlaw.rows(w, p, cells):
+            verb = {v: k for k, v in AID_TAG.items()}[r["tag"]]
+            wt = aidlaw._flow_weight(w.persons[r["pid"]]["wounds"][r["wi"]])
+            k = (r["pid"], verb)
+            if k not in best or wt > best[k][0]:
+                best[k] = (wt, r)
+        for (pid, verb), (_wt, r) in sorted(best.items()):
+            q = w.persons[pid]
+            ref = Ref("person", str(pid), "yourself" if q is p else q["name"])
+            add(verb, {"target": ref}, {"aid": {"pid": pid, "bone": r["bone"]}, "near": True,
+                                        "goal": None},
+                duration=self.cat.verbs[verb].duration(NAME))
+
     def _payload(self, who, option):
         when, _, pay = self._bound.get(who, (None, (), {}))
         if when != self.w.tick or option.key not in pay:
@@ -700,6 +735,8 @@ class VoxelBackend:
                 s = NO_REASON
             elif v in _DOOR_VERBS:
                 s = self._door_score(p, v, pay, safety)
+            elif v in _AID_VERBS:
+                s = self._aid_score(p, v, pay)
             elif v == "take":
                 s = 0.8 * max((drive.get(d, 0.0) for d in self._armed), default=0.0) \
                     if pay["weapon"] else 0.0
@@ -717,6 +754,21 @@ class VoxelBackend:
             out.append(s)
         prior = tuple(out)
         return prior, prior, (0.0,) * len(prior)
+
+    def _aid_score(self, p, verb, pay):
+        """The score of a first-aid act (AID_SCORE): a wound that still bleeds is a reason to
+        tend it, and nothing else is. A tourniquet is worth more to a body that has already
+        pressed that wound and seen it go on bleeding. A person that is not bleeding any more
+        (every cut sealed, nothing open) is NO_REASON."""
+        w = self.w
+        q = w.persons[pay["aid"]["pid"]]
+        hits = [x for x in q.get("wounds") or () if x.get("bone") == pay["aid"]["bone"]]
+        if not any(x.get("open") or any(not c.get("sealed") for c in x.get("cuts") or ())
+                   for x in hits):
+            return NO_REASON
+        if verb == "tourniquet_limb" and any((x.get("press") or {}).get("F_eff") for x in hits):
+            return 0.6
+        return AID_SCORE[verb]
 
     def _door_score(self, p, verb, pay, safety):
         """The score of working a door. See DOOR_REPLY. The refusal a body is
@@ -831,7 +883,7 @@ class VoxelBackend:
         m, limb = st.get("match"), st["limb"]
         if m is not None and m not in ("goal", "cell") and not isinstance(m, dict):
             raise ValueError(f"voxel steps match no {m!r} yet")
-        if st["until"] not in ("arrived", "took", "swung", "said", "wake", "operated"):
+        if st["until"] not in ("arrived", "took", "swung", "said", "wake", "operated", "aided"):
             raise ValueError(f"voxel has no step test {st['until']!r} yet")
         want = take = None
         if m == "goal":
@@ -840,6 +892,9 @@ class VoxelBackend:
             take = pay["eid"] or pay["cell"]
             want = {"tag": "take", "eid": pay["eid"]} if pay["eid"] else \
                 {"tag": "take", "cell": pay["cell"]}
+        elif m is not None and "aid" in pay:
+            # a first-aid row, matched by whom it is for and which bone (aidlaw row fields)
+            want = {"tag": m["tag"], "pid": pay["aid"]["pid"], "bone": pay["aid"]["bone"]}
         elif m is not None and "mid" in pay:
             # a mechanism row, matched by what it is about (mechlaw row fields)
             want = {"tag": m["tag"], "mid": pay["mid"], "op": pay["op"]}
@@ -947,6 +1002,8 @@ class VoxelBackend:
                 if ev.verb == "jams":
                     return False, str(ev.result or "jammed")
             return any(ev.verb in OPERATED for ev in mine), ""
+        if until == "aided":
+            return any(ev.verb == "holds" and ev.result in _AIDED for ev in mine), ""
         if until == "wake":
             return w.tick >= step["ends"], ""
         if until == "took":

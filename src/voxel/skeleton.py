@@ -1,5 +1,6 @@
 """Body geometry: bones, chains, joints, transforms, spans, fists, reach (reads, never moves)."""
 import numpy as np
+from . import grip as _grip
 from .materials import (BODY, CHEST0, FLESH, _SIX)
 
 
@@ -707,12 +708,25 @@ class SkeletonMixin:
                 best, score = a, sc
         return best
 
+    def _hold_N(self, p, arm=None):
+        """The most squeeze a HAND holds with (a hold site's question: can it take, keep or
+        haul this?). With the grip law on, the rested hand of grip.py (the person's own muscle,
+        the off hand at 0.8 of it; fatigue, tendons and the hand's state are the grip's own
+        and are read where the hold is tested); off, the one number every load test asks
+        (`_strength`), bit for bit. `arm` None is the dominant hand."""
+        if not getattr(self, "grip_law", False):
+            return self._strength(p)
+        return _grip.hand_rested_N(p, arm or _grip.dominant_arm(p))
+
     def _hand_strength(self, p, arm):
         """What that hand can put out. The other one is weaker, which is most
         of what having a dominant hand MEANS."""
-        full = self._strength(p)
-        full = full if arm == str(p.get("handed", "right")) + " arm" \
-            else full * BODY["off_hand"]
+        if getattr(self, "grip_law", False):
+            full = _grip.hand_rested_N(p, arm)             # the off hand is in it (grip.OFF_HAND)
+        else:
+            full = self._strength(p)
+            full = full if arm == str(p.get("handed", "right")) + " arm" \
+                else full * BODY["off_hand"]
         dead = self._isch_dead(p, self._bones(p, arm)[-1:])   # a dead forearm cannot grip (S2 A, Q2)
         return full * (1.0 - dead) if dead > 0.0 else full
 

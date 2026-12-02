@@ -49,7 +49,9 @@ def test_the_SHIPPED_catalog_passes_every_check():
     assert set(c.runnable("voxel")) == {"walk_to", "flee_to", "take", "drop", "strike",
                                         "shout_fire", "wait", "open", "close_door",
                                         "use_key", "pick_lock", "bar_door",
-                                        "unbar_door", "kick_in"}
+                                        "unbar_door", "kick_in",
+                                        # (wave 15 batch 3, first aid: voxel only)
+                                        "press_wound", "bind_wound", "tourniquet_limb"}
     # a verb with no program anywhere is in the catalog for its words, and is never offered
     assert "cut" not in c.runnable("rooms") + c.runnable("voxel")
 

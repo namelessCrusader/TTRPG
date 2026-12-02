@@ -26,11 +26,11 @@ WHAT IT DOES, each one an exact answer:
     early. A law is left out ONLY when the memo is verified (`_lz_verified`), so
     that every ask it would have made is a no-op: `_matter_gen`, `_cap` and `_por`
     are state a golden check compares, and a skipped law must not move an ask.
-  * `_burn_cells`, `burning()`, `_law_o2`: the quiet tests read over the box
-    round the heat, not over three whole-lattice arrays.
   * `_warm_cells`, `_cells`, `_law_air`: the coarse push of warm gas worked
     out over the blocks the heat is in; the coarse mean of the porosity kept
     until matter moves; no smoke to carry means no smoke carried.
+  * `_burn_cells`, `burning()`, `_law_o2`: the quiet tests read over the box
+    round the heat, not over three whole-lattice arrays.
 
 THE AUDIT. With MARK1_AUDIT_LAZY=1 every one of these answers is also made the
 long way, by the unchanged code, and a difference raises
@@ -50,12 +50,12 @@ import numpy as np
 from . import heat as H
 from . import lazyaudit as audit
 from . import lazymemo as memo
-from .air import _NO_MASK
-from .kernels import HAVE_NUMBA, _cells_sum
 from .fields import _BURN_FLOOR
 from .kernels import _any_in
 from .window import box_volume
-from .materials import (AIR, AMBIENT, BOIL, FLUID, FREEZE, MELT, OIL, O2_PER_L, SOLID, TSHOCK, _IGN_ARR)
+from .air import _NO_MASK
+from .kernels import HAVE_NUMBA, _cells_sum
+from .materials import (AIR, AMBIENT, BOIL, boil_shift, FLUID, FREEZE, MELT, OIL, O2_PER_L, SOLID, TSHOCK, _IGN_ARR)
 
 # The lowest temperature at which anything catches (a solid's skin or an oil). A cell at
 # ambient is under it: the reason a quiet cell can be left unread by `_burn_asleep`.
@@ -72,7 +72,7 @@ _AMBIENT_INERT = AMBIENT < min(mt for mt, _f, _l in MELT.values()) and AMBIENT <
 # off the lattice for a moment and putting them back, and the first golden check of this
 # lane caught it: four cases moved `_matter_gen`.)
 MATTER_PURE = frozenset((
-    "_law_conduct", "_law_rise", "_law_o2", "_law_air",
+    "_law_conduct", "_law_rise", "_law_outdoors", "_law_o2", "_law_air",
     "_law_radiate", "_law_outdoor", "_law_ground", "_law_climate"))
 # THE LAWS THAT DO NOT WRITE E (heat). The rest end the summary of the heat (`_hot`).
 E_PURE = frozenset()
@@ -84,6 +84,7 @@ PROOFS = {"_law_crack": "_lz_quiet_crack", "_law_boil": "_lz_quiet_boil",
 SKIP = frozenset(("_law_crack", "_law_boil", "_law_melt", "_law_skin_water"))
 
 _DUMMY_SMOKE = np.zeros((1, 1, 1), np.float32)      # see `_law_air`
+
 _CHAINS = {}
 
 
@@ -161,7 +162,7 @@ class _Hot:
 
 
 class LazyLawsMixin:
-    lazy_exact = False          # the gate: off here, on in OutsideMixin (cold, body heat)
+    lazy_exact = True           # the gate: ON for every world (batch 3c, W15-Q8); False is the old path
 
     def __init_subclass__(cls, **kw):
         super().__init_subclass__(**kw)
@@ -264,7 +265,7 @@ class LazyLawsMixin:
         h.T = None
         h.burn_asleep, h.skin_quiet, h.hot45 = True, True, False
         if box is not None:
-            T = AMBIENT + self.E[box] / cap[box]
+            T = self._T_of(self.E[box], cap[box])        # the same rounding as World.T() (EA6: E is float64)
             h.T = T
             sk = skin[box] if skin is not None else 0.0     # (no skin field yet: no skin)
             hi = T + (np.abs(sk) if skin is not None else 0.0)
@@ -300,7 +301,7 @@ class LazyLawsMixin:
         if not wet.any():
             return True
         T = self.T()
-        boil_at = BOIL + (1.0 * np.clip(self._upcell(self.pcell), 0.0, 18.0) if self.pcell is not None else 0.0)
+        boil_at = BOIL + (boil_shift(self._upcell(self.pcell), self.gas_flow) if self.pcell is not None else 0.0)
         return not ((self.fl == WATER) & (self.fvol > 0) & (T > boil_at)).any()
 
     def _lz_quiet_melt(self):
@@ -441,7 +442,7 @@ class LazyLawsMixin:
             lo = [(b.start // cs) * cs for b in box]
             sub = tuple(slice(l, min(-(-b.stop // cs) * cs, n))
                         for l, b, n in zip(lo, box, self.shape))
-            T = AMBIENT + self.E[sub] / cap[sub]
+            T = self._T_of(self.E[sub], cap[sub])          # as World.T() (EA6: E is float64)
             gas = self.mat[sub] == AIR
             warm = np.where(gas, np.clip(T - AMBIENT, 0.0, 500.0), 0.0).astype(np.float32)
             c = _cells_sum(warm, _NO_MASK, False, False, cs, True)

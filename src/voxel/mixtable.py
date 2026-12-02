@@ -42,9 +42,9 @@ is bit-identical to blend() (structure, hash, ids, masses). A sweep that needs t
 density of a row it has just made must call finish() between chunks (note for
 phase B).
 
-FLOAT32 CELLS. The lattice stores float32. store() writes the new float32 mass
-and books the exact float64 mass minus what was stored, per species of the new
-row, in the "f32" ledger.
+FLOAT32 CELLS (a test's array only). Since F4 the lattice mass is float64, so store() keeps the whole
+mass and the "f32" ledger stays 0; given a float32 array it still writes the float32 mass and books
+the exact float64 mass minus what was stored, per species of the new row, in "f32".
 
 ENERGY. E is sensible heat above the 20 C reference (T = 20 + E / C). Matter
 leaves a cell at the cell's temperature (heat_of); a convert() of m grams from
@@ -1067,11 +1067,12 @@ class MixTable:
         exact float64 mass and what float32 kept, per species, in `f32`. `idx` is
         anything arr[idx] accepts; `ids` must be the new rows of those cells."""
         mass = np.asarray(mass, np.float64)
-        m32 = mass.astype(np.float32)
+        m32 = mass.astype(arr.dtype)          # the lattice's own type: float64 since F4, so diff is 0 there
         arr[idx] = m32
         diff = mass - m32.astype(np.float64)
-        ent = self.entries(ids)
-        self.book("f32", ent.species, ent.frac * diff[ent.cell])
+        if diff.any():                        # only a float32 array (a test's) leaves anything for `f32`
+            ent = self.entries(ids)
+            self.book("f32", ent.species, ent.frac * diff[ent.cell])
         return m32
 
     # ---- adapters for dense records ----------------------------------------------

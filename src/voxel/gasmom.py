@@ -125,13 +125,34 @@ def advect_faces(u, dt, H, still=1e-3, pad=2, correct=True):
     return cmax
 
 
-def mix_faces(u, dt, H, alpha, still=1e-3, pad=2, kmax=0.1):
+def _swap_open(F, ax, c):
+    """How open is the cell face that two neighbouring faces of the speed component `c` swap
+    momentum across (neighbours along `ax`, not `c`)? `F` is the openness of the cell faces
+    of axis `ax` (one more than the cells along `ax`). Returns, for the pairs (i, i + 1) along
+    `ax` and every face j of `c`, the mean of the two cells (j - 1, j) the face lies between
+    (an edge face keeps its one cell)."""
+    inner = F[tuple(slice(1, -1) if a == ax else slice(None) for a in range(3))]
+    pad = [(0, 0)] * 3
+    pad[c] = (1, 1)
+    p = np.pad(inner, pad, mode="edge")
+    lo = tuple(slice(None, -1) if a == c else slice(None) for a in range(3))
+    hi = tuple(slice(1, None) if a == c else slice(None) for a in range(3))
+    return 0.5 * (p[lo] + p[hi])
+
+
+def mix_faces(u, dt, H, alpha, still=1e-3, pad=2, kmax=0.1, openness=None):
     """The mixing of momentum the cells cannot see (turbulent eddies the size of a cell
     and smaller): the face speeds spread to their neighbours with the same diffusivity the
     flow gives its heat and smoke, K = alpha * H * (local speed), alpha = GAS_ENTRAIN (the
     entrainment constant of a plume, Morton, Taylor and Turner 1956). Flux form, so the
     momentum is kept to rounding. It is what makes a jet or a plume draw in the still air
-    at its sides and slow down as it widens. Changes `u` in place."""
+    at its sides and slow down as it widens. Changes `u` in place.
+
+    `openness` (the flow's three face arrays, `face_open`, 0 to 1): the eddies exchange
+    momentum only through gas that connects, so the share a pair of neighbouring faces swaps
+    is multiplied by the openness of the cell face they swap across (the mean of the two
+    cells the face lies between). With none, nothing is shut: a wall stops the mixing too
+    (a stone lid kept the air above it still; wave 15)."""
     ncells = tuple(a.shape[i] - 1 for i, a in enumerate(u))
     box = moving_box(u, still, pad, ncells)
     if box is None or alpha <= 0.0:
@@ -140,6 +161,10 @@ def mix_faces(u, dt, H, alpha, still=1e-3, pad=2, kmax=0.1):
     for c, a in enumerate(u):
         s = tuple(slice(b.start, b.stop + (1 if ax == c else 0)) for ax, b in enumerate(box))
         sub.append(a[s].astype(np.float32))
+    Fsub = None
+    if openness is not None:
+        Fsub = [openness[c][tuple(slice(b.start, b.stop + (1 if ax == c else 0))
+                                  for ax, b in enumerate(box))].astype(np.float32) for c in range(3)]
     # the speed at the middle of every cell
     vc = [0.5 * (s_[tuple(slice(None, -1) if a == c else slice(None) for a in range(3))]
                  + s_[tuple(slice(1, None) if a == c else slice(None) for a in range(3))])
@@ -162,6 +187,8 @@ def mix_faces(u, dt, H, alpha, still=1e-3, pad=2, kmax=0.1):
             lo = tuple(slice(None, -1) if a == ax else slice(None) for a in range(3))
             hi = tuple(slice(1, None) if a == ax else slice(None) for a in range(3))
             kk = np.minimum(0.5 * (kf[lo] + kf[hi]) * coef, np.float32(kmax))
+            if openness is not None and ax != c:
+                kk = kk * _swap_open(Fsub[ax], ax, c)
             q = kk * (f[hi] - f[lo])
             f[lo] += q
             f[hi] -= q

@@ -22,25 +22,23 @@ GAS and not about a fire's chemistry.
 import numpy as np
 import pytest
 
-from src.voxel import gasflow, heat
+from src.voxel import gasflow
 from src.voxel.gasflow import _flux, _gf_apply_nb, _gf_flux_nb, face_open
 from src.voxel.materials import AIR, AMBIENT, O2_PER_L, OIL, STONE, TICK_S, WOOD
 from src.voxel.sim import World
 
+
+@pytest.fixture(autouse=True)
+def _gate_on(monkeypatch):
+    """The gas flow is a gate (wave 15 batch 3, repair 3r), off in a new world. These tests are
+    about the flow, so every world they build starts with the gate on."""
+    from src.voxel import air
+    monkeypatch.setattr(air, "GAS_FLOW", True)
+
 DX = 0.05                                            # m, a voxel here
 
 
-@pytest.fixture(autouse=True)
-def _no_eddy(monkeypatch):
-    """The heat law's EDDY is a stand-in for the very convection the flow now
-    carries (a gas-to-gas conductivity that grows with the excess temperature,
-    0.01 m^2/s at 100 K: it smears a layer in seconds). With the flow as the
-    law of the air it has to go (see the lane's report); until then these
-    tests turn it off, so they hold with or without that edit."""
-    monkeypatch.setattr(heat, "EDDY", 1e12)
-
-
-def _box(n, nz=None, flow=True, fused=True):
+def _box(n, nz=None, fused=True):
     """A sealed stone room, n voxels a side inside, 5 cm voxels."""
     nz = nz or n
     w = World(n + 2, n + 2, nz + 2, voxel_cm=5)
@@ -49,7 +47,6 @@ def _box(n, nz=None, flow=True, fused=True):
     w.mat[1:n + 1, 1:n + 1, 1:nz + 1] = AIR
     w.smass[1:n + 1, 1:n + 1, 1:nz + 1] = 0
     w.fused = fused
-    w.gas_flow = flow
     return w
 
 
@@ -73,27 +70,37 @@ def _layer_height(smoke, n, skip=None):
     return (n - col.sum() ** 2 / (col ** 2).sum()) * DX
 
 
-# ── the switch ───────────────────────────────────────────────────────────────
-def test_the_SWITCH_is_OFF_by_default_and_OFF_leaves_the_old_laws_alone():
+# ── the flow is the law ──────────────────────────────────────────────────────
+def test_the_FLOW_is_a_GATE_off_by_default_and_the_stand_ins_stay_the_law_while_it_is_off(monkeypatch):
+    """Wave 15 batch 3 (3r, owner W15-Q8): a gate flips for every world only once measured under its
+    ceiling. A new world has the gate OFF (air.GAS_FLOW); off, the old laws (`_law_rise`, the eddy
+    conductivity, the pneumatic field, the two-zone stir) are the law of the air and the flow never
+    starts; on, they step aside. Momentum follows the gate unless a world sets it."""
+    from src.voxel import air, heat, materials
+    monkeypatch.setattr(air, "GAS_FLOW", False)
     w = World(30, 30, 30, voxel_cm=5)
-    assert w.gas_flow is False
-    assert "_law_rise" not in w.__dict__                  # the heat law is the world's
+    assert w.gas_flow is False and w.gas_momentum is False and air.GAS_FLOW is False
+    for kept in ("_law_rise", "_rise_share", "_top_sink", "_warm_cells", "_balanced"):
+        assert hasattr(w, kept), kept
+    assert heat.RISE_MAX == 0.5 and materials.EDDY > 0 and air.P_FOLLOW > 0
+    w.fill(0, 30, 0, 30, 0, 1, STONE)
+    for _ in range(5):
+        w.step()
+    assert w.gas_flow_stats == {} and w.__dict__.get("_gf") is None and "gas_ke_J" not in w.__dict__
     w.gas_flow = True
-    assert w.__dict__["_law_rise"] is not None            # put aside while on
+    assert w.gas_flow is True and w.gas_momentum is True
     w.gas_flow = False
-    assert "_law_rise" not in w.__dict__ and w.gas_flow is False
-    # a world switched on and off again is the world that never was
-    a, b = World(30, 30, 30, voxel_cm=5), World(30, 30, 30, voxel_cm=5)
-    for w_ in (a, b):
-        w_.fill(0, 30, 0, 30, 0, 1, STONE)
-    b.gas_flow = True
-    b.gas_flow = False
-    for t in range(12):
-        for w_ in (a, b):
-            _burn(w_, 800.0, 10, 10, smoke=0.016)
-            w_.step()
-    assert np.array_equal(a.E, b.E) and np.array_equal(a.smoke, b.smoke)
-    assert np.array_equal(a.o2, b.o2)
+    assert w.gas_flow is False and w.__dict__.get("_gf") is None
+    # a hot lump: off, the old law lifts it (rise law), on the flow does; neither is silent
+    for flag in (False, True):
+        v = World(8, 8, 12, voxel_cm=5)
+        v.gas_flow = flag
+        C = v.heat_capacity()
+        v.E[3:5, 3:5, 2:4] += 80.0 * C[3:5, 3:5, 2:4]
+        for _ in range(20):
+            v.step()
+        T = v.T()
+        assert float(T[3:5, 3:5, 4:8].max()) > 20.5, flag      # heat went up either way
 
 
 # ── the geometry: faces read through the voxels ──────────────────────────────
@@ -189,7 +196,7 @@ def test_in_a_SEALED_ROOM_heat_smoke_and_oxygen_are_carried_EXACTLY():
     w.o2 = np.full(w.shape, fresh, np.float32)
     rng = np.random.default_rng(5)
     w.smoke[8:20, 8:20, 2:6] = rng.random((12, 12, 4)).astype(np.float32)
-    w.o2[8:20, 8:20, 2:10] -= (rng.random((12, 12, 8)) * 0.05).astype(np.float32)
+    w.o2[8:20, 8:20, 2:10] -= (rng.random((12, 12, 8)) * 0.03).astype(np.float32)   # (a physical deficit: below the 0.035 g of fresh air in a 5 cm voxel)
     w.E[8:20, 8:20, 1:3] += rng.random((12, 12, 2)).astype(np.float32) * 30.0
     e0 = float(w.E.sum(dtype=np.float64))
     s0 = float(w.smoke.sum(dtype=np.float64))
@@ -198,7 +205,8 @@ def test_in_a_SEALED_ROOM_heat_smoke_and_oxygen_are_carried_EXACTLY():
         w.tick = t
         w._law_gasflow()
     assert float(np.abs(w._gf["u"][2]).max()) > 0.2        # it really moved
-    assert abs(float(w.E.sum(dtype=np.float64)) + w.shed - e0) < 1e-6 * e0
+    ke = w.gas_ke_J["ke"]                                  # the flow's kinetic energy is booked, out of the heat
+    assert 0.0 < ke and abs(float(w.E.sum(dtype=np.float64)) + w.shed + ke - e0) < 1e-6 * e0
     assert abs(float(w.smoke.sum(dtype=np.float64)) - s0) < 1e-6 * s0
     d1 = float((fresh - w.o2).sum(dtype=np.float64))
     assert abs(d1 - d0) < 1e-5 * d0
@@ -590,3 +598,40 @@ def test_SKIPPING_THE_QUIET_AIR_changes_nothing_that_matters():
     a, b = ends
     assert float(np.abs(a.T() - b.T()).max()) < 0.1
     assert float(np.abs(a.smoke - b.smoke).max()) < 1e-3
+
+
+# ── fix round of wave 15 batch 3, lane 3e ────────────────────────────────────
+def test_BURIED_edges_are_wall_to_the_flow_and_the_sky_above_the_soil_is_open():
+    """`face_open(..., ground_k)`: the side faces under the climate's ground surface are shut
+    (the soil is adiabatic to the heat laws, so a wall to the flow), in the share of a cell's
+    voxels that are under it; a lattice wholly buried has no open top."""
+    por = np.ones((8, 8, 8), np.float32)
+    edge = lambda F, ax, side: np.take(F[ax], side, axis=ax)
+    free = face_open(por, 4, True)
+    assert edge(free, 0, 0).min() == 1.0 and edge(free, 2, -1).min() == 1.0
+    half = face_open(por, 4, True, ground_k=2)                    # 2 of a cell's 4 voxel layers are soil
+    assert np.allclose(edge(half, 0, 0)[:, 0], 0.5) and np.allclose(edge(half, 0, 0)[:, 1], 1.0)
+    assert np.allclose(edge(half, 1, -1)[:, 0], 0.5) and edge(half, 2, -1).min() == 1.0
+    buried = face_open(por, 4, True, ground_k=100)
+    assert all(edge(buried, ax, side).max() == 0.0 for ax, side in ((0, 0), (0, -1), (1, 0), (1, -1), (2, -1)))
+
+
+def test_the_flow_leaves_no_heat_in_the_far_tails_so_the_laws_do_not_sweep_the_room(monkeypatch):
+    """Heat of 1e-16 K in every cell of the box (friction, buoyancy work and the mixing's far
+    tail) made every cell 'not at rest', and the window of the heat laws the whole room: a
+    torch_pillar tick cost 8 ms more for no heat at all. A gas voxel with under a nanojoule
+    (GAS_PLACE_FLOOR_J) is at rest and the joules go to the books, so they still close."""
+    def run(floor):
+        monkeypatch.setattr(gasflow, "GAS_PLACE_FLOOR_J", floor)
+        w = _box(24)
+        e0 = float(w.E.sum(dtype=np.float64))
+        for t in range(40):
+            _burn(w, 800.0, 10, 10, smoke=0.004)
+            w.step()
+        gas = w.mat == AIR
+        books = float(w.E.sum(dtype=np.float64)) + w.shed + w.gas_ke_J["ke"] - e0 - 800.0 * TICK_S * 40
+        return int((gas & (w.E != 0)).sum()), int(gas.sum()), books
+    n_floor, n_gas, books = run(1e-9)
+    n_none, _, _ = run(0.0)
+    assert n_floor < 0.6 * n_none and n_floor < 0.5 * n_gas
+    assert abs(books) < 1e-6 * 800.0 * TICK_S * 40

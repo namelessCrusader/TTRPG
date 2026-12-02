@@ -108,11 +108,11 @@ def test_every_row_verb_is_an_act_of_the_limb_that_is_asked():
             assert r["verb"] in ACTS and ACTS[r["verb"]]["limb"] == limb
 
 
-def test_a_world_without_a_door_has_no_door_rows_and_no_gate():
+def test_a_world_without_a_door_has_no_door_rows_whatever_the_gate():
     w = World(NX, NY, NZ, voxel_cm=5)
     w.fill(0, NX, 0, NY, 0, 1, STONE)
     p = _person(w, 20, 20)
-    assert not w.mech_menu and not w.door_route
+    assert w.mech_menu and w.door_route          # ON for every world since batch 3c (W15-Q8)
     assert not any(r["tag"] in ("operate", "kick", "shoulder", "go:door")
                    for limb in ("hands", "legs") for r in _rows(w, p, limb))
 

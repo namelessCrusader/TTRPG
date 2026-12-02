@@ -25,7 +25,9 @@ class W(World):
 
 
 class OldW(W):
-    # base25's _step_to_k, verbatim
+    # base25's _step_to_k, verbatim, EXCEPT the one wave 15 batch 3a rule: a flat
+    # step that leaves a sole over nothing is balance-tested too (the kernel
+    # (step_clear) is what is under test here, not that rule)
     def _step_to_k(self, cells, sx, sy, p=None, kmax=1):
         """Translate a body one cell sideways AND up or down by whatever rise
         its legs can manage, shoving aside what is light enough to shove, by
@@ -120,7 +122,7 @@ class OldW(W):
                 if not ((self.mat[below] != AIR)
                         & ~np.isin(lo_lin, own_lin)).any():
                     continue
-            if dz and kmax > 1 and p is not None:
+            if (dz or self._soles_hang_over_air(tgt)) and kmax > 1 and p is not None:
                 if ghost is None:
                     ghost = dict(p, held=None, dragging=None, _v=None,
                                  _ghost_from=cells,

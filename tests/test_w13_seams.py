@@ -45,7 +45,7 @@ def test_unsettled_is_the_window_of_E_not_zero_and_the_hot_window_is_its_box():
             assert w._hot_window(pad) == want
         assert w._heat_busy() == bool(w.E.any())
         T, box = w._T_in()
-        assert np.array_equal(T, AMBIENT + w.E / w.heat_capacity()), "the windowed T is the whole T"
+        assert np.array_equal(T, w._T_of(w.E, w.heat_capacity())), "the windowed T is the whole T"
 
 
 def test_the_gate_asks_the_seam_and_skipping_off_means_always_busy():
@@ -86,19 +86,17 @@ def test_an_override_of_the_seams_reaches_the_laws_that_use_them():
     assert w.E[4, 5, 1] == 0.0                                   # and, told nothing was unsettled, nothing conducted
 
 
-def test_the_floor_seam_clamps_at_zero_celsius_and_books_the_heat_it_put_back():
+def test_the_floor_seam_is_gone_a_cell_below_zero_celsius_stays_there_and_no_heat_is_put_back():
+    """Batch 3c (the cold flip): World's first base is OutsideMixin, whose `_floor` asks for the
+    heat capacity and puts nothing back. The old World clamped at 0 C and booked the heat it
+    added (a source in `shed`); no golden case ever went below 0 C (B0's floor probe), so no
+    fact moved, and a world that can be given a climate may be cold."""
     w = _room()
     C = float(w.heat_capacity()[5, 5, 0])
     w.E[5, 5, 0] = -(AMBIENT + 15.0) * C                           # -15 C
-    shed0 = w.shed
+    shed0, e0 = w.shed, float(w.E[5, 5, 0])
     w._floor()
-    assert w.E[5, 5, 0] == f32(-AMBIENT * C)                       # 0 C
-    assert w.shed < shed0                                           # a source: it nets into shed
-    assert w.shed - shed0 == pytest.approx(-15.0 * C, rel=1e-4)
-
-    class NoFloor(World):
-        def _floor(self):
-            pass
+    assert float(w.E[5, 5, 0]) == e0 and w.shed == shed0           # nothing put back, nothing booked
 
     def cold_step(cls):
         n = cls(10, 10, 8, voxel_cm=5)
@@ -107,8 +105,7 @@ def test_the_floor_seam_clamps_at_zero_celsius_and_books_the_heat_it_put_back():
         n.step()
         return float(n.E[5, 5, 0])
     floor = float(f32(-AMBIENT * C))
-    assert cold_step(World) >= floor                                # a default step calls the floor: not below 0 C
-    assert cold_step(NoFloor) < floor                               # the floor is a plug: gone when overridden
+    assert cold_step(World) < floor                                # a default step no longer raises it to 0 C
 
 
 # ── heat: the radiation and the sky ──────────────────────────────────────────
@@ -179,6 +176,23 @@ def test_the_top_sink_seam_takes_the_plume_that_reaches_open_sky_and_books_it():
         float(b.E.sum(dtype=np.float64)) + b.shed, abs=1e-2)
 
 
+def test_the_flow_out_seam_hears_the_heat_the_gas_flow_sends_out_of_the_open_sky():
+    """Wave 15, F1: the open top is the gas flow's open sky (the old `_top_sink` seam is gone). What
+    leaves goes to `shed`, and the seam `_flow_out` is told the same joules."""
+    heard = []
+
+    class Spy(World):
+        def _flow_out(self, joules):
+            heard.append(joules)
+    w = Spy(8, 8, 10, voxel_cm=5)
+    w.gas_flow = True
+    w.open_sky = True
+    w.E[2:6, 2:6, 6:10] += 30.0 * w.heat_capacity()[2:6, 2:6, 6:10]     # warm air under the open top
+    for _ in range(60):
+        w.step()
+    assert w.shed > 0.0 and heard and abs(sum(heard) - w.shed) < 1e-6 * w.shed + 1e-9
+
+
 # ── sim: the scheduler hook, E_dtype, the lazy arrays ────────────────────────
 def test_the_scheduler_hook_runs_once_a_tick_right_after_the_tick_starts():
     seen = []
@@ -194,9 +208,10 @@ def test_the_scheduler_hook_runs_once_a_tick_right_after_the_tick_starts():
     assert seen == [(0, True), (1, False), (2, False), (3, False)]   # before the first-step air, ahead of every law
 
 
-def test_E_dtype_is_float32_unless_the_world_is_built_for_float64():
-    assert World.E_dtype is np.float32
-    assert World(6, 6, 6, voxel_cm=5).E.dtype == np.float32
+def test_E_dtype_is_float64_unless_the_world_is_built_for_the_old_float32_lattice():
+    assert World.E_dtype is np.float64
+    assert World(6, 6, 6, voxel_cm=5).E.dtype == np.float64
+    assert World(6, 6, 6, voxel_cm=5, E_dtype=np.float32).E.dtype == np.float32
     w = World(6, 6, 6, voxel_cm=5, E_dtype=np.float64)
     assert w.E.dtype == np.float64 and w.E_dtype is np.float64
     assert "E_dtype" not in vars(World(6, 6, 6, voxel_cm=5))
@@ -223,9 +238,9 @@ def test_the_lazy_arrays_are_made_once_with_the_right_type_and_nothing_else_is()
     assert w.mixes_live is False
     assert w.ensure_damage().dtype == np.float32
     assert w.ensure_bzone().dtype == np.uint16
-    assert w.ensure_ice().dtype == np.float32
+    assert w.ensure_ice().dtype == np.float64     # F4: grams of ice are mass
     assert w.lazy_bytes() == {"scomp": 4 * n, "fcomp": 4 * n, "dmg": 4 * n, "bzone": 2 * n,
-                              "ice_g": 4 * n}
+                              "ice_g": 8 * n}
     assert w.ensure_bzone() is w.bzone
     assert w.ensure_records().n == 0 and w.ensure_records() is w.records
     assert w.ensure_layers().dx == pytest.approx(0.05)
@@ -399,7 +414,7 @@ def test_law_timing_times_every_law_reports_mean_and_p99_and_takes_its_wrappers_
     assert res["step"]["mean_ms"] >= laws["_law_conduct"]["mean_ms"]
     assert res["step"]["p99_ms"] >= res["step"]["mean_ms"]
     top = sum(laws[n]["mean_ms"] for n in laws if n.startswith("_law_") and n not in
-              ("_law_skin_water", "_law_radiate"))
+              ("_law_skin_water", "_law_radiate", "_law_gasflow"))      # (the flow runs inside `_law_air`: nested)
     assert top <= res["step"]["mean_ms"] * 1.5                       # the laws are the tick, give or take the nesting
 
 

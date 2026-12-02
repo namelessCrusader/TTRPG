@@ -343,6 +343,16 @@ EXCLUDE = (
     Exclude("_burning_now", "ignore",
             "(tick, lit, fire_at) stamped by _law_perceive and consumed by _law_will in the "
             "same tick; a fire makes the heat gate close, so only the stamp can differ"),
+    # wave 15 (3e): the gas flow is the law of the air in every world. Its working state is a function of E
+    # (the speeds, the pressure and last temperatures that warm air makes) and the flow starts afresh when it has not
+    # been asked for a tick (gasflow._gf_state), so a jump leaves it; its geometry cache is rebuilt from the pores
+    # every GAS_GEO_TICKS ticks; its books (gas_ke_J) are its own bookkeeping of energy that heat and drag move.
+    Exclude("_gf", "set", "the gas flow's speeds, pressure and last gas temperatures: functions of E; the flow "
+            "starts afresh when it was not asked for a tick, so a jump leaves it"),
+    Exclude("_gf_geo", "ignore", "the gas flow's geometry cache (face openness, the pressure matrix), read off the "
+            "pores again every GAS_GEO_TICKS ticks; rebuilt on demand"),
+    Exclude("gas_ke_J", "set", "the kinetic-energy books of the gas flow; a jump drops the speeds it covers "
+            "(below 1e-6 J once a flow has died) and the books follow on the next tick"),
     Exclude("_torque_sleep", "countdown", "cooldown after a wedged landing; harmless at 0, a jump counts it down"),
     # base19 (B0): the torque law's memory of the last solid layout it checked (support.py _law_torque:
     # `if self._torque_solid is not None and (solid == self._torque_solid).all(): return`). It only decides

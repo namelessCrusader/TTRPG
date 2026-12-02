@@ -1039,6 +1039,39 @@ def test_the_buoyant_rise_link_moves_heat_up_only_and_follows_the_tick_rule():
             assert T1[0] >= T1[1] - 1e-6                            # never past level
 
 
+def test_the_rise_link_has_no_cap_when_the_gas_flow_is_on_and_the_half_cap_when_it_is_off():
+    """Wave 15 batch 3 (3r): the twin follows the world's gate. `rise_max` None (gas flow on, solved
+    implicitly) gives G = (v / dx) c; 0.5 (gas flow off) caps the share a tick at half, as `_law_rise`."""
+    c = 0.15
+    g = {}
+    for label, cap in (("off", 0.5), ("on", None)):
+        dyn = _dyn([2], [0], [0], [1], [c], [True], rise_max=cap)
+        g[label] = float(F.dyn_face_g(dyn, np.array([3000.0, 20.0]), 20.0)[0])
+    v = math.sqrt(9.81 * 0.05 * 2980.0 / 293.15)
+    assert abs(g["on"] - v / 0.05 * c) < 1e-9
+    assert abs(g["off"] - 0.5 / T * c) < 1e-9 and g["off"] < g["on"]     # 2980 K asks for more than half a tick
+
+
+def test_a_surface_gas_face_reads_the_lattices_own_film_when_the_net_carries_its_length():
+    """Audit F12 in the twin: h = max(C (dT/L)^(1/4), Ct dT^(1/3)) by the face's axis and orientation (heat._hconv),
+    plus the radiation of hot gas; a net that carries no length, and the step control (ctl), keep the constant h_conv."""
+    from src.voxel import heat as H
+    nat = (H.NAT_VERT, H.NAT_VERT_T, H.NAT_UP, H.NAT_UP_T, H.NAT_DOWN)
+    kk = dict(dx=0.05, k_air=0.026, eddy=0.0, t0=20.0, h_conv=10.0, eps_gas=0.0, sigma=5.670374e-8, grav=9.81,
+              tick_s=T, nat=nat)
+    for ax, side, Ts, Tg in ((0, False, 60.0, 20.0), (2, False, 60.0, 20.0), (2, True, 60.0, 20.0), (2, False, 20.0, 60.0)):
+        dyn = F.NetDyn([1], [-1], [0], [-1], [0.01], [side], kk, L=[0.05], ax=[ax])
+        # the node is `a`: with side False a is the surface and the boundary the gas
+        got = float(F.dyn_face_g(dyn, np.array([Ts if not side else Tg]), Tg if not side else Ts)[0])
+        up = not side                                       # the surface faces up when the gas is above it
+        want = float(H._hconv(Ts - Tg, 0.05, ax, up, 0, 0.0, H.FORCED_C, H.FORCED_M)) * 0.01
+        assert abs(got - want) < 1e-9 * max(want, 1.0), (ax, side, got, want)
+        ctl = float(F.dyn_face_g(dyn, np.array([Ts if not side else Tg]), Tg if not side else Ts, ctl=True)[0])
+        assert abs(ctl - 0.1) < 1e-12                       # the control reads h_conv
+    flat = F.NetDyn([1], [-1], [0], [-1], [0.01], [False], kk)
+    assert abs(float(F.dyn_face_g(flat, np.array([60.0]), 20.0)[0]) - 0.1) < 1e-12
+
+
 def test_a_gas_gas_link_grows_with_the_heat_of_the_air_it_joins():
     """The eddy term: k = k_air + 1000 AIR_C/EDDY (T - 20)+ on each side, harmonic."""
     dyn = _dyn([0], [0], [0], [1], [0.05], [False])

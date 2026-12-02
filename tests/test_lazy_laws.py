@@ -134,7 +134,7 @@ def test_a_lazy_body_world_is_the_full_world_bit_for_bit_and_every_answer_is_aud
         assert _differs(_state(lazy), _state(full)) is None, "tick %d" % i
         assert lazy._matter_gen == full._matter_gen and lazy.shed == full.shed
     # the audit really ran, on every kind of answer (a guard that never fires proves nothing)
-    for name in ("unsettled", "matter_moved", "o2_asleep", "warm_cells"):
+    for name in ("unsettled", "matter_moved", "o2_asleep"):   # (warm_cells went with the pneumatic law, wave 15 F1)
         assert lazyaudit.COUNTS.get(name, 0) > 0, name
 
 
@@ -158,16 +158,18 @@ def test_a_lazy_quiet_body_world_with_two_people_is_the_full_world(monkeypatch):
         # the count of times matter was found moved is state a golden check compares: no ask may move
         assert lazy._matter_gen == full._matter_gen and (lazy._cap is None) == (full._cap is None)
         assert (lazy._por is None) == (full._por is None) and hasattr(lazy, "skin") == hasattr(full, "skin")
-    for name in ("cells_por", "cells_padd", "law_air", "o2_asleep", "warm_cells", "burn_asleep",
+    for name in ("o2_asleep", "burn_asleep",      # (cells_por, cells_padd, law_air, warm_cells went with the pneumatic law, wave 15 F1)
                  "quiet_boil", "quiet_melt", "skin_water", "hot", "busy", "matter_same", "burning"):
         assert lazyaudit.COUNTS.get(name, 0) > 0, name
 
 
-def test_a_plain_world_takes_the_old_path(monkeypatch):
+def test_a_world_with_the_gate_off_takes_the_old_path(monkeypatch):
+    """Since batch 3c (W15-Q8) the exact speedups are ON for every world; False is the old path."""
     monkeypatch.setenv("MARK1_AUDIT_LAZY", "1")
     lazyaudit.COUNTS.clear()
-    assert World.lazy_exact is False
+    assert World.lazy_exact is True
     w = World(20, 16, 12, voxel_cm=5)
+    w.lazy_exact = False
     w.fill(0, 20, 0, 16, 0, 1, STONE)
     w.E[10, 8, 3] = 500.0
     for _ in range(5):
@@ -275,16 +277,8 @@ def test_the_matter_memo_answers_no_inside_a_tick_and_never_between_ticks(monkey
     assert 0 < n < 12          # (it was 12 scans a tick before the memo; the count is the saving)
 
 
-def test_the_porosity_mean_is_rebuilt_when_matter_moves():
-    w = _room(True)
-    _step(w)
-    a = w._cells(w.porosity())
-    assert w._cells(w.porosity()) is a                       # kept while matter has not moved
-    w.mat[10, 10, 10] = STONE
-    w.smass[10, 10, 10] = 5.0
-    b = w._cells(w.porosity())
-    assert b is not a
-    assert np.array_equal(b, World._cells(w, w.porosity()))
+# (test_the_porosity_mean_is_rebuilt_when_matter_moves went with the memo of `_cells(porosity)`: the pneumatic law
+# that read it is deleted, wave 15 F1)
 
 
 # ------------------------------------------------------------------ cold

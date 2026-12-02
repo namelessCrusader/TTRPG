@@ -1,6 +1,6 @@
 """Grip, hold, carry, haul, shove, catch: what hands can reach and move."""
 import numpy as np
-from . import contact, grip as _grip, matfric, matlaws
+from . import bodynodes as _BN, contact, grip as _grip, matfric, matlaws, tissue as _TI
 from .materials import (AIR, BODY, FLESH, FRICTION, GRAVITY, MATNAME, TICK_S)
 from .label import flood, label
 
@@ -181,7 +181,7 @@ class HandsMixin:
             self._bulk, self._bulk_gen = set(), gen   # the world may be a
         bulk = self._bulk                             # different shape now
         out, seen, flooded = [], set(), set()
-        strength = self._strength(p)
+        strength = self._hold_N(p)
         cap = self.reach_things_cap
         off = np.array([x0, y0, z0])
         for c in map(tuple, cand):
@@ -518,6 +518,7 @@ class HandsMixin:
                     arm = _grip.dominant_arm(p)
                     load = self._grip_load(cl)
                     r = _grip.step(p, arm, load, self._grip_mu(cl), TICK_S)
+                    self._book_hold(p, r)
                     if load > 0.0 and not r["holds"]:
                         p["dragging"] = None
                         self.emit("releases", actor=p["pid"], target=("person", q["pid"]),
@@ -533,12 +534,34 @@ class HandsMixin:
             arm = self._grip_arm(p)
             mu = self._grip_mu(cells)
             load = self._grip_load(cells)
-            ok = p["awake"] and _grip.step(p, arm, load, mu, TICK_S)["holds"]
+            r = _grip.step(p, arm, load, mu, TICK_S) if p["awake"] else None
+            if r is not None:
+                self._book_hold(p, r)
+            ok = r is not None and r["holds"]
             if not ok:
                 label = held.get("label", "thing")
                 p["held"] = None
                 self.emit("releases", actor=p["pid"], to=p, site="law_grips:slip",
                           text=f"{p['name']}'s grip fails and the {label} slips from the hand")
+
+    def _book_hold(self, p, r):
+        """Pay what a tick of holding burned (`grip.book_static`): the squeeze's metabolic power
+        from the same Rohmert load fraction that tires the hand. Nothing for a thing merely
+        touched (no load, no squeeze: `_grip_load` is 0)."""
+        if r["N_req"] > 0.0:
+            self._book_static(p, r["static_W"])
+
+    def _book_static(self, p, static_W):
+        """A static effort's metabolic power (W) for one tick, out of the person's own stores
+        as heat in the body (`grip.book_static`). Nothing for a body with no heat record. The
+        one door for every static effort: a hold, a press on a wound."""
+        h = p.get("heat")
+        if not h or static_W <= 0.0:
+            return 0.0
+        g = self._bh_geom(p, h)
+        zw = {_TI.ZONES[z]: float(g["C_shell"][z] + g["C_core"][z]) for z in range(_BN.NZ)
+              if g["n_vox"][z] > 0}
+        return _grip.book_static(p, static_W, TICK_S, zw)
 
     def _grip_cells(self):
         """Every cell a HAND is holding up, for the support law. A grip is an
@@ -710,6 +733,25 @@ class HandsMixin:
         if d != (0, 0, 0) and self._shove(obj, *d):
             c = p["held"]["cell"]
             p["held"]["cell"] = (c[0] + d[0], c[1] + d[1], c[2] + d[2])
+            if d[2] < 0 and p.get("heat") is not None and hasattr(self, "note_work"):
+                # What the arm lifted and gives back now: the potential leaves
+                # work_out as heat in the muscle (energetics kind "lower", which pays
+                # the eccentric cost and returns nothing to the stores). Only what
+                # this actor stored is given back.
+                back = min(w_N * -d[2] * 0.1 * self.scale, p.get("_pe_J", 0.0))
+                if back > 0.0:
+                    got = self.note_work(p, "lower@%d" % self.tick, back, "lower")
+                    if got is not None:
+                        p["_pe_J"] -= back
+            if d[2] > 0 and p.get("heat") is not None and hasattr(self, "note_work"):
+                # F2 (wave 15): LIFTING IS WORK. Raising a thing of w_N newtons by
+                # d[2] cells is w_N x dh joules: the actor's stores pay it at the
+                # muscle's 22 percent, the rest warms the muscle, and the potential
+                # waits in work_out. Lowering is never billed back to the stores.
+                J = w_N * d[2] * 0.1 * self.scale
+                got = self.note_work(p, "lift@%d" % self.tick, J, "lift")
+                if got is not None:
+                    p["_pe_J"] = p.get("_pe_J", 0.0) + J * got["scale"]
 
     def _haul_held(self, p):
         """Bring the held THING along, exactly as _haul brings a person: it
@@ -733,7 +775,7 @@ class HandsMixin:
                       to=p, site="haul_held:loses_hold")
             return
         _lift, drag_N = self._effort(obj)
-        if min(_lift, drag_N) > self._strength(p):
+        if min(_lift, drag_N) > self._hold_N(p):
             return                            # the grip holds; the pull fails
         dx = float(hcell[:, 0].mean()) - float(obj[:, 0].mean())
         dy = float(hcell[:, 1].mean()) - float(obj[:, 1].mean())
@@ -889,7 +931,7 @@ class HandsMixin:
         # AND HE MAY NOT WANT TO COME. Asked every tick, because the answer
         # changes: the same pull that a braced man shrugs off for twenty ticks
         # succeeds the moment his footing is gone or someone stronger takes over.
-        if self._resist(q, cells) > self._strength(p):
+        if self._resist(q, cells) > self._hold_N(p):
             return                                # the grip holds; the pull fails
         dx = float(hcell[:, 0].mean()) - float(cells[:, 0].mean())
         dy = float(hcell[:, 1].mean()) - float(cells[:, 1].mean())

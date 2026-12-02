@@ -309,7 +309,8 @@ class PathingMixin:
         one-cell shuffle that leaves the body's weight behind the edge, where
         the footing law would topple it; a real stride puts the foot up and
         the weight over it. The flat step is never reached over more than one
-        cell and is not balance-tested (it never was). Returns (dz, k) or None."""
+        cell; it is balance-tested only when it leaves a sole over nothing
+        (`_soles_hang_over_air`). Returns (dz, k) or None."""
         up, dn = self._step_range(p)
         cells = np.asarray(cells, np.int64)
         nx, ny, nz = self.shape
@@ -350,7 +351,17 @@ class PathingMixin:
             tgt[:, 0] += sx * k
             tgt[:, 1] += sy * k
             tgt[:, 2] += dz
-            if dz and kmax > 1 and p is not None:
+            # A STEP IS BALANCED OR IT IS NOT A STEP. A rise or a drop is asked
+            # of the footing law's own question (the centre of mass over the base
+            # the soles make); so is a FLAT step that leaves a foot over nothing
+            # (a tread's lip), which used to be taken whenever ANY sole column
+            # had something under it: wave 15 batch 3a, the stairs trace (the
+            # body walked back over a lip on one third of its soles and the
+            # footing law then took it for a free body). A flat step on a full
+            # floor is never asked (nothing is hanging over), so every flat
+            # scene is bit for bit what it was.
+            if kmax > 1 and p is not None and (
+                    dz or self._soles_hang_over_air(tgt)):
                 if ghost is None:
                     ghost = dict(p, held=None, dragging=None, _v=None,
                                  _ghost_from=cells,
@@ -412,10 +423,42 @@ class PathingMixin:
         book["heat_J"] += w["heat_J"]
         book["up_m" if dz > 0 else "down_m"] += abs(dz) * d
         p["_work_J"] = p.get("_work_J", 0.0) + w["metabolic_J"]
+        has_heat = p.get("heat") is not None and hasattr(self, "note_work")
+        if dz > 0 and has_heat:
+            # F2 (wave 15): THE POTENTIAL OF A CLIMB IS BILLED. Going up dz lifts
+            # the body (and what it carries: `new` holds both) by m g dz. The actor's
+            # stores pay it at the muscle's 22 percent (the rest warms the muscle) and
+            # it waits in work_out as potential until a descent gives it back as heat.
+            # Level walking is gait's (MET), so only the rise is billed here.
+            tag = "climb@%d:%d" % (self.tick, int(new[:, 2].min()))
+            got = self.note_work(p, tag, w["mech_J"], "climb")
+            if got is not None:
+                p["_pe_J"] = p.get("_pe_J", 0.0) + w["mech_J"] * got["scale"]
         if dz < 0:
             fall = w["fall_heat_J"]
+            # What this body climbed and has not yet given back is the potential
+            # that goes to heat now, out of work_out; only the rest of the drop (a
+            # body that began up there) has no booked source and is mech_in.
+            back = min(fall, p.get("_pe_J", 0.0)) if has_heat else 0.0
+            if back > 0.0:
+                self.release_work(back)
+                p["_pe_J"] -= back
+                fall -= back
+                soles = new[new[:, 2] == int(new[:, 2].min())]
+                floor = soles.copy()
+                floor[:, 2] -= 1
+                floor = floor[(floor[:, 2] >= 0)
+                              & (self.mat[tuple(floor.T)] != AIR)]
+                sp = stairs.DESCENT_HEAT_SPLIT
+                if len(floor):
+                    self._heat_cells(soles, back * sp["feet"])
+                    self._heat_cells(floor, back * sp["floor"])
+                else:
+                    self._heat_cells(soles, back)
             dep = getattr(self, "deposit", None)
-            if dep is None:
+            if fall <= 1e-9:
+                pass
+            elif dep is None:
                 p["_fall_heat_J"] = p.get("_fall_heat_J", 0.0) + fall
             else:
                 zmin = int(new[:, 2].min())

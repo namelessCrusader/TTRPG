@@ -531,6 +531,18 @@ PLUME_REACH_M = 2.4              # meters of entrainment catchment: the air a
                                  # more cells, or the same bed fire suffocated
                                  # at 5 cm that thrived at 10 cm (measured)
 BOIL, LATENT = 100.0, 2260.0     # water boils at 100 °C; real latent heat, J per gram
+BOIL_PER_PA = 2.8e-4             # K of boiling point per pascal of gas pressure: Clausius-Clapeyron for
+                                 # water at 1 atm, dT/dp = R T^2 / (L M p) = 8.314 * 373.15^2 / (40660 * 101325)
+                                 # = 2.8e-4 K/Pa (steam tables: 28 K per bar). The gas flow's pressure is the
+                                 # dynamic pressure of a moving gas (a few pascals in a fire); the legacy field's
+                                 # scale added 1 K per unit
+
+
+def boil_shift(p, flow):
+    """K the pressure adds to the boiling point. With the gas flow on, `p` is a pressure in Pa
+    (BOIL_PER_PA); with it off, `p` is the legacy coarse field in its own units: 1 K per unit,
+    never above 18 (the legacy stand-in, kept behind the gate, 3r)."""
+    return BOIL_PER_PA * np.maximum(p, 0.0) if flow else 1.0 * np.clip(p, 0.0, 18.0)
 # RAD and LEAK are gone (G4, G5): RAD was a radiation term on EVERY voxel,
 # buried ones too, and LEAK took 0.4% of every voxel's heat each tick, a 6 s
 # time constant for anything. Heat now leaves only through exposed faces
@@ -554,6 +566,7 @@ EDDY = 7500.0                    # hot air churns: an eddy diffusivity of
                                  # (T - 20) / EDDY m²/s (0.08 m²/s at 620 °C). The old
                                  # "k grows with temperature" stand-in for convection,
                                  # unchanged in what it does, now written in SI
+
 FACE_CLIP = 0.15                 # no face moves more than this share of the smaller
                                  # side's heat capacity times the difference in one
                                  # tick. Six faces stay under 1, so no cell can pass

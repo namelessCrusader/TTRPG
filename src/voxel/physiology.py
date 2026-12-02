@@ -1,9 +1,42 @@
 """Blows and wounds, bleeding, perfusion, breath, burns, faint and death."""
 import numpy as np
-from . import bleeding as BL, injury as IJ, matedge as ME, skinworld as SW
+from . import aidlaw as AID, bleeding as BL, injury as IJ, matedge as ME, skinworld as SW
 from .faintrates import o2_target
 from .materials import (AIR, BLEED, BLOOD, BODY, FLESH, GRAVITY, O2_PER_L,
-                        SMOKE_EXT, TICK_S, WOUND)
+                        SMOKE_EXT, TICK_S, WOUND, AMBIENT)
+
+
+# The skin of a face a blade enters through is at least this far from the bone's axis (cells):
+# a struck cell nearer than a third of a cell has no side of its own (skeleton._frame_az_along).
+ENTRY_MIN_R = 0.5
+ENTRY_MIN_PERP = 0.2           # a blade this nearly along the limb has no entry side: keep the cell
+
+
+class _TView:
+    """The lattice temperature, AMBIENT + E / heat capacity, read ONLY where it is asked (an
+    index, a slice, an index array) and never made whole. The same elementwise sum as
+    `World.T()`, so every value read has the same bits; `T()` in a windowed world pays a
+    whole-lattice np.full (12.8 MB, 2.4 ms at 1.6 M voxels) for a person's few hundred cells."""
+    __slots__ = ("E", "cap", "dtype")
+
+    def __init__(self, E, cap, dtype=None):
+        self.E, self.cap, self.dtype = E, cap, dtype      # dtype: what `World._T_dtype` says (float32 for a float64 E, EA6)
+
+    def _t(self, a):
+        return a if self.dtype is None or a.dtype == self.dtype else a.astype(self.dtype)
+
+    def __getitem__(self, i):
+        return self._t(AMBIENT + self.E[i] / self.cap[i])
+
+    def at(self, sl, cells):
+        """T[sl][mask] for the mask whose cells are `cells` (box-relative, in the order
+        np.argwhere gives them, which is the order a mask picks them in): only those cells
+        are worked out. The box of a person in a big room is most of a million cells and a
+        body is a few hundred, so neither the box nor a mask over it is ever made."""
+        c = np.asarray(cells)
+        idx = (c[:, 0] + (sl[0].start or 0), c[:, 1] + (sl[1].start or 0), c[:, 2] + (sl[2].start or 0))
+        return self._t(AMBIENT + self.E[idx] / self.cap[idx])
+
 
 # The Mind's harm slot each faint names as its cause (V3, `_law_life`).
 _HARM = {"the foul air": "air", "no air": "air", "blood loss": "wounds",
@@ -103,11 +136,13 @@ class PhysiologyMixin:
     skin_faces = True
     skin_stride = True       # faces step every SKIN_STRIDE ticks with dt x stride (cost ceiling); False = every tick
 
-    def _blow(self, p, cell, joules, area, tip=None):
+    def _blow(self, p, cell, joules, area, tip=None, dir=None):
         """A blow of `joules` arriving on `area` square metres at `cell`.
 
         Met by each layer in turn — armour, skin, tissue — and what it does is
-        read off energy per area at each one. Returns the wound it leaves and
+        read off energy per area at each one. `dir` is the unit vector the edge was
+        travelling in (lattice axes) or None: a cut that crosses a vessel does so by
+        its real path (`_entry_cell`). Returns the wound it leaves and
         records it on the person. A wound is a fact about a BONE — it moves
         with the arm it is in, it does not stay in the cell where the blade
         met it — so it lives on the body and not on the lattice, where every
@@ -158,7 +193,7 @@ class PhysiologyMixin:
                          through=bool(depth >= thick))
             self._blood0(p)                     # it has blood to lose now
             if self.vessel_bleed:
-                BL.make_cuts(self, p, wound, cell)   # where on the bone, which vessels
+                BL.make_cuts(self, p, wound, self._entry_cell(p, bone, cell, dir, thick))   # where on the bone, which vessels
         # WHATEVER IT DID, IT HURT. The tissue-damage integral is unchanged —
         # the same bruise threshold per contact area the fall law uses — so a
         # club and a blade of the same energy leave the same bruise budget and
@@ -354,6 +389,8 @@ class PhysiologyMixin:
             pressure = max(p["blood_ml"] / b0, 0.0)
             frames = {}                         # the bone frames read this tick
             for w in open_:
+                if (w.get("press") or {}).get("by") is not None:
+                    AID.press_check(self, p, w)      # a hand chosen to press: in reach, still free, booked
                 cuts = w.get("cuts")
                 plane = w["depth_m"] * w["length_m"]
                 ml = 0.0
@@ -586,6 +623,42 @@ class PhysiologyMixin:
             return
         p["hurt"] = min(p["hurt"] + joules / BODY["hurt_J"], 1.0)
 
+    def _entry_cell(self, p, bone, cell, dir, thick_m):
+        """Where the edge went in, as a point in lattice cells: for a struck cell that lies on
+        the bone's axis (a limb of one or two cells has no side of its own: az 0) the point
+        where the blade's own line crosses the limb's surface, `cell - dir R / |d perp|`
+        with R the limb's half thickness and d perp the part of the blade's direction across
+        the axis. A cell with a side of its own, a blade with no direction, or one running
+        along the limb (no entry side) keep the cell, as before."""
+        if dir is None or not bone:
+            return cell
+        fr = self._bone_frame(p, bone)
+        if fr is None:
+            return cell
+        c = np.asarray(cell, np.float64)
+        v = c - fr["o"]
+        perp = v - float(v @ fr["axis"]) * fr["axis"]
+        if float(np.linalg.norm(perp)) >= 0.34:
+            return cell
+        d = np.asarray(dir, np.float64)
+        dp = float(np.linalg.norm(d - float(d @ fr["axis"]) * fr["axis"]))
+        if dp < ENTRY_MIN_PERP:
+            return cell
+        R = max(0.5 * thick_m / (0.1 * self.scale), ENTRY_MIN_R)
+        return tuple(float(x) for x in c - d * (R / dp))
+
+    def _life_T(self):
+        """The temperature `_law_life` reads: the whole field `T()` where the laws are not
+        windowed (nothing to save), else a `_TView` that works out only the cells read.
+        The ask order of `T()` is kept: the heat capacity first (it is what notices matter
+        has moved), then the box of the heat."""
+        clim = getattr(self, "_clim", None)
+        if not self._windows_on() or (clim is not None and clim() is not None):
+            return self.T()                    # (a climate world has its own rest, cell by cell)
+        cap = self.heat_capacity()
+        self._unsettled(0)
+        return _TView(self.E, cap, self._T_dtype())
+
     def _law_life(self):
         """PHYSIOLOGY — the body's slow chemistry, every constant from BODY
         and BREATH. Blood oxygen chases the air actually around the mouth, or
@@ -599,7 +672,7 @@ class PhysiologyMixin:
         if not self.persons or self.o2 is None:
             return
         fresh = O2_PER_L * self.vox_l
-        T = self.T()
+        T = self._life_T()
         nx, ny, nz = self.shape
         for p in self.persons:
             if not p["alive"] or p["safe"]:              # out of the building is
@@ -646,8 +719,9 @@ class PhysiologyMixin:
             # the smoke came from some fire, and nothing finer is known.
             harm = self.minds[p["pid"]].harm
             bad_air = sm > 0.0 or frac < BAD_AIR
-            p["skin"] = float(T[sl][flesh].max())   # what the body can FEEL
-            hot = np.clip(T[sl][flesh] - BODY["hurt_T"], 0.0, 400.0)
+            Tf = T.at(sl, fw) if isinstance(T, _TView) else T[sl][flesh]    # this body's cells, once
+            p["skin"] = float(Tf.max())             # what the body can FEEL
+            hot = np.clip(Tf - BODY["hurt_T"], 0.0, 400.0)
             if self.skin_faces:
                 SW.step(self, p, T, flesh, sl)
             else:
@@ -670,7 +744,7 @@ class PhysiologyMixin:
             # The legacy p["hurt"] / p["burn"] stay as written views: pain and
             # shock read them, nothing faints from them alone.
             upright = (self._upright_m(fw) > IJ.UPRIGHT_M)
-            IJ.vagal_step(p, upright, self.tick)
+            IJ.vagal_step(p, upright, self.tick, (0.1 * self.scale) ** 2)
             IJ.pool_step(p)
             if p.get("held"):
                 self._withdraw(p, T)

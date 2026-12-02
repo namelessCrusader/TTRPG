@@ -508,9 +508,9 @@ class BodiesMixin:
              "axis": 0, "s": 1, "pivot": 0.0, "zb": 0.0,
              "theta": 0.0, "omega": 0.0, "phi0": 0.02, "L": 2.0,
              "mats": np.array([mat], np.int16),
-             "masses": np.array([grams], np.float32),
+             "masses": np.array([grams], np.float64),
              "Es": self._born_Es(cell, mat, grams),   # heat above 20 C: the temperature of the air it is let go in
-             "fls": np.zeros(1, np.int16), "fvols": np.zeros(1, np.float32),
+             "fls": np.zeros(1, np.int16), "fvols": np.zeros(1, np.float64),
              "fpots": np.zeros(1, np.float32),
              "edges": np.array([edge], np.float32),
              "fallhs": np.zeros(1, np.float32),
@@ -807,7 +807,8 @@ class BodiesMixin:
                                     instrument=instrument, place=cell,
                                     cause=fall_cause, db=float(e), text="")
             with self.because(hits_box):
-                self._blow(q, cell, e, a_hit, tip=eplan and eplan[3])
+                self._blow(q, cell, e, a_hit, tip=eplan and eplan[3],
+                           dir=self._blade_dir(b, cell) if len(ed) else None)
         # THE BLOW SEAM (BLOW_STAGES): a struck thing with a mechanism or a
         # record gets the blow before its cells do. `left` is None, and every
         # cell is judged on `per` as before, unless a stage took joules.
@@ -836,6 +837,26 @@ class BodiesMixin:
                 matlaws.impact_damage(self, (int(sx), int(sy), int(sz)),
                                       float(e_cell), a_hit)
         edgewear.after_blow(self, b, struck, joules, eplan)    # C8b: the edge that struck wears
+
+    def _blade_dir(self, b, cell):
+        """The way the edge was travelling where it struck `cell`: a unit vector in lattice
+        axes, or None when the body has no heading (a falling heap). A swing goes round its
+        pivot, so the tip moves along the tangent of the circle through `cell`
+        (d pose / d theta of `_body_pose`: (s r_z, -s r_lat) in the swing plane, signed by
+        omega); a flier goes along its velocity. The wound law uses it to find the face the
+        blade entered by (physiology._entry_cell)."""
+        d = np.zeros(3)
+        if b.get("Nm"):
+            r_lat = float(cell[b["axis"]]) - float(b["pivot"])
+            r_z = float(cell[2]) - float(b["zb"])
+            sg = 1.0 if b["omega"] >= 0.0 else -1.0
+            d[b["axis"]], d[2] = sg * b["s"] * r_z, -sg * b["s"] * r_lat
+        elif b.get("fly") and b.get("vel") is not None:
+            d[:] = b["vel"]
+        else:
+            return None
+        n = float(np.linalg.norm(d))
+        return None if n < 1e-9 else d / n
 
     def _blow_stages(self):
         """The stage handlers this world has (BLOW_STAGES), in order: none

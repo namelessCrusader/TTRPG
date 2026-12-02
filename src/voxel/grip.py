@@ -35,6 +35,8 @@ SOURCES
 import math
 
 from . import bodysheet as _bs
+from . import digestion as _dg
+from . import energetics as _en
 from . import exertion as _ex
 from . import fatigue as _fat
 
@@ -126,6 +128,33 @@ def step(p, arm, load_N, mu_s, dt_s, wraps_rad=0.0):
     fat[arm] = new
     return {"holds": ok, "N_req": N_req, "N_use": N_use, "f": f, "gam": new["gam"],
             "static_W": _fat.static_power_w(f)}
+
+
+def book_static(p, static_W, dt_s, zone_weights):
+    """THE METABOLIC COST OF A HOLD, booked. A static hold does no work on the world, so the
+    muscle makes heat of everything it burns (Rohmert; fatigue.static_power_w, 60 W f^1.5).
+    The stores of a person with a heat record pay static_W x dt_s, as an act's bill is paid
+    (energetics.spend_J: the same tanks, the same pending heat per zone, the same book), but
+    with NO mechanical credit: nothing was delivered, so work_out is untouched. Returns the
+    joules burned (0.0 for a body without a heat record, which has no stores to pay from).
+    `zone_weights` is {zone: heat capacity}, as the world's `note_work` makes it; the heat
+    is spread over the body as a carried load's is (energetics.USE["carry"])."""
+    h = p.get("heat")
+    if not h or static_W <= 0.0 or dt_s <= 0.0:
+        return 0.0
+    J = float(static_W) * float(dt_s)
+    out = {"delivered_J": 0.0, "tef_J": 0.0, "heat_J": 0.0, "o2_L": 0.0, "co2_L": 0.0,
+           "co2_g": 0.0, "o2_g": 0.0, "h2o_ml": 0.0, "unmet_J": 0.0}
+    _dg._burn(h["stores"], J, 1.0, h["sheet"]["mass_kg"], out)
+    got = out["delivered_J"]                       # what the tanks could pay (an empty body pays less)
+    book = h["work"]
+    pz = book["pending_zone_J"]
+    for z, f in _en.heat_share(_en.USE["carry"], zone_weights).items():
+        pz[z] = pz.get(z, 0.0) + got * f
+    book["met_J"] += got
+    book["o2_L"] = book.get("o2_L", 0.0) + out["o2_L"]
+    book["co2_L"] = book.get("co2_L", 0.0) + out["co2_L"]
+    return got
 
 
 def slide_heat_J(mu_k, N, slide_m):

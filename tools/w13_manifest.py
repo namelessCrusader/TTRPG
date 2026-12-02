@@ -253,6 +253,9 @@ BOOKS = (
          kind="energy", shared=False, parts=()),
     dict(name="phase_J", topic="T9", writers=("heathist_world",), via=(), kind="energy",
          shared=False, parts=()),
+    dict(name="gas_ke_J", topic="T11", writers=(), via=("gasflow",), kind="energy",
+         shared=False, parts=("ke", "buoyancy", "push", "wind_in", "dissipated"),
+         note="the kinetic energy of the gas flow (wave 15, F1); total_energy() includes ke; total_energy() - push - wind_in is conserved"),
 )
 
 BOOK_NAMES = tuple(b["name"] for b in BOOKS)

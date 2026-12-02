@@ -404,10 +404,10 @@ def spall_pass(w):
                 flake_g, e_flake, _, _ = matstress.spall_flake(
                     float(w.smass[x, y, z]), float(w.E[x, y, z]), rho, float(dep[0]), h * h)
                 if flake_g > 0.0:
-                    w.smass[x, y, z] -= np.float32(flake_g)
+                    w.smass[x, y, z] -= flake_g
                     w.E[x, y, z] -= np.float32(e_flake)
                     w.mat[px, py, pz] = m
-                    w.smass[px, py, pz] += np.float32(flake_g)
+                    w.smass[px, py, pz] += flake_g
                     w.E[px, py, pz] += np.float32(e_flake)
                     w.rubble[px, py, pz] = True
                     w._rub_gen += 1

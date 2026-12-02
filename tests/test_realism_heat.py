@@ -37,12 +37,14 @@ def _heat_only(w, ticks, each=None):
             w._law_conduct(hot)
             risen = w._hot_window()
             if risen is not None:
-                w._law_rise(risen)
+                w._law_outdoors(risen)
         w._air_regions()
         if w._busy(w.E):
             w._law_burn()
             w._law_boil()
             w._law_melt()
+        if w.gas_flow and w._pushed():
+            w._law_air()                         # the gas flow lifts the warm air (gate on only)
         if w.thermostats:
             C = w.heat_capacity()
             for (tx, ty, tz, tT) in w.thermostats:
@@ -150,28 +152,33 @@ def test_H_T9_CONDUCTION_never_overshoots_and_is_the_same_both_ways():
     same result. Before: 1763 °C against 840 °C. (b) uniform 400 °C air at
     5 cm with a +-10 K checkerboard decays over 10 ticks; before, it grew
     x1.4 a tick."""
-    def cube(sign):
+    def cube(sign, zsign=None):
+        zsign = sign if zsign is None else zsign
         w = World(5, 5, 5, voxel_cm=5)
         c = (2, 2, 2)
         for ax in range(3):
             p = list(c)
-            p[ax] += sign
+            p[ax] += (zsign if ax == 2 else sign)
             w.mat[tuple(p)] = IRON
             w.smass[tuple(p)] = 7800.0 * w.vox_l
         C = w.heat_capacity()
         w.E[c] = (600.0 - AMBIENT) * C[c]
         for ax in range(3):
             p = list(c)
-            p[ax] += sign
+            p[ax] += (zsign if ax == 2 else sign)
             w.E[tuple(p)] = (1000.0 - AMBIENT) * C[tuple(p)]
         return w
-    up, down = cube(+1), cube(-1)
+    # the mirror image in x and y (gravity does not tell them apart); in z the convection law (F12) does:
+    # a hot surface facing UP sheds more into the gas than the same surface facing down
+    up, down = cube(+1, +1), cube(-1, +1)
     t_up, t_down = _one_conduct(up)[2, 2, 2], _one_conduct(down)[2, 2, 2]
     assert t_up <= 1000.0 and t_down <= 1000.0, \
         f"the air cell passed its hottest neighbour: {t_up:.1f}, {t_down:.1f} °C"
     assert t_up > 600.0, "and it did warm"
     assert abs(t_up - t_down) < 1e-3, \
         f"mirror images disagree: {t_up:.4f} against {t_down:.4f} °C"
+    t_below = _one_conduct(cube(+1, -1))[2, 2, 2]          # the iron under the gas cell: its hot face faces up
+    assert t_below > t_up + 0.1, "a hot face looking up warms the gas more than one looking down"
 
     w = World(12, 12, 12, voxel_cm=5)
     i, j, k = np.indices(w.shape)
@@ -283,6 +290,33 @@ def test_WARM_AIR_RISES_AT_ITS_BUOYANT_SPEED_not_at_one_rate():
     assert abs(shares[100.0] - v[100.0] * TICK_S / 0.05) < 1e-4, shares
     assert shares[980.0] == pytest.approx(0.5, abs=1e-6), shares
     assert shares[5.0] < shares[100.0] < shares[980.0]
+
+
+def test_WARM_AIR_RISES_AT_ITS_BUOYANT_SPEED_not_at_one_rate_with_the_gas_flow_on():
+    """G7's plume, now the gas flow's (wave 15, F1: `_law_rise` and its half-cap are gone). A
+    warm lump of air rises at about the speed a lump of its size reaches under its own
+    buoyancy, sqrt(g' L) with g' = g dT / T, so a warmer lump climbs faster, and a lump
+    at rest in cool air does not move. One second of the flow over a 20 cm lump: the
+    height of its heat's centre grows with dT, and for 100 K it is within a factor of 3 of
+    the buoyant speed (the flow's drag and its eddies slow a lump that size)."""
+    rise = {}
+    for dT in (0.0, 5.0, 100.0):
+        w = World(24, 24, 40, voxel_cm=5)
+        w.gas_flow = True
+        w.fill(0, 24, 0, 24, 0, 1, STONE)
+        C = w.heat_capacity()
+        w.E[10:14, 10:14, 4:8] += dT * C[10:14, 10:14, 4:8]
+        z0 = 0.05 * 6.0
+        for _ in range(int(1.0 / TICK_S)):
+            w.step()
+        hot = np.maximum(w.T() - AMBIENT, 0.0) * (w.mat == AIR)
+        zc = float((hot.sum(axis=(0, 1)) * (np.arange(40) + 0.5)).sum() / max(hot.sum(), 1e-9)) * 0.05
+        rise[dT] = zc - z0 if dT > 0 else 0.0
+    assert rise[0.0] == 0.0
+    assert 0.0 < rise[5.0] < rise[100.0]
+    assert rise[100.0] > 5.0 * rise[5.0]                 # a warmer lump climbs much faster than a mild one
+    v100 = (9.81 * 100.0 / 293.15 * 0.2) ** 0.5          # what a lump of its size reaches once it is under way
+    assert 0.05 < rise[100.0] < v100, (rise, v100)       # it has started from rest: well under that in one second
 
 
 def test_H23_THE_FORGE_BED_GIVES_A_BAR_WHAT_A_GLOWING_BED_RADIATES():

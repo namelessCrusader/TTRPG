@@ -22,10 +22,12 @@ ignored (it is a seconds-scale sub-cell effect, zeroed by the write-back).
 THE AIR depends on temperature in the lattice itself, and so does its link here
 (slowforms.NetDyn, read at the node temperatures of each step, the links of
 the step taken at its mean by a fixed point): gas|gas still air plus the eddies
-of hot air (k grows with T - 20, EDDY), surface|gas H_CONV plus the radiation of
-hot gas (EPS_GAS), and the BUOYANT RISE of `_law_rise` (hot gas hands its
-excess up at v = sqrt(g dx dT / T), never more than RISE_MAX a tick) as a
-one-way link, live while the lower node is the hotter. An earlier version read
+of still air plus TWIN_CONVECTION (the room's convection, which the twin does not simulate: an
+effective conductivity that grows with the air's warmth, the estimate below; the lattice has no such
+term, the gas flow carries it), surface|gas TWIN_FILM (the constant film of the twin, below) plus the radiation of hot gas (EPS_GAS), and the BUOYANT RISE
+of the gas flow (hot gas hands its excess up at v = sqrt(g dx dT / T), which is the
+speed of the flow's buoyancy over one cell) as a one-way link, live while the
+lower node is the hotter. The net is solved implicitly, so the link needs no cap. An earlier version read
 the eddies once at the start temperatures with a hand-set plume factor and was
 60 % low on the room's air; the plume crosses a room in seconds, so the box
 also grows to hold the whole closed air space it opens into (gas_reach) and a
@@ -57,11 +59,32 @@ import numpy as np
 
 from . import shutroom as SR
 from . import slowforms as F
-from .heat import FILM, RISE_MAX
-from .materials import (AIR, AIR_C, AMBIENT, BOIL, EDDY, EPS_GAS, FLUID, FREEZE, GRAVITY,
+from .heat import FILM, RISE_MAX, NAT_VERT, NAT_VERT_T, NAT_UP, NAT_UP_T, NAT_DOWN
+from .materials import (AIR, AIR_C, AMBIENT, BOIL, EPS_GAS, FLUID, FREEZE, GRAVITY,
                         H_CONV, MELT, NOFLUID, OIL, SIGMA, SOLID, TICK_S, WATER,
                         _ALPHA, _EMISS_ARR, _FEMISS_ARR, _FK_ARR, _FLK_ARR,
                         _IGN_ARR, _KSOLID_ARR, NMAT)
+
+
+# THE TWIN'S CONVECTION (an estimate, wave 15 3e). The lattice has no eddy conductivity any more (the gas flow
+# carries hot air); the twin, which jumps a room through minutes without ticking the flow, keeps ONE effective
+# conductivity that grows with the air's warmth, W/m/K per K above 20 C, for the room-scale mixing it cannot see.
+# The value is the old eddy law's (1000 AIR_C / 7500 = 0.16) and it holds the twin to the ticks of the flow within
+# 5 percent (one cell a node) and 15 percent (blocks of two) on the constant-source room (tests/test_slownet.py,
+# measured 3e); (u) as a source value: nothing here is a measurement of air.
+TWIN_CONVECTION = 0.16
+
+# THE TWIN'S SURFACE FILM (repair 3r). The lattice's surface film is the natural-convection law of audit F12
+# (heat._hconv: h = 1.42 (dT / L)^(1/4) on a vertical face, Holman), and the twin reads it at the node temperatures
+# (slowforms.NetDyn: the faces carry their length and axis). TWIN_FILM is the constant film of a net that carries no
+# length (and the film the step control of the nonlinear piece reads: a film that moved with every degree made the
+# control halve its step and the jump 30 times slower, so the control keeps this constant and only the solve moves with
+# the film). 1.42 (3 K / 0.05 m)^(1/4) = 4.0 W/m2K, the law at the difference the twin's rooms live at (u).
+TWIN_FILM = 4.0
+# The film's 1/4 power has an infinite slope at dT = 0 and G = 0 there, which a relinearised implicit step cannot use:
+# dT is floored at NAT_DT_FLOOR kelvin for the film only. The flux h dT is then at most 1.42 (0.1/0.05)^(1/4) x 0.1 =
+# 0.17 W/m2 where the law would give less. (u: 0.02, 0.1 and 0.5 K give 14, 15 and 19 percent on the plume test.)
+NAT_DT_FLOOR = 0.1
 
 K0 = 273.15
 SETTLE_K = 0.01                 # the 'settle' row: a cell this close to its boundary is snapped
@@ -248,7 +271,8 @@ def face_arrays(w, sl, u=None, T=None, dyn=False):
     A = dx * dx
     k_sol = _KSOLID_ARR[mat].astype(np.float64)
     k_liq = _FLK_ARR[fl].astype(np.float64)
-    eddy = (0.0 if w.gas_momentum else 1000.0 * AIR_C / EDDY) * np.maximum(T - AMBIENT, 0.0)
+    # the twin keeps its convection conductivity unless the gate is off AND the momentum is on (the old rule)
+    eddy = (TWIN_CONVECTION if (w.gas_flow or not w.gas_momentum) else 0.0) * np.maximum(T - AMBIENT, 0.0)
     k = np.where(solid, k_sol, k_liq)
     k = np.where(gas, float(_KSOLID_ARR[AIR]) + eddy, k)
     h_liq = _FK_ARR[fl].astype(np.float64)
@@ -283,17 +307,21 @@ def face_arrays(w, sl, u=None, T=None, dyn=False):
             G = np.where(sg, (H_CONV + rad) * A * af[a] * af[b], G)
         if dyn:
             gg = ga & gb & ~sg
+            # the surface film's length: the solid (or wet) cell's own convection length, m (shapeclass); with the axis
+            # of the face it tells the film a vertical face from a horizontal one (F12, `heat._hconv`)
+            Lsurf = np.where(ga, u.Lc[b], u.Lc[a]).astype(np.float64)
             for mask, kind, cc, side in ((gg, 0, np.full(G.shape, dx), np.zeros(G.shape, bool)),
                                          (sg, 1, A * af[a] * af[b], ga)):
                 if mask.any():
-                    dynf.append((idx[a][mask], idx[b][mask], kind, cc[mask], side[mask]))
+                    dynf.append((idx[a][mask], idx[b][mask], kind, cc[mask], side[mask],
+                                 Lsurf[mask], np.full(int(mask.sum()), axis, np.int8)))
             G = np.where(gg | sg, 0.0, G)
             if axis == 2:
                 both_air = (mat[a] == AIR) & (mat[b] == AIR)
                 if both_air.any():
                     n_ = int(both_air.sum())
                     dynf.append((idx[a][both_air], idx[b][both_air], 2, np.full(n_, c_air),
-                                 np.ones(n_, bool)))
+                                 np.ones(n_, bool), np.zeros(n_), np.full(n_, 2, np.int8)))
         out.append((idx[a].ravel(), idx[b].ravel(), G.ravel()))
     e = np.where(solid, eps, _FEMISS_ARR[fl].astype(np.float64))
     rad_from = (solid | wet) & (u.n_gas > 0)
@@ -323,12 +351,13 @@ def _threshold_rows(mat_present, fl_present, has_fuel, has_water):
     return rows
 
 
-def _DYN_CONSTS(dx, momentum=False):
+def _DYN_CONSTS(dx, flow=True, momentum=False):
     """The constants of the temperature-dependent faces (slowforms.NetDyn.k):
     the heat law's own numbers, none new."""
-    return dict(dx=dx, k_air=float(_KSOLID_ARR[AIR]), eddy=0.0 if momentum else 1000.0 * AIR_C / EDDY, t0=AMBIENT,
-                h_conv=H_CONV, eps_gas=EPS_GAS, sigma=SIGMA, grav=GRAVITY, tick_s=TICK_S,
-                rise_max=RISE_MAX)
+    return dict(dx=dx, k_air=float(_KSOLID_ARR[AIR]), eddy=(TWIN_CONVECTION if (flow or not momentum) else 0.0), t0=AMBIENT,
+                h_conv=TWIN_FILM, eps_gas=EPS_GAS, sigma=SIGMA, grav=GRAVITY, tick_s=TICK_S,
+                rise_max=None if flow else RISE_MAX,
+                nat=(NAT_VERT, NAT_VERT_T, NAT_UP, NAT_UP_T, NAT_DOWN), nat_floor=NAT_DT_FLOOR)
 
 
 def thermal_net(w, region=None, B=None, max_nodes=2000, sources=(), tb=AMBIENT,
@@ -440,9 +469,9 @@ def thermal_net(w, region=None, B=None, max_nodes=2000, sources=(), tb=AMBIENT,
         f_g.append(G[m])
         edge_a, edge_b = (na >= 0) & (nb < 0) & live, (nb >= 0) & (na < 0) & live
         gb += np.bincount(na[edge_a], G[edge_a], n) + np.bincount(nb[edge_b], G[edge_b], n)
-    d_lo, d_hi, d_kind, d_c, d_side = [], [], [], [], []       # internal dynamic faces
-    e_node, e_kind, e_c, e_side = [], [], [], []               # dynamic faces onto the boundary
-    for ia, ib, kind, cc, side in dynf:
+    d_lo, d_hi, d_kind, d_c, d_side, d_L, d_ax = [], [], [], [], [], [], []       # internal dynamic faces
+    e_node, e_kind, e_c, e_side, e_L, e_ax = [], [], [], [], [], []               # dynamic faces onto the boundary
+    for ia, ib, kind, cc, side, Lf, axf in dynf:
         na, nb = nb_flat[ia], nb_flat[ib]
         live = ~(sk_flat[ia] | sk_flat[ib])
         m = (na != nb) & (na >= 0) & (nb >= 0) & live
@@ -452,6 +481,8 @@ def thermal_net(w, region=None, B=None, max_nodes=2000, sources=(), tb=AMBIENT,
         d_kind.append(np.full(int(m.sum()), kind, np.int8))
         d_c.append(cc[m])
         d_side.append(np.where(swap, ~side[m], side[m]))
+        d_L.append(Lf[m])
+        d_ax.append(axf[m])
         for sel, node, sd in (((na >= 0) & (nb < 0) & live, na, side),
                               ((nb >= 0) & (na < 0) & live, nb, ~side)):
             if sel.any():
@@ -459,6 +490,8 @@ def thermal_net(w, region=None, B=None, max_nodes=2000, sources=(), tb=AMBIENT,
                 e_kind.append(np.full(int(sel.sum()), kind, np.int8))
                 e_c.append(cc[sel])
                 e_side.append(sd[sel])
+                e_L.append(Lf[sel])
+                e_ax.append(axf[sel])
     cat = lambda xs, dt: np.concatenate(xs) if xs else np.zeros(0, dt)      # noqa: E731
     lo_all = cat(f_lo + d_lo, np.int64)
     hi_all = cat(f_hi + d_hi, np.int64)
@@ -480,7 +513,9 @@ def thermal_net(w, region=None, B=None, max_nodes=2000, sources=(), tb=AMBIENT,
         np.concatenate([cat(d_hi, np.int64), np.full(len(cat(e_node, np.int64)), -1, np.int64)]),
         np.concatenate([cat(d_c, float), cat(e_c, float)]),
         np.concatenate([cat(d_side, bool), cat(e_side, bool)]),
-        _DYN_CONSTS(res.dx, bool(w.gas_momentum)))
+        _DYN_CONSTS(res.dx, bool(w.gas_flow), bool(w.gas_momentum)),
+        L=np.concatenate([cat(d_L, float), cat(e_L, float)]),
+        ax=np.concatenate([cat(d_ax, np.int8), cat(e_ax, np.int8)]))
     a_star = None
     room = SR.room_of(w) if star == "auto" else star
     if room is not None:

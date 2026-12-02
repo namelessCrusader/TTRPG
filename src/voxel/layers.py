@@ -1479,18 +1479,19 @@ class Layers:
 
     def hand_over_up(self, key, ml, fvol_old, species=WATER, Ts=AMBIENT, sub=None):
         """Hand `ml` of the liquid layer on an up face to the lattice cell above. The
-        host's fvol is float32, so the amount that LANDS is
-        float32(old + ml) - float32(old); that is booked and removed from the layer,
-        the residual stays. Returns (new_fvol float32, landed_ml, residual_ml, adj)."""
-        old32 = np.float32(fvol_old)
-        new32 = np.float32(float(old32) + ml)
+        host's fvol is float64 (F4), so the amount that LANDS is
+        (old + ml) - old, which is ml up to float64's own rounding (~1e-16 of the cell's
+        fluid); that is booked and removed from the layer, the residual stays.
+        Returns (new_fvol, landed_ml, residual_ml, adj)."""
+        old32 = np.float64(fvol_old)
+        new32 = np.float64(float(old32) + ml)
         landed = float(new32) - float(old32)
         rho = ROWS[species]["rho_l"]
         grams, adj = self.take(key, species, DISSOLVED, landed * rho, Ts, tag="handover",
                                sub=sub)
         got_ml = grams / rho
         if got_ml < landed:                                   # the layer held less
-            new32 = np.float32(float(old32) + got_ml)
+            new32 = np.float64(float(old32) + got_ml)
             landed = float(new32) - float(old32)
         return new32, landed, ml - landed, adj
 

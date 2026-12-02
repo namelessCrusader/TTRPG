@@ -1,6 +1,6 @@
 """HEAT HISTORY IN A WORLD (wave 15, lane 1e): the mixin, the gate and the books.
 
-THE GATE: `world.heat_history` (class default False). Off, nothing here runs and no thing has
+THE GATE: `world.heat_history` (class default True since batch 3c; False is the old world). Off, nothing here runs and no thing has
 a temper from the law: every old world is bit for bit what it was. On, each THING that was
 registered with a steel composition (`hh_register`) keeps one heathist state per CELL, stepped each
 tick from the cell's own temperature. A thing with no composition, or one that has never passed
@@ -26,15 +26,16 @@ import numpy as np
 
 from . import heathist as H
 from . import heathist_data as D
-from .materials import AMBIENT
+from .materials import AIR, AMBIENT
 
 SCALE_MIN_C = 150.0          # below this the oxide film grows less than a nanometre in a day (the log law)
 
 
 class HeatHistoryMixin:
-    heat_history = False
+    heat_history = True
     phase_J = 0.0
     _hh = None               # {eid: dict(idx, state, x)} lazily made
+    _ox_pend = None          # float64 grams of oxygen taken for the scale, not yet in a cell's float32 mass
 
     def hh_register(self, eid, row=None, c=None, mn=None):
         if row is not None:
@@ -103,9 +104,72 @@ class HeatHistoryMixin:
                 booked += float(dE.sum())
             hot = np.flatnonzero(T > SCALE_MIN_C)
             if len(hot):                                       # the film grows on the hot cells (law: layer_laws)
-                rec["x"][hot] = H.oxide_step_v(rec["x"][hot], T[hot], TICK_S)
+                x1 = H.oxide_step_v(rec["x"][hot], T[hot], TICK_S)
+                rec["x"][hot] = self._hh_book_scale(rec["x"][hot], x1, idx[hot])
         if booked:
             self.phase_J = self.phase_J + booked
+
+    def _hh_book_scale(self, x0, x1, flat):
+        """THE SCALE TAKES ITS OXYGEN FROM THE AIR (audit F3, lane 3h; was the crutch
+        heat_history.scale_unbooked). A film of Fe2O3 of thickness x on the open faces of a cell is
+        x * (faces * dx^2) * rho_c grams, 30.06 percent of them oxygen (3 O of 2 Fe + 3 O: 48 / 159.69);
+        the iron is the cell's own. The oxygen comes from the gas cells that touch the open faces
+        (self.o2, grams), pro rata, and a film that finds less oxygen than it needs grows less. The grams
+        arrive in the cell through matter_change (they keep the cell's temperature and are booked in
+        `gone`). Returns the new thickness of each cell. The heat of the oxidation (about 17 kJ per gram
+        of oxygen, ~0.02 K for a 100 nm film on a 5 cm cell) is not booked (u): see the lane 3h report."""
+        from . import matterchange as MC
+        from .layer_data import IRON_OXIDE, ROWS
+        grow = x1 - x0
+        if not (grow > 0.0).any() or self.o2 is None:
+            return x1
+        nx, ny, nz = self.shape
+        cx, cy, cz = np.unravel_index(flat, self.shape)
+        rho_c = ROWS[IRON_OXIDE]["rho_c"]
+        area = (0.1 * self.scale) ** 2
+        o2_frac = 1.0 - 0.6994                                   # 3 O / (2 Fe + 3 O) by mass
+        wants, nbs, who = [], [], []
+        n_open = np.zeros(len(flat))
+        for ddx, ddy, ddz in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)):
+            hx, hy, hz = cx + ddx, cy + ddy, cz + ddz
+            ok = (hx >= 0) & (hx < nx) & (hy >= 0) & (hy < ny) & (hz >= 0) & (hz < nz)
+            ok[ok] = self.mat[hx[ok], hy[ok], hz[ok]] == AIR
+            n_open += ok
+            who.append(np.nonzero(ok)[0])
+            nbs.append((hx[ok] * ny + hy[ok]) * nz + hz[ok])
+        n_open = np.maximum(n_open, 1.0)
+        need = grow * (area * n_open * 1.0e6 * rho_c) * o2_frac          # grams of oxygen per cell
+        who, nbs = np.concatenate(who), np.concatenate(nbs)
+        if not len(who):
+            return x0                                            # a buried cell has no air to take
+        share = need[who] / np.bincount(who, minlength=len(flat))[who]
+        o2f = self.o2.reshape(-1)
+        uniq, inv = np.unique(nbs, return_inverse=True)
+        asked = np.bincount(inv, weights=share, minlength=len(uniq))
+        ratio = np.minimum(1.0, o2f[uniq].astype(np.float64) / np.maximum(asked, 1e-300))
+        take = share * ratio[inv]
+        o2f[uniq] -= (asked * ratio).astype(o2f.dtype)
+        got = np.bincount(who, weights=take, minlength=len(flat))
+        f = np.where(need > 0.0, got / np.maximum(need, 1e-300), 0.0)
+        cells = (cx[got > 0], cy[got > 0], cz[got > 0])
+        if len(cells[0]):
+            # A 5 cm iron cell holds ~900 g in float32 (one step 6e-5 g): a film grows by far less each tick. The
+            # oxygen taken from the air waits in a float64 pending store, per cell, and joins the iron in whole
+            # float32 steps, so nothing is rounded away (the pending grams are < one step per cell and are
+            # reported by `scale_pending_g`).
+            if self._ox_pend is None:
+                self._ox_pend = np.zeros(self.shape, np.float64)
+            pend = self._ox_pend
+            pend[cells] += got[got > 0]
+            sm0 = self.smass[cells]
+            sm1 = (sm0.astype(np.float64) + pend[cells]).astype(self.smass.dtype)
+            pend[cells] -= sm1.astype(np.float64) - sm0.astype(np.float64)
+            MC.matter_change(self, cells, smass=sm1, cause="oxidises")
+        return x0 + f * grow
+
+    def scale_pending_g(self):
+        """Grams of oxygen the scale has taken from the air that wait to join the iron (< one float32 step per cell)."""
+        return 0.0 if self._ox_pend is None else float(self._ox_pend.sum(dtype=np.float64))
 
     # -- readouts
     def _hh_rec(self, eid):

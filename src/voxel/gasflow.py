@@ -1,14 +1,18 @@
 """GAS FLOW: hot air rises because it is lighter, and everything it carries
 goes with it (docs/realism-map.md, section 6, lane 7).
 
-The old gas laws move heat, smoke and oxygen with local rules: a hot voxel
-hands some of its heat to the voxel above (`_law_rise`), smoke "rises hard"
-and races along the ceiling by a constant (`_law_smoke`), and a stir pulls
-each voxel toward the mean of its zone (`_law_o2`). Each one is a stand-in
-for the same thing, a flow, and each has its own number. This file is the
-flow itself, so those stand-ins can go.
-
-IT IS BEHIND A SWITCH (`World.gas_flow`, read in air.py), OFF BY DEFAULT.
+THIS IS THE LAW OF THE AIR IN A WORLD WITH `World.gas_flow` ON (wave 15, batch 3, lane 3e; audit F1;
+3r re-gated it: it was over its cost ceiling on forge and four fire calibrations of the burn law fail
+with it, so it flips for every world only once measured under its ceiling, owner W15-Q8; the gate is off
+by default and the stand-ins named below are the gate-off law again). The old gas
+laws moved heat, smoke and oxygen with local rules: a hot voxel handed some of its heat
+to the voxel above (`_law_rise`, capped by RISE_MAX), smoke "rose hard" and raced along the
+ceiling by a constant, a stir pulled each voxel toward the mean of its zone, hot air
+conducted heat by an eddy conductivity (EDDY), and a lossy pressure field pushed the
+smoke about (P_FOLLOW). Each was a stand-in for the same thing, a flow, and each had its
+own number. This file is the flow itself, and with the gate on those stand-ins step aside. A world that has nothing warm
+or smoky in it does not pay for it (the flow sleeps below GAS_QUIET_K, GAS_QUIET_SMOKE and
+GAS_QUIET_O2). `World.gas_momentum` (below) is on by default too.
 
 One tick of it:
 
@@ -46,13 +50,14 @@ that is all fresh stays exactly as it is whatever the flow does to it, and
 air arriving from outside is fresh.
 
 WHAT LEAVES THE WORLD is booked: heat into `shed`, smoke into
-`gone["smoke"]`.
+`gone["smoke"]`. THE KINETIC ENERGY of the flow is booked too (`gas_ke_J`, `_gf_book_ke`):
+what it holds, the work buoyancy did on it (paid out of the gas's heat), the work put in
+from outside, and what drag and mixing gave back to the heat.
 
-WHAT IS NOT IN IT BY DEFAULT, said so no one thinks it is: no momentum advection
-(speeds are carried by the pressure and the drag, not by themselves; the plume
-does not turn the corner under a ceiling at speed, so a ceiling jet comes out
-about twice as hot and a third as fast as Alpert's). THAT IS NOW A SWITCH
-(`World.gas_momentum`, wave 14a lane D, gasmom.py): on, the face speeds are carried
+WHAT THE MOMENTUM SWITCH DOES. Without momentum advection the speeds are carried by the
+pressure and the drag, not by themselves; the plume does not turn the corner under a ceiling
+at speed, so a ceiling jet comes out about twice as hot and a third as fast as Alpert's.
+`World.gas_momentum` (wave 14a lane D, gasmom.py; ON by default since 3e): the face speeds are carried
 by the flow (semi-Lagrangian with the MacCormack correction), mixed with the same
 eddies as the heat, and held back by a much smaller drag (GAS_DRAG_MOM); the same
 10 kW ceiling jet is then within 30 percent of Alpert's temperature and a factor
@@ -86,11 +91,23 @@ GAS_QUIET_K = 0.1        # K. Gas warmer or cooler than ambient by less than thi
                          # to the whole room in seconds; carrying all of it
                          # would sweep the whole room every tick). It stays
                          # where it is, and is still counted.
-GAS_ENTRAIN = 0.03       # the turbulent mixing the cells cannot see: scalars diffuse
-                         # with K = GAS_ENTRAIN * (cell width) * (local speed), the
-                         # radial entrainment of a plume (alpha, about 0.1 in
-                         # Morton, Taylor and Turner's top-hat plume). Zero in air at
-                         # rest, so a still layer stays sharp
+GAS_ENTRAIN = 0.05       # the turbulent mixing the cells cannot see: scalars diffuse
+                         # with K = GAS_ENTRAIN * (cell width) * (local speed). Zero in air at
+                         # rest, so a still layer stays sharp. CHECKED against Morton, Taylor and Turner
+                         # (1956) for the flip (wave 15, 3e): their top-hat plume entrains at a radial speed
+                         # alpha * w with alpha = 0.083 (Fischer et al. 1979; Turner 1973: 0.085 to 0.1; 0.12
+                         # for a Gaussian profile), which is Heskestad's volume flow, so the number to check is the
+                         # flow the plume carries up. A 3, 10 and 30 kW plume in open air, the flow at 1.5 and
+                         # 2 m over Heskestad's (0.071 Q^(1/3) z^(5/3)), momentum on, drag 0.1: 0.03 gave
+                         # 0.72 to 0.91 (the plume under-entrained, its centre 1.4 times too hot at 2 m); 0.05
+                         # gave 0.93 to 1.13; 0.07 gave 1.06 to 1.30 (w15b3/3e/entrain_scan.txt). This K is the
+                         # diffusive form of that entrainment, not alpha itself, so it is a fit to the plume's
+                         # volume flow, not the literature's 0.09 to 0.16 (u)
+GAS_RI_COEF = 3.33       # Munk and Anderson (1948): a stable layer's eddy diffusivity of a scalar is
+                         # K0 (1 + 3.33 Ri)^(-3/2); Ri = (g/T dtheta/dz) H^2 / u^2. 0 turns it off
+GAS_RI_U0 = 0.05         # m/s. The speed floor of that Ri: at rest in a stratified layer the eddies are
+                         # damped (K is zero anyway where the speed is zero)
+GAS_BOUND = True         # keep the carried heat and the oxygen deficit inside what they were (see `_gf_bound`)
 GAS_KMAX = 0.1           # most a voxel hands a neighbour of the difference in a
                          # tick by that mixing (stable below 1/6 a face)
 GAS_QUIET_SMOKE = 1e-4   # g a voxel. Less smoke than this is not worth carrying (it is
@@ -105,13 +122,21 @@ GAS_P_ITERS = 400        # ...or after this many iterations (it says so)
 GAS_DRAG_QUAD = 0.0      # m^0. The drag that grows with speed: du/dt = -GAS_DRAG_QUAD
                          # * |u| * u / (cell width). Zero until a check wants it
 GAS_GEO_TICKS = 20       # ticks between looks at the pores (half a second)
+GAS_PLACE_FLOOR_J = 1e-9    # J. A nanojoule is 4e-8 K of a voxel of air. A cell of the books' heat (friction, buoyancy
+                            # work) under this takes none of it (what is left out goes to the largest cell, `_gf_heat`);
+                            # a gas voxel the carry leaves with less than this is at rest (the joules go to `shed`, `_gf_carry`)
 GAS_STILL = 1e-3        # m/s. A flow slower than this is not going anywhere
 GAS_UMAX = 60.0          # m/s, a sanity bound on a face (no real flow is near it)
-GAS_MOMENTUM = False     # THE MOMENTUM SWITCH (wave 14a, lane D): carry the face speeds by the
+GAS_MOMENTUM = True      # THE MOMENTUM SWITCH (wave 14a, lane D): carry the face speeds by the
                          # flow itself, so pushed air keeps going (gasmom.py). A world's own
                          # `gas_momentum` is read first; this is what a new world starts with.
-GAS_DRAG_MOM = 0.1       # 1/s. The steady drag while momentum is carried (see the lane report
-                         # for how it was chosen against Alpert, Heskestad and Zukoski)
+GAS_DRAG_MOM = 0.4       # 1/s. The steady drag while momentum is carried. It was 0.1, chosen against Alpert and
+                         # Heskestad alone; with momentum on in every world the third check, Zukoski's filling
+                         # room, failed at 0.1 (the smoke layer fell 40 percent too fast). Scanned with
+                         # GAS_ENTRAIN 0.05 (w15b3/3e/scan3*.out): drag 0.25 / 0.3 / 0.4 give Alpert's
+                         # ceiling jet at 1.0 m 0.99 / 1.05 / 1.21 of his temperature and 1.04 / 0.94 / 0.73 of
+                         # his speed, Zukoski's layer at 30 s 0.63 / 0.68 / 0.79 of his height, Heskestad's plume
+                         # at 2 m flow 0.85 / 0.83 / 0.79; 0.4 is the only one inside every window
 GAS_MOM_CORRECT = True   # the MacCormack correction of the momentum step (False: plain back-tracing, cheaper, smears a jet)
 GAS_MIX_MOM = 1.0        # momentum mixes with GAS_ENTRAIN times this (1 = the same eddies as the heat)
 GAS_FVOL = 0.01          # a voxel holding more liquid than this share of its
@@ -142,7 +167,7 @@ def _scratch(world, name, shape, dtype):
     return a
 
 
-def face_open(por, cs, open_sky):
+def face_open(por, cs, open_sky, ground_k=0):
     """How open is every face between two cells, 0 to 1, as three arrays
     (one per axis, one longer than the cell count along that axis: the first
     and last are the world's edge, shut unless the sky is open there).
@@ -155,7 +180,10 @@ def face_open(por, cs, open_sky):
     still shuts every lane it crosses, which a read of the cell's mean
     porosity cannot see (the coarse cell mean calls a 5 cm wall in a 20 cm
     cell three-quarters air). A door with 3% pore space passes 3% of a lane.
-    Beyond the lattice the pad is wall, or open air at an open sky."""
+    Beyond the lattice the pad is wall, or open air at an open sky. Where the edge is BURIED
+    (`ground_k`: voxel layers under the climate's ground surface, soil to the heat laws, a wall to
+    the heat) the sky is not open: the side faces below it are shut, in the share of a cell's
+    voxels that are below it, and the top face is shut if the whole lattice is."""
     nc = tuple(-(-n // cs) for n in por.shape)
     N = tuple(c * cs for c in nc)
     pad = 1.0 if open_sky else _BIG
@@ -183,7 +211,41 @@ def face_open(por, cs, open_sky):
                 F[0] = lanes(R[None])[0]
             R = sum(v[N[axis] - 1 - k] for k in range(half)) + half
             F[n] = lanes(R[None])[0]
+            if ground_k > 0:
+                if axis != 2:                            # the cells' own share of voxels above the soil
+                    zc = np.arange(F.shape[2])
+                    share = np.clip(((zc + 1) * cs - ground_k) / cs, 0.0, 1.0)
+                    F[0] *= share[None, :]
+                    F[n] *= share[None, :]
+                elif N[2] <= ground_k:                   # a lattice wholly under the soil
+                    F[n] = 0.0
         out.append(np.moveaxis(F, 0, axis))
+    return out
+
+
+def _ke_J(u, H):
+    """The kinetic energy of the flow, J: every face speed carries half a cell of air
+    (a face on the world's edge, a quarter): 1/2 rho u^2 V. Float64, from the float32 speeds."""
+    vf = AIR_DENS * H ** 3 / 2.0
+    tot = 0.0
+    for ax, a in enumerate(u):
+        a2 = a.astype(np.float64) ** 2
+        tot += float(a2.sum()) - 0.5 * float(np.take(a2, 0, axis=ax).sum() + np.take(a2, -1, axis=ax).sum())
+    return 0.5 * vf * tot
+
+
+def _ke_cells(u, H):
+    """The same energy per cell (J), each face's share split between the two cells it joins."""
+    out = 0.0
+    vf = AIR_DENS * H ** 3 / 2.0
+    for ax, a in enumerate(u):
+        a2 = 0.5 * vf * a.astype(np.float64) ** 2
+        edge = [slice(None)] * 3
+        e0, e1 = list(edge), list(edge)
+        e0[ax], e1[ax] = 0, -1
+        a2[tuple(e0)] *= 0.5
+        a2[tuple(e1)] *= 0.5
+        out = out + 0.5 * (a2[_sl(ax, slice(None, -1))] + a2[_sl(ax, slice(1, None))])
     return out
 
 
@@ -275,13 +337,154 @@ def _diffuse(f, Kv, ok, coef, kmax):
     return f
 
 
-def _pcg(x, d, cond, D, active, tol, maxit):
+@njit(cache=True)
+def _gf_place_nb(E, mat, fvol, air, thr, w, cs):
+    """`_gf_heat`'s last lines, fused: each gas voxel of a cell takes its share of the cell's
+    joules (`w`, one per cell): E += w / (gas voxels of the cell), the same float64 sum the numpy
+    lines make (the numpy ones are the definition; tests/test_gasflow_fast.py)."""
+    nx, ny, nz = E.shape
+    cnt = np.zeros(w.shape, np.int64)
+    for i in range(nx):
+        for j in range(ny):
+            for k in range(nz):
+                if mat[i, j, k] == air and fvol[i, j, k] <= thr:
+                    cnt[i // cs, j // cs, k // cs] += 1
+    for i in range(nx):
+        for j in range(ny):
+            for k in range(nz):
+                if mat[i, j, k] == air and fvol[i, j, k] <= thr:
+                    c = cnt[i // cs, j // cs, k // cs]
+                    E[i, j, k] += w[i // cs, j // cs, k // cs] / np.float64(c)
+
+
+@njit(cache=True)
+def _gf_pre_nb(E0, C, por, gas, cair, out):
+    """`_gf_carry`'s `carried` line fused: all of a gas voxel's heat, the pore share of an air
+    voxel's capacity at the voxel's temperature in a porous solid; float32 out (the numpy line
+    is the definition, tests/test_gasflow_fast.py)."""
+    nx, ny, nz = E0.shape
+    for i in range(nx):
+        for j in range(ny):
+            for k in range(nz):
+                if gas[i, j, k]:
+                    out[i, j, k] = np.float32(E0[i, j, k])
+                else:
+                    out[i, j, k] = np.float32((por[i, j, k] * cair) * (E0[i, j, k] / np.float64(C[i, j, k])))
+
+
+@njit(cache=True)
+def _gf_post_nb(E0, C, gas, f0, carried, bound, E1, hi, tmp, floor):
+    """`_gf_carry`'s last lines and `_gf_bound` fused: E1 = the carried heat back on the voxel (a
+    gas voxel keeps what it was carried to; a porous solid is warmed by the change), then, with
+    `bound`, no gas voxel above the hottest gas in the 3 x 3 x 3 box of itself before the pass
+    (the numpy lines are the definition), then a gas voxel holding under `floor` joules (the tail of
+    the mixing, 1e-26 J a long way from any heat) is set to rest. Returns the joules it took out
+    (the caller books them)."""
+    nx, ny, nz = E0.shape
+    shed = 0.0
+    for i in range(nx):
+        for j in range(ny):
+            for k in range(nz):
+                if gas[i, j, k]:
+                    E1[i, j, k] = np.float64(f0[i, j, k])
+                else:
+                    E1[i, j, k] = E0[i, j, k] + np.float64(f0[i, j, k] - carried[i, j, k])
+    if not bound:
+        return shed + _gf_rest_nb(E1, gas, floor)
+    ninf = -np.inf
+    for i in range(nx):
+        for j in range(ny):
+            for k in range(nz):
+                hi[i, j, k] = E0[i, j, k] / np.float64(C[i, j, k]) if gas[i, j, k] else ninf
+    for ax in range(3):                           # the box maximum, one axis at a time
+        for i in range(nx):
+            for j in range(ny):
+                for k in range(nz):
+                    m = hi[i, j, k]
+                    if ax == 0:
+                        if i > 0 and hi[i - 1, j, k] > m:
+                            m = hi[i - 1, j, k]
+                        if i < nx - 1 and hi[i + 1, j, k] > m:
+                            m = hi[i + 1, j, k]
+                    elif ax == 1:
+                        if j > 0 and hi[i, j - 1, k] > m:
+                            m = hi[i, j - 1, k]
+                        if j < ny - 1 and hi[i, j + 1, k] > m:
+                            m = hi[i, j + 1, k]
+                    else:
+                        if k > 0 and hi[i, j, k - 1] > m:
+                            m = hi[i, j, k - 1]
+                        if k < nz - 1 and hi[i, j, k + 1] > m:
+                            m = hi[i, j, k + 1]
+                    tmp[i, j, k] = m
+        for i in range(nx):
+            for j in range(ny):
+                for k in range(nz):
+                    hi[i, j, k] = tmp[i, j, k]
+    for i in range(nx):
+        for j in range(ny):
+            for k in range(nz):
+                if gas[i, j, k]:
+                    h = hi[i, j, k]
+                    if h < 0.0:
+                        h = 0.0
+                    cap = h * np.float64(C[i, j, k])
+                    cap = cap + 1e-5 * abs(cap) + 1e-9
+                    if E1[i, j, k] > cap:
+                        shed += E1[i, j, k] - cap
+                        E1[i, j, k] = cap
+    return shed + _gf_rest_nb(E1, gas, floor)
+
+
+@njit(cache=True)
+def _gf_rest_nb(E1, gas, floor):
+    """A gas voxel with less than `floor` joules of heat (either sign) is at rest: its joules are
+    returned (the caller books them) and it holds none."""
+    nx, ny, nz = E1.shape
+    gone = 0.0
+    for i in range(nx):
+        for j in range(ny):
+            for k in range(nz):
+                if gas[i, j, k] and E1[i, j, k] != 0.0 and abs(E1[i, j, k]) < floor:
+                    gone += E1[i, j, k]
+                    E1[i, j, k] = 0.0
+    return gone
+
+
+
+@njit(cache=True)
+def _mv_nb(D, v, c0, c1, c2, y):
+    """`L v` of `_pcg`, fused: one pass, the same float64 operations in the same order for
+    every cell as the numpy lines (y = D v, then per axis the forward and the backward face),
+    so the result is the numpy one to the bit (tests/test_gasflow_fast.py)."""
+    nx, ny, nz = v.shape
+    for i in range(nx):
+        for j in range(ny):
+            for k in range(nz):
+                a = D[i, j, k] * v[i, j, k]
+                if i < nx - 1:
+                    a -= c0[i, j, k] * v[i + 1, j, k]
+                if i > 0:
+                    a -= c0[i - 1, j, k] * v[i - 1, j, k]
+                if j < ny - 1:
+                    a -= c1[i, j, k] * v[i, j + 1, k]
+                if j > 0:
+                    a -= c1[i, j - 1, k] * v[i, j - 1, k]
+                if k < nz - 1:
+                    a -= c2[i, j, k] * v[i, j, k + 1]
+                if k > 0:
+                    a -= c2[i, j, k - 1] * v[i, j, k - 1]
+                y[i, j, k] = a
+    return y
+
+
+def _pcg(x, d, cond, D, active, tol, maxit, fused=False):
     """Solve L x = d for the Laplacian L whose face conductances are `cond`
     (interior faces, one list entry per axis) and whose diagonal is `D`
     (every face, the world's open edge included: a pressure of zero out
     there). Jacobi-preconditioned conjugate gradient, to `tol` of |d|, from
     `x`. Returns x, the iterations used and the relative residual."""
-    def mv(v):
+    def mv_np(v):                                # the definition
         y = D * v
         for ax in range(3):
             a, b = _sl(ax, slice(None, -1)), _sl(ax, slice(1, None))
@@ -289,6 +492,11 @@ def _pcg(x, d, cond, D, active, tol, maxit):
             y[a] -= c * v[b]
             y[b] -= c * v[a]
         return y
+    if fused and HAVE_NUMBA and D.dtype == np.float64 and all(c.dtype == np.float64 for c in cond):
+        def mv(v):
+            return _mv_nb(D, v, cond[0], cond[1], cond[2], np.empty_like(v))
+    else:
+        mv = mv_np
     inv = np.where(active, 1.0 / np.where(active, D, 1.0), 0.0)
     x = np.where(active, x, 0.0)
     r = np.where(active, d - mv(x), 0.0)
@@ -503,8 +711,10 @@ class GasFlowMixin(PushMixin):
 
     @property
     def gas_momentum(self):
-        """Does the flow carry its own speeds (gasmom.py)? Off: the old flow, bit for bit."""
-        return self.__dict__.get("_gas_momentum", GAS_MOMENTUM)
+        """Does the flow carry its own speeds (gasmom.py)? Off: the old flow, bit for bit.
+        A world's own setting is read first; a new world has it with the gas flow (GAS_MOMENTUM)
+        and without it when the gas flow is off (3r: the stand-ins are the law there)."""
+        return self.__dict__.get("_gas_momentum", GAS_MOMENTUM and self.gas_flow)
 
     @gas_momentum.setter
     def gas_momentum(self, on):
@@ -538,7 +748,7 @@ class GasFlowMixin(PushMixin):
         cs = self._CS
         dx = 0.1 * self.scale
         H = cs * dx
-        F = face_open(por, cs, self.open_sky)
+        F = face_open(por, cs, self.open_sky, self._gas_ground_k())
         cond = [H * f for f in F]
         # the pressure does not hold a windward edge: the wind's speed is told to it
         nc0 = tuple(f.shape[i] - 1 for i, f in enumerate(F))
@@ -582,6 +792,14 @@ class GasFlowMixin(PushMixin):
         return geo
 
     # ── the state kept from tick to tick ─────────────────────────────────────
+    def _gas_ground_k(self):
+        """Voxel layers of the lattice's sides that are buried soil (the climate's ground surface,
+        `ground_top_m`): to the heat laws they are adiabatic, so to the flow they are wall, not sky."""
+        c = self.__dict__.get("climate")
+        if c is None or not self.open_sky:
+            return 0
+        return int(round(c.ground_top_m / (0.1 * self.scale)))
+
     def _gf_state(self):
         """Speeds on the cell faces, the last pressure, and the gas's last
         temperatures (to see how much it has warmed since: warming is
@@ -597,7 +815,7 @@ class GasFlowMixin(PushMixin):
               "theta": np.zeros(self.shape, np.float32),
               "gas": np.zeros(self.shape, bool), "reg": None, "box": None,
               "tick": self.tick, "shape": self.shape, "open_sky": self.open_sky,
-              "stats": {}}
+              "stats": {}, "ke": 0.0}
         self._gf = st
         return st
 
@@ -673,6 +891,8 @@ class GasFlowMixin(PushMixin):
             warm = np.abs(self.E - ref * self.heat_capacity()) > GAS_QUIET_K * self.c_airbase
         else:
             warm = np.abs(self.E) > GAS_QUIET_K * self.c_airbase
+        warm &= self.mat == AIR                  # only GAS that is not at rest wakes the flow (a warm body
+                                                 # or plank warms the air beside it, and that air rises)
         there = (warm
                  | (self.smoke > GAS_QUIET_SMOKE)
                  | (np.abs(self.o2 - fresh) > GAS_QUIET_O2 * fresh))
@@ -680,6 +900,7 @@ class GasFlowMixin(PushMixin):
         if extra is not None:
             there = there | extra
         push_on = self._push_live()              # a moving surface or a wind: never quiet
+        push_w0 = st.get("push_work", 0.0)
         reg, box = self._gf_region(there, GAS_SUBSTEPS_MAX + 1, st["box"])
         if reg is None and push_on:              # nothing to carry yet, but a push to solve:
             reg = tuple(slice(0, min(cs, n)) for n in self.shape)   # one cell stands for the region
@@ -691,6 +912,8 @@ class GasFlowMixin(PushMixin):
                 a *= np.float32(1.0 - GAS_DRAG * dt)
                 if float(np.abs(a).max()) <= GAS_STILL:
                     a[...] = 0.0                 # (and call it still)
+            st.pop("Qs", None)
+            self._gf_book_ke(st, u, None, None, None, H, dt, 0.0, False, None)
             self._gf_forget(st)
             return
         stats["box"] = int(np.prod([s.stop - s.start for s in reg]))
@@ -713,6 +936,14 @@ class GasFlowMixin(PushMixin):
         dexp = np.where(both, (theta - was_t) / (_T0K + theta), np.float32(0.0))
         Q = np.zeros(nc, np.float64)
         Q[ci] = _block_sum(dexp.astype(np.float32), cs) * (dx ** 3) / dt
+        # a sealed airspace has nowhere to put what its gas expands by: the room would pressurise
+        # (it does not keep that pressure, see `_gf_geometry`), and sharing the expansion out as a
+        # squeeze everywhere else made hot cells push their gas across the room and flowed it into
+        # cooler cells that then held more heat than their capacity (gas at 2500 C in a closed box
+        # whose flame is at 1000 C). No expansion flow there: buoyancy alone moves that air.
+        closed_c = geo["closed"]
+        if closed_c.any():
+            Q[closed_c] = 0.0
         # ── the push: buoyancy on the vertical faces, drag on all ──
         bz = GRAVITY * (th_c - th_out) / (_T0K + th_c) if th_out != 0.0 else GRAVITY * th_c / (_T0K + th_c)
         # the drag: a steady part, and a part that grows with the speed itself
@@ -722,10 +953,16 @@ class GasFlowMixin(PushMixin):
         if mom:                                  # the flow carries its own speeds (gasmom.py)
             src = [a.copy() for a in u]
             stats["courant"] = advect_faces(src, dt, H, GAS_STILL, correct=GAS_MOM_CORRECT)
-            mix_faces(src, dt, H, GAS_ENTRAIN * GAS_MIX_MOM, GAS_STILL)
+            mix_faces(src, dt, H, GAS_ENTRAIN * GAS_MIX_MOM, GAS_STILL, openness=geo["F"])
         drag = GAS_DRAG_MOM if mom else GAS_DRAG
-        us = [a * np.maximum(1.0 - dt * (drag + GAS_DRAG_QUAD * np.abs(a) / H), 0.0
-                             ).astype(np.float32) for a in src]
+        amb = self._gf_ambient(F_shapes=[a.shape for a in src], nc=nc, H=H)
+        if amb is None:
+            us = [a * np.maximum(1.0 - dt * (drag + GAS_DRAG_QUAD * np.abs(a) / H), 0.0
+                                 ).astype(np.float32) for a in src]
+        else:             # the air outside moves with the wind: drag takes a flow back to THAT, not to rest
+            us = [(w0 + (a - w0) * np.maximum(1.0 - dt * (drag + GAS_DRAG_QUAD * np.abs(a - w0) / H), 0.0
+                                              ).astype(np.float32)).astype(np.float32)
+                  for a, w0 in zip(src, amb)]
         F = geo["F"]
         bface = np.zeros(F[2].shape)
         bface[:, :, 1:-1] = 0.5 * (bz[:, :, :-1] + bz[:, :, 1:])
@@ -750,9 +987,15 @@ class GasFlowMixin(PushMixin):
                                minlength=len(geo["n_closed"]))
             d[closed] -= (sums / np.maximum(geo["n_closed"], 1))[geo["lab_closed"]]
         phi, it, res = _pcg(st["phi"], d, geo["cond_int"], geo["D"], geo["active"],
-                            GAS_P_TOL, GAS_P_ITERS)
+                            GAS_P_TOL, GAS_P_ITERS, self.fused)
         st["phi"] = phi
         stats["iters"], stats["res"] = it, res
+        # the work the sources did against the pressure they built (for the books, _gf_book_ke):
+        # thermal expansion (paid from the heat) and the surfaces' displacement (paid by them)
+        pc = phi * (-AIR_DENS / dt)               # (phi is the potential the flow runs UP: the pressure is minus it)
+        Qs = st.pop("Qs", None)
+        w_surf = 0.0 if Qs is None else float((pc * Qs).sum()) * dt
+        w_cell_exp = pc * (Q if Qs is None else Q - Qs) * dt
         # (flow from low to high is positive, and the pressure pushes from high
         # to low: u = u* - (phi_low - phi_high) / H, with a zero beyond the edge)
         for ax in range(3):
@@ -783,13 +1026,22 @@ class GasFlowMixin(PushMixin):
         if self.pcell is None:
             self.pcell = np.zeros(nc, np.float32)
             self.vcell = [np.zeros(nc, np.float32) for _ in range(3)]
-        self.pcell[...] = (phi * AIR_DENS / dt).astype(np.float32)
+        self.pcell[...] = (pc).astype(np.float32)    # Pa, positive where gas is made room for
         for ax in range(3):
             self.vcell[ax][...] = 0.5 * (u[ax][_sl(ax, slice(None, -1))]
                                          + u[ax][_sl(ax, slice(1, None))])
         # the mixing the cells cannot see grows with how fast the gas moves
         speed = np.sqrt(sum(v.astype(np.float64) ** 2 for v in self.vcell))
         kc = (GAS_ENTRAIN * H * speed).astype(np.float32)
+        if GAS_RI_COEF > 0.0:
+            # a STABLE layer (warm over cool) damps the eddies: Munk and Anderson (1948), the
+            # eddy diffusivity of a scalar falls as (1 + 3.33 Ri)^(-3/2) with the gradient
+            # Richardson number Ri = N^2 H^2 / u^2 (N^2 = g/T dtheta/dz). A smoke layer keeps
+            # its interface; a plume (neutral or unstable inside) mixes as before
+            n2 = (np.maximum((GRAVITY / _T0K) * np.gradient(th_c, H, axis=2), 0.0)
+                  if th_c.shape[2] > 1 else np.zeros_like(th_c))
+            kc = (kc * (1.0 + GAS_RI_COEF * n2 * H * H / (speed * speed + GAS_RI_U0 ** 2)) ** -1.5
+                  ).astype(np.float32)
         if th_out != 0.0:
             # the edge inflow carries E = 0, which must mean OUTSIDE air: carry the heat above the
             # outside (E - th_out C) and put the outside back after, on the same gas cells
@@ -800,6 +1052,9 @@ class GasFlowMixin(PushMixin):
             gas_a = (self.mat[reg] == AIR) & (self.fvol[reg] <= GAS_FVOL * self.cap)
             Er = self.E[reg]
             Er[gas_a] += (np.float32(th_out) * self.heat_capacity()[reg][gas_a]).astype(np.float32)
+        # ── the kinetic energy of the flow, on the books (audit F1) ──
+        self._gf_book_ke(st, u, bface, ci, reg, H, dt, st.get("push_work", 0.0) - push_w0 + w_surf,
+                         bool(wind), w_cell_exp)
         # ── and what the next tick will want to know ──
         gas2 = (self.mat[reg] == AIR) & (self.fvol[reg] <= GAS_FVOL * self.cap)
         self._gf_forget(st)
@@ -807,6 +1062,135 @@ class GasFlowMixin(PushMixin):
                                     np.float32(0.0))
         st["gas"][reg] = gas2
         st["reg"], st["box"] = reg, box
+
+    def _gf_ambient(self, F_shapes, nc, H):
+        """The speed the air has far from anything, on every face (three float32 arrays), or
+        None when there is no wind: the drag of the flow (the friction of walls, canopies and the
+        eddies no cell sees) slows a flow relative to the air around it, and out in the open that
+        air moves with the wind (its rise with height is the power law of `wind_faces`)."""
+        wv = self._wind_vec()
+        if wv is None or not self.open_sky:
+            return None
+        zc = (np.arange(nc[2]) + 0.5) * H
+        prof = np.ones(nc[2]) if self.wind_alpha == 0.0 else \
+            (np.maximum(zc, 0.05) / self.wind_ref_h) ** self.wind_alpha
+        out = []
+        for ax, shp in enumerate(F_shapes):
+            a = np.zeros(shp, np.float32)
+            if ax < 2 and wv[ax] != 0.0:
+                a[...] = (prof * wv[ax]).astype(np.float32).reshape(
+                    [-1 if k == 2 else 1 for k in range(3)])
+            out.append(a)
+        return out
+
+    def _gf_book_ke(self, st, u, bface, ci, reg, H, dt, w_push, wind, w_cell_exp):
+        """THE FLOW'S KINETIC ENERGY IS ON THE BOOKS (`gas_ke_J`, audit F1).
+
+        What the flow holds (J, 1/2 rho u^2 over the face speeds) is a term of the books, and
+        every joule it gains or loses has a name:
+          buoyancy   the work the lighter gas's weight deficit does on the flow, sum of
+                     rho V b u dt over the vertical faces, plus the work gas that expands
+                     does against the pressure it builds (p dV over the expanding cells).
+                     It comes out of the HEAT of the gas (the gas cools by the work it does;
+                     E is debited in the cells where the force acts).
+          push       the work a moving surface did on the gas: the drag it exerts (push.py)
+                     and the pressure it builds against the air it displaces (p dV of its
+                     sweep). It is paid by whatever drives the surface, so it is an INPUT to
+                     the gas and not taken from its heat.
+          wind_in    the energy the wind put in at the world's edge, an input too.
+          dissipated what is left: drag, the eddy mixing, the numerical viscosity of the
+                     advection, and the kinetic energy that crossed the edge. It goes back
+                     into the heat of the gas as friction (E credited, weighted by where
+                     the flow's energy is).
+        So `total_energy() + ke - push - wind_in` stays what it was, tick by tick, to the
+        rounding of E (tests/test_gasflow_ke.py). Nothing here is read by any law: it only
+        keeps the books straight (the heat it moves is below 1e-4 of a fire's)."""
+        ke1 = _ke_J(u, H)
+        ke0 = st.get("ke", 0.0)
+        book = self.__dict__.get("gas_ke_J")
+        if ke0 == 0.0 and ke1 == 0.0 and w_push == 0.0 and book is None:
+            return                               # a flow that never was costs nothing
+        if book is None:
+            book = self.gas_ke_J = {"ke": 0.0, "buoyancy": 0.0, "push": 0.0, "wind_in": 0.0,
+                                    "dissipated": 0.0}
+        stale = book["ke"] - ke0                 # a state that was started afresh (a tick skipped)
+        if stale != 0.0:                         # lost its speeds: they were below GAS_STILL
+            book["dissipated"] += stale
+        w_b = 0.0
+        cell_j = None                            # joules per cell the books put into (or take out of) the heat
+        if bface is not None:
+            vf = np.full(u[2].shape, AIR_DENS * H ** 3 / 2.0)
+            vf[:, :, 0] *= 0.5
+            vf[:, :, -1] *= 0.5
+            wf = vf * bface * u[2].astype(np.float64) * dt           # J on each vertical face
+            w_b = float(wf.sum())
+            wc = 0.5 * (wf[:, :, :-1] + wf[:, :, 1:])                # shared by its two cells
+            if w_cell_exp is not None:                               # gas that expands pushes
+                wc = wc + w_cell_exp                                 # on its own pressure: paid
+                w_b += float(w_cell_exp.sum())                       # from the heat too
+            cell_j = -wc
+        resid = ke1 - ke0 - w_b - w_push
+        w_in = resid if (wind and resid > 0.0) else 0.0
+        diss = -(resid - w_in)                                      # joules given back as heat
+        if diss != 0.0:
+            wts = _ke_cells(u, H)
+            tot = 0.0
+            if ci is not None:                   # where the flow's energy is, in the region worked over
+                keep = np.zeros_like(wts)
+                keep[ci] = wts[ci]
+                tot = float(keep.sum())
+                if tot > 0.0:
+                    wts = keep
+            if tot <= 0.0:                       # the flow is outside the region worked over (a push
+                tot = float(wts.sum())           # solved on one stand-in cell): put it where it is
+            if tot > 0.0:
+                give = wts * (diss / tot)
+                cell_j = give if cell_j is None else cell_j + give
+        if cell_j is not None:
+            self._gf_heat(cell_j)
+        book["ke"] = ke1
+        book["buoyancy"] += w_b
+        book["push"] += w_push
+        book["wind_in"] += w_in
+        book["dissipated"] += diss
+        st["ke"] = ke1
+
+    def _gf_heat(self, cell_j):
+        """Put `cell_j` joules (one number per cell of the cell grid, signed) into the heat of the
+        gas voxels of those cells, shared equally by the gas voxels of a cell. Worked over the box
+        of the cells that are not zero. Joules that find no gas stay where they are (they are
+        below 1e-9 J in every case measured)."""
+        cs = self._CS
+        cell_j = np.asarray(cell_j, np.float64)
+        # A cell whose joules are under GAS_PLACE_FLOOR_J takes none; the sum of what is left out
+        # goes to the largest cell, so the joules placed are the joules given (to the rounding of
+        # E). The pressure solve runs a speed of 1e-12 m/s through the whole box, and heat of
+        # 1e-16 K in every cell of it makes every cell "not at rest": the laws that sweep the
+        # not-at-rest window then sweep the whole room for no heat at all.
+        mag = np.abs(cell_j)
+        top = float(mag.max()) if mag.size else 0.0
+        if top > 0.0:
+            small = mag < GAS_PLACE_FLOOR_J
+            if small.any():
+                dropped = float(cell_j[small].sum())
+                cell_j = np.where(small, 0.0, cell_j)
+                cell_j[np.unravel_index(int(mag.argmax()), mag.shape)] += dropped
+        nz = np.nonzero(cell_j)
+        if not len(nz[0]):
+            return
+        ci = tuple(slice(int(a.min()), int(a.max()) + 1) for a in nz)
+        w = np.asarray(cell_j, np.float64)[ci]
+        reg = tuple(slice(c.start * cs, min(c.stop * cs, n)) for c, n in zip(ci, self.shape))
+        if self.fused and HAVE_NUMBA and self.E.dtype == np.float64:
+            _gf_place_nb(self.E[reg], self.mat[reg], self.fvol[reg], AIR, self.fvol.dtype.type(GAS_FVOL * self.cap),
+                         np.ascontiguousarray(w), cs)
+            return
+        gas = (self.mat[reg] == AIR) & (self.fvol[reg] <= GAS_FVOL * self.cap)
+        ng = _block_sum(gas.astype(np.float32), cs).astype(np.float64)
+        up = lambda a: np.repeat(np.repeat(np.repeat(a, cs, 0), cs, 1), cs, 2)[
+            :gas.shape[0], :gas.shape[1], :gas.shape[2]]
+        per = np.where(ng > 0, w / np.maximum(ng, 1.0), 0.0)
+        self.E[reg] += np.where(gas, up(per), 0.0).astype(self.E.dtype)
 
     def _gf_push(self, us, Q, geo, st, stats, nc, H, dt):
         """The moving surfaces' share of this tick (push.py): their displacement
@@ -818,6 +1202,7 @@ class GasFlowMixin(PushMixin):
               for a in range(3)]
         Qs, dU, work, _box = self._push_terms(vc, nc, H, dt)
         Q += Qs
+        st["Qs"] = Qs                            # (the books: what the surfaces made room for)
         for a in range(3):
             f = dU[a]
             add = np.zeros(us[a].shape)
@@ -898,13 +1283,12 @@ class GasFlowMixin(PushMixin):
         # WHERE ANYTHING IS MOVING: the blocks of cells that hold something not
         # at rest (`core`), and the blocks a pass can carry it into. Faces
         # with nothing either side carry nothing, and are not worked out.
-        if self.skip_quiet:
-            held = _block_sum(core.astype(np.float32), cs) > 0
-            for _ in range(-(-nsub // cs)):
-                held = self._gf_grow(held)
-            actv = self._gf_up(held, shape)
-        else:
-            actv = np.ones(shape, bool)
+        # (the same with the quiet gates on or off: what is too faint to carry, GAS_QUIET_K, is
+        # a law of the flow, not a speed-up, so the gates change nothing here)
+        held = _block_sum(core.astype(np.float32), cs) > 0
+        for _ in range(-(-nsub // cs)):
+            held = self._gf_grow(held)
+        actv = self._gf_up(held, shape)
         por = np.ascontiguousarray(self.porosity()[reg])
         faces = self._gf_faces(reg, por, u, np.ascontiguousarray(fastv),
                                np.ascontiguousarray(actv), nsub, dx, dt)
@@ -920,8 +1304,14 @@ class GasFlowMixin(PushMixin):
         # cooled by what passes (the carried field's change is added to it).
         # Air that cannot pass the pores (a wall) carries nothing through.
         E0 = self.E[reg]
-        carried = np.where(gas, E0, (por * np.float32(self.c_airbase))
-                           * (E0 / C)).astype(np.float32)
+        quick = (self.fused and HAVE_NUMBA and E0.dtype == np.float64 and C.dtype == np.float32
+                 and por.dtype == np.float32)
+        if quick:
+            carried = np.empty(shape, np.float32)
+            _gf_pre_nb(E0, C, por, gas, np.float32(self.c_airbase), carried)
+        else:
+            carried = np.where(gas, E0, (por * np.float32(self.c_airbase))
+                               * (E0 / C)).astype(np.float32)
         fields = [[carried.copy(), sP, okP]]
         smoke = self.smoke[reg]
         has_smoke = bool((smoke != 0).any())
@@ -991,20 +1381,74 @@ class GasFlowMixin(PushMixin):
                                        _scratch(self, "q%d" % ax, qs, np.float32))
                 else:
                     _diffuse(f, Kv, oks, coef, kmax)
-        self.E[reg] = np.where(gas, fields[0][0], E0 + (fields[0][0] - carried))
+        if quick:
+            E1 = np.empty(shape, np.float64)
+            j = _gf_post_nb(E0, C, gas, fields[0][0], carried, GAS_BOUND, E1,
+                            _scratch(self, "hi", shape, np.float64), _scratch(self, "hi2", shape, np.float64),
+                            GAS_PLACE_FLOOR_J)
+            if j != 0.0:
+                self.shed += j
+                self._flow_out(j)
+        else:
+            E1 = np.where(gas, fields[0][0], E0 + (fields[0][0] - carried))
+            if GAS_BOUND:
+                E1 = self._gf_bound(E1, E0, C, gas)
+            tail = gas & (E1 != 0.0) & (np.abs(E1) < GAS_PLACE_FLOOR_J)
+            if tail.any():                       # (`_gf_rest_nb`, the compiled twin)
+                j = float(E1[tail].sum(dtype=np.float64))
+                E1 = np.where(tail, 0.0, E1)
+                self.shed += j
+                self._flow_out(j)
+        self.E[reg] = E1
         k = 1
         if has_smoke:
             self.smoke[reg] = fields[k][0]
             k += 1
         if has_o2:
-            self.o2[reg] = fresh - fields[k][0]
+            d1 = fields[k][0]
+            if GAS_BOUND:                         # the deficit of oxygen is at most all of it
+                d1 = np.minimum(d1, fresh)
+            self.o2[reg] = fresh - d1
             k += 1
         for _nm, _arr in extras:
             self._gf_extra_done(reg, _nm, fields[k][0], out[k])
             k += 1
         self.shed += out[0]
+        self._flow_out(out[0])                   # (a climate world books it by cause)
         if has_smoke:
             self.gone["smoke"] = self.gone.get("smoke", 0.0) + out[1]
+
+    def _gf_bound(self, E1, E0, C, gas):
+        """THE DISCRETE MAXIMUM PRINCIPLE for the heat the flow carries (a stand-in, see switches:
+        gas.max_principle). Carried by a flow with no divergence, a limited scheme makes no new
+        extreme: no gas voxel ends a pass hotter than the hottest gas among itself and its six
+        neighbours before it. The voxel fluxes here are the cell projection's seen through the pores
+        of the voxels, which does not leave every voxel divergence free (a wall of burning planks,
+        gas that expands), and a voxel at the end of a dead end then collected heat past any
+        flame (2500 C in a closed box whose flame is at 1000 C). What a voxel holds above that
+        bound goes out of the gas as heat to `shed` (booked, and by cause in a climate world)."""
+        th = np.where(gas, E0 / C, -np.inf)
+        hi = th.copy()
+        for ax in range(3):
+            lo_, up_ = _sl(ax, slice(None, -1)), _sl(ax, slice(1, None))
+            nxt = hi.copy()
+            nxt[lo_] = np.maximum(nxt[lo_], hi[up_])
+            nxt[up_] = np.maximum(nxt[up_], hi[lo_])
+            hi = nxt
+        cap = np.maximum(hi, 0.0) * C
+        cap = cap + 1e-5 * np.abs(cap) + 1e-9
+        over = gas & (E1 > cap)
+        if over.any():
+            ex = np.where(over, E1 - cap, 0.0)
+            E1 = np.where(over, cap, E1)
+            j = float(ex.sum(dtype=np.float64))
+            self.shed += j
+            self._flow_out(j)
+        return E1
+
+    def _flow_out(self, joules):
+        """THE SEAM after the flow's heat left through the world's edge (already in `shed`).
+        Nothing to do by default; cold (T8) books it by cause."""
 
     # ── hooks for extra carried fields (C3: vapour). Defaults carry nothing. ──
     def _gf_extra_there(self):

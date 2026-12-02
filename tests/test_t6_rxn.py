@@ -146,8 +146,8 @@ def test_extent_never_exceeds_the_reactant_or_the_room_and_nothing_goes_negative
     rng = np.random.default_rng(9)
     rows = [CAT[k] for k in ("slake", "carbonate", "ferment", "rust", "calcine",
                              "boudouard", "dissolve_nacl")]
-    st = _state({"CaO": 3.0, "H2O": 4.0, "Ca(OH)2": 2.0, "CO2": 0.0, "glucose": 5.0,
-                 "ethanol": 0.0, "Fe": 2.0, "O2": 1.0, "FeOOH": 0.0, "CaCO3": 4.0,
+    st = _state({"CaO": 3.0, "H2O": 4.0, "Ca(OH)2": 2.0, "CO2": 0.0, "glucose_aq": 5.0,
+                 "ethanol_aq": 0.0, "yeast": 0.5, "Fe": 2.0, "O2": 1.0, "FeOOH": 0.0, "CaCO3": 4.0,
                  "C": 1.0, "CO": 0.0, "NaCl": 2.0, "NaCl_aq": 0.0}, T=700.0)
     st.aw = 0.9
     for _ in range(200):
@@ -285,7 +285,8 @@ def test_ledgers_hold_through_random_rows_freezes_boils_and_condensations():
     ferm = CAT["ferment"].replace(rate=RX.Const(0.01))
     rows = [CAT["slake"], CAT["carbonate"], CAT["rust"], ferm, burn]
     st = _state({"H2O": 120.0, "H2O_s": 12.0, "H2O_g": 1.0, "CaO": 15.0, "Ca(OH)2": 12.0,
-                 "CaCO3": 0.0, "CO2": 6.0, "glucose": 15.0, "ethanol": 0.0, "Fe": 8.0,
+                 "CaCO3": 0.0, "CO2": 6.0, "glucose_aq": 15.0, "ethanol_aq": 0.0,
+                 "yeast": 1.0, "Fe": 8.0,
                  "O2": 9.0, "FeOOH": 0.0, "wood": 12.0, "C": 0.0, "ash": 0.0},
                 T=5.0, C_other=400.0)
     w0, e0 = float(st.water_identity()), float(st.energy_identity())

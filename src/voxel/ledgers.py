@@ -91,6 +91,11 @@ BOOKS = (
     dict(name="phase_J", topic="T9", writers=("heathist_world",), via=(), kind="energy",
          shared=False, parts=(),
          sign="joules held in the steel's state (positive = stored as austenite or martensite enthalpy); total_energy() + phase_J is conserved"),
+    dict(name="gas_ke_J", topic="T11", writers=(), via=("gasflow",), kind="energy",
+         shared=False, parts=("ke", "buoyancy", "push", "wind_in", "dissipated"),
+         note="the kinetic energy of the gas flow (wave 15, F1); total_energy() includes ke; total_energy() - push - wind_in is conserved",
+         sign="joules: ke is what the flow holds now, buoyancy the work the lighter gas did on it (paid from the heat of the gas), "
+              "push and wind_in the work put in from outside (surfaces, the wind), dissipated what drag, mixing and the edge gave back to the heat"),
 )
 BOOK_NAMES = tuple(b["name"] for b in BOOKS)
 
@@ -218,13 +223,17 @@ class LedgersMixin:
     def total_energy(self):
         """Every joule this world has had: what is in it, what is riding on
         bodies in flight, what went past the edge, and what it has radiated
-        away. The only form in which "energy is conserved" is a question you
+        away, and the kinetic energy of the gas flow (`gas_ke_J`: the work buoyancy did on
+        it comes out of the heat, so this total does not move by it; what a moving surface or
+        the wind put in from outside is the only thing that moves it). The only form in which
+        "energy is conserved" is a question you
         can put to the sim and get a straight answer to."""
         return (float(self.E[~self.moving].sum())
                 + sum(float(b["Es"].sum()) for b in self.bodies)
                 + self.matter.energy()
                 + self.gone.get("E", 0.0) + self.shed
-                + (self.records_owned_E() if self.records is not None else 0.0))
+                + (self.records_owned_E() if self.records is not None else 0.0)
+                + (self.__dict__.get("gas_ke_J") or {}).get("ke", 0.0))   # the gas flow's kinetic energy (F1)
 
     def total_lost(self):
         """Every gram that has gone past the edge of the world. Zero in any

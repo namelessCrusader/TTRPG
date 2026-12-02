@@ -1,6 +1,7 @@
 """Menus, decisions, traces: the seam where a policy picks what each limb does."""
 import math
 import numpy as np
+from . import aidlaw as AID
 from . import mechanisms as mech
 from . import seam
 from .beliefs import HARM, view
@@ -15,6 +16,13 @@ from .policy import (ACTS, ANSWERS, CUES, FLINCH_ON, GAZE_SWEEP, LIMBS, LINES, M
 # enough that a walk and a run differ by more than the cell a body's middle
 # can jump as it steps, at 10 cm as well as at 5.
 WILL_TRAIL = 12
+
+
+# FIRST AID, as acts of the hands (aidlaw.py). policy.ACTS is the one table of what a body can do
+# and which part does it; these three belong in it (needs_other_files: policy.py), and are
+# registered here until they do, so a world with the menu on can pick them.
+for _verb in ("press", "bind", "tourniquet"):
+    ACTS.setdefault(_verb, {"limb": "hands", "null": False})
 
 
 class WillMixin:
@@ -32,10 +40,16 @@ class WillMixin:
     # to walk to one it has seen. `door_route`: a CLOSED door the body has not
     # found stuck is a passable edge of the route planner, with the cost of
     # opening it (the swing law), and the row that walks to the door says what
-    # lies beyond it. Both are off in a world with no mechanism; `add_door`
-    # turns them on (the ledger rows mech_menu and door_route).
-    mech_menu = False
-    door_route = False
+    # lies beyond it. Both ON for every world since batch 3c (W15-Q8): a world with no
+    # mechanism has no row to offer (one dict lookup), and `add_door` turned them on already
+    # (the ledger rows mech_menu and door_route).
+    mech_menu = True
+    door_route = True
+    # FIRST AID IN THE MENU (wave 15 batch 3, aidlaw.py): a body in reach of a person who is
+    # bleeding (itself too) is offered a press (a free hand), a bind and a tourniquet (a held
+    # strap). ON for every world since batch 3c (W15-Q8; was off for one wave): a menu with new rows
+    # moves every choice a world makes beside a wound (switch row will.aid_menu).
+    aid_menu = True
 
     def _menu(self, p, cells, percept, limb, chosen, cap=None):
         """Everything ONE PART of this body could actually do, right now.
@@ -306,6 +320,8 @@ class WillMixin:
             if self.mech_menu and self.__dict__.get("mechs"):
                 menu += [r for r in self.mech_affords(p, cells=cells)
                          if r["verb"] in ("operate", "shoulder")]
+            if self.aid_menu:
+                menu += AID.rows(self, p, cells)
         elif limb == "eyes":
             # THE SWEEP IS THE NULL ACT. A body that decides nothing goes on
             # turning its head, which is what it did before eyes were a limb —
@@ -780,7 +796,7 @@ class WillMixin:
         R = max(int(round(self._reach_of(p) / max(0.1 * self.scale, 1e-9))), 1)
         if not self._in_reach(cells, where, R):
             return None
-        if self._effort(where)[1] > self._strength(p):
+        if self._effort(where)[1] > self._hold_N(p):
             return None
         cell = tuple(map(int, where[0]))
         m0 = int(self.mat[cell])
@@ -1087,6 +1103,8 @@ class WillMixin:
                               to=p, site="decide:catch")
             elif hands["verb"] in ("operate", "shoulder"):
                 self._do_door(p, hands)
+            elif hands["verb"] in ("press", "bind", "tourniquet"):
+                AID.do(self, p, hands)
             elif hands["verb"] == "let_go":
                 p["dragging"], p["held"] = None, None
                 self.emit("releases", actor=p["pid"],

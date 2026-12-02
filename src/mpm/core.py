@@ -242,7 +242,7 @@ PARTICLE_OPT = (
     ("scomp",  np.uint32,  (), 0),    # MixTable row of the solid, 0 = pure
     ("fcomp",  np.uint32,  (), 0),    # MixTable row of the fluid, 0 = pure
     ("dscal",  np.float32, (), 0.0),  # damage, 0 .. 0.999
-    ("ice_g",  np.float32, (), 0.0),  # grams of ice held in it
+    ("ice_g",  np.float64, (), 0.0),  # grams of ice held in it (float64 since F4: it is mass)
 )
 
 

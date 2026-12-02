@@ -79,8 +79,13 @@ class WoodWaterMixin:
 
     # ---------------------------------------------------------------- readings
     def bound_water_g(self):
-        """Grams of bound water in the world (the third ledger, beside total_fluid and the vapour)."""
-        return 0.0 if self.wood_bound is None else float(self.wood_bound.sum(dtype=np.float64))
+        """Grams of bound water in the world (the third ledger, beside total_fluid and the vapour),
+        including what the Fick hook has moved but not yet committed to the float32 array."""
+        if self.wood_bound is None:
+            return 0.0
+        cb = getattr(self, "cb", None)
+        pend = 0.0 if cb is None or cb.wpend is None else float(cb.wpend.sum())
+        return float(self.wood_bound.sum(dtype=np.float64)) + pend
 
     def bound_enthalpy_J(self):
         """Enthalpy held by the bound water, J (negative: wetting gave the heat out)."""
@@ -94,6 +99,98 @@ class WoodWaterMixin:
         """Bound moisture u, g per g of dry wood, per cell (0 where none)."""
         m = self.smass.astype(np.float64)
         return np.where(m > 0, self.wood_bound / np.maximum(m, 1e-12), 0.0)
+
+    # ------------------------------------------------- the Fick hook (wave 15 batch 3, S1 slice 3)
+    def _wood_face_pass(self, dt):
+        """Bound water moves between touching wood cells by its own gradient: the interior of a
+        plank dries and wets from its faces inward instead of never. It is the ONE Fick kernel of
+        fick_solids (diffuse) and runs inside the ONE box step of reactions.ChemClockMixin
+        (half before the rows, half after), never on a clock of its own. Off unless set_fick(
+        wood=True) made it, and only for named wood with pools.
+
+            flux i -> j = G (u_i - u_j),  u = bound water / dry mass (g/g),
+            G = D_face rho_face dx   [g/s per unit u], D_face = harmonic of the two cells' D,
+            D = D_ACROSS x (GRAIN_RATIO on the cell's grain axis) x Arrhenius(T)   (rate())
+
+        Face based, so the water that leaves one cell enters the next. The change goes first to
+        the float64 pending store `cb.wpend` (counted in bound_water_g) and is committed to
+        wood_bound at 16 float32 ulp of the cell; the heat of sorption moves with it
+        (E += m (W(u_after) - W(u_before)) on each cell), so bound_enthalpy_J + total_energy
+        stays constant. Returns the seconds the box may sleep (0 = nothing moved)."""
+        from . import fick_solids as FS
+        from .transport import harmonic, bite_clock
+        from .reactions import CAP_TICKS, N_ULP
+        B3 = self.wood_bound
+        if B3 is None or dt <= 0.0:
+            return 0.0
+        cb = self._chem_books()
+        if cb.wpend is None:
+            cb.wpend = np.zeros(self.shape)
+        if not B3.any():
+            return 0.0
+        named = ((self.wood_sp > 0) & (self.mat == WOOD) & (self.smass > 0)).reshape(-1)
+        idx = np.flatnonzero(named)
+        n = len(idx)
+        if n < 2:
+            return 0.0
+        pos = np.full(named.size, -1, np.int64)
+        pos[idx] = np.arange(n)
+        nx, ny, nz = self.shape
+        x, y, z = np.unravel_index(idx, self.shape)
+        mdry = self.smass.reshape(-1)[idx].astype(np.float64)
+        Bs = B3.reshape(-1)[idx].astype(np.float64)
+        Bp = cb.wpend.reshape(-1)[idx]
+        B = Bs + Bp
+        u = B / np.maximum(mdry, 1e-12)
+        T = AMBIENT + self.E.reshape(-1)[idx].astype(np.float64) / self.heat_capacity().reshape(-1)[idx]
+        dx = 0.1 * self.scale
+        k_rel = rate(T, np.zeros(n, bool), 1.0) / (np.pi ** 2)      # D across, Arrhenius, m2/s
+        gax = self.wood_grain.reshape(-1)[idx].astype(np.int64) - 1
+        rho = mdry / (self.vox_l * 1e-3)                              # g/m3 of dry wood per cell
+        ia, ib, Gl = [], [], []
+        for ax, (a, b, c) in enumerate(((1, 0, 0), (0, 1, 0), (0, 0, 1))):
+            X, Y, Z = x + a, y + b, z + c
+            ins = (X < nx) & (Y < ny) & (Z < nz)
+            f = np.where(ins, (np.clip(X, 0, nx - 1) * ny + np.clip(Y, 0, ny - 1)) * nz
+                         + np.clip(Z, 0, nz - 1), 0)
+            both = ins & (pos[f] >= 0)
+            i = np.flatnonzero(both)
+            j = pos[f][both]
+            Di = k_rel[i] * np.where(gax[i] == ax, GRAIN_RATIO, 1.0)
+            Dj = k_rel[j] * np.where(gax[j] == ax, GRAIN_RATIO, 1.0)
+            ia.append(i)
+            ib.append(j)
+            Gl.append(harmonic(Di, Dj) * harmonic(rho[i], rho[j]) * dx)
+        ia, ib, G = np.concatenate(ia), np.concatenate(ib), np.concatenate(Gl)[:, None]
+        if len(ia) == 0:
+            return 0.0
+        if not np.any(np.abs(u[ia] - u[ib]) > 0.0):
+            return 0.0
+        m, _bath, nsub, short, _dts = FS.diffuse(B[:, None], mdry, ia, ib, G, dt)
+        cb_runs = getattr(self, "fk", None)
+        if cb_runs is not None:
+            cb_runs.runs += 1
+            cb_runs.substeps += nsub
+            cb_runs.short_s += short
+        tot = m[:, 0] - Bs                                # pending + this pass, per cell, grams
+        thr = np.maximum(N_ULP * np.spacing(np.asarray(np.abs(Bs) + np.abs(tot), np.float32)).astype(np.float64),
+                         1e-12)
+        go = np.abs(tot) >= thr
+        newB = np.where(go, (Bs + tot).astype(np.float32).astype(np.float64), Bs)
+        actual = newB - Bs                                # what the float32 array really took
+        B3.reshape(-1)[idx] = newB.astype(B3.dtype)
+        cb.wpend.reshape(-1)[idx] = tot - actual          # the rest, exactly, stays pending
+        if go.any():
+            u1, u2 = Bs / np.maximum(mdry, 1e-12), newB / np.maximum(mdry, 1e-12)
+            Ef = self.E.reshape(-1)
+            Ef[idx] += (mdry * (wetting_heat(u2) - wetting_heat(u1))).astype(self.E.dtype)
+        flux = np.abs(tot).max() / dt
+        if flux <= 0.0:
+            return 0.0
+        j = int(np.argmax(np.abs(tot)))
+        need = float(thr[j]) / N_ULP
+        ticks = int(bite_clock(np.array([flux * TICK_S]), need, CAP_TICKS)[0])
+        return ticks * TICK_S
 
     def _book(self, key, g):
         if self.wood_book is None:

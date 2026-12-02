@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from src.voxel import skinburn as SB, skinworld as SW
-from src.voxel.materials import OIL, TICK_S, WATER
+from src.voxel.materials import FLESH, OIL, TICK_S, WATER
 from src.voxel.scenes import _person
 from src.voxel.sim import IRON, STONE, World
 
@@ -112,8 +112,14 @@ def test_T6_the_faces_write_nothing_into_the_lattice():
     T = w.T().copy()
     _around(w, ["right forearm"], p, T, 1000.0)
     E0, m0, fl0 = w.E.copy(), w.mat.copy(), w.fvol.copy()
+    g0 = w.gone.get("E", 0.0)
     _expose(w, p, T, 2.0)
-    assert np.array_equal(E0, w.E) and np.array_equal(m0, w.mat) and np.array_equal(fl0, w.fvol)
+    assert np.array_equal(m0, w.mat) and np.array_equal(fl0, w.fvol)
+    # (wave 15 batch 3: the heat a face takes leaves the gas it came from and is booked: the ONLY change to the
+    # lattice is that withdrawal, in the cells beside the body, and gone["E"] holds exactly what left them)
+    dE = w.E.astype(np.float64) - E0.astype(np.float64)
+    assert not dE[m0 == FLESH].any()
+    assert float(dE.sum()) == pytest.approx(-(w.gone.get("E", 0.0) - g0), rel=1e-9, abs=1e-9)
 
 
 def test_burns_persist_after_the_exposure_ends_and_a_revival_resets_them():

@@ -2,7 +2,7 @@
 import numpy as np
 from .kernels import (HAVE_NUMBA, _blur_nb, _carry_gas, _cells_sum, _gas_overturn, _o2_diffuse,
                       _upcell_at, _upcell_nb)
-from .gasflow import GAS_DIFFUSIVITY, GasFlowMixin
+from .gasflow import GAS_DIFFUSIVITY, GAS_QUIET_K, GasFlowMixin
 from .label import regions
 from .materials import (AIR, AMBIENT, O2_PER_L, PLUME_REACH_M, SMOKE_STILL, TICK_S)
 
@@ -11,7 +11,8 @@ from .materials import (AIR, AMBIENT, O2_PER_L, PLUME_REACH_M, SMOKE_STILL, TICK
 # stir below are the laws, exactly as they were. On: the buoyant flow of
 # gasflow.py carries heat, smoke and oxygen, and those stand-ins step aside.
 # A world's own `gas_flow` is read first; this is what a new world starts with.
-# Turning it on for good also means deleting `_law_rise` and its call.
+# Turning it on for good also means deleting `_law_rise` and its call (wave 15 3e did,
+# and 3r put them back behind this gate: the flow was over its cost ceiling on forge).
 GAS_FLOW = False
 
 
@@ -32,11 +33,6 @@ GAS_FLOW = False
 P_FOLLOW = 0.03
 
 
-def _no_rise(sl=None):
-    """`_law_rise`, while the gas flow is on: the flow lifts the heat."""
-    return None
-
-
 # placeholders for `_cells_sum`'s unused arguments (a typed array each)
 _NO_MASK = np.zeros((1, 1, 1), bool)
 _ONE32 = np.ones((1, 1, 1), np.float32)
@@ -48,22 +44,17 @@ class AirMixin(GasFlowMixin):
 
     @property
     def gas_flow(self):
-        """Is the buoyant gas flow (gasflow.py) the law of the air? The heat
-        law's own `_law_rise` is the other half of the old stand-ins; it is
-        put aside on this world while the flow is on (it would lift the same
-        heat twice)."""
-        on = self.__dict__.get("_gas_flow", GAS_FLOW)
-        if on and "_law_rise" not in self.__dict__:
-            self.__dict__["_law_rise"] = _no_rise
-        return on
+        """Is the buoyant gas flow (gasflow.py) the law of the air? The gate (wave 15 batch 3 repair
+        3r, owner W15-Q8: a gate flips for every world only once measured under its ceiling): off
+        is the world's default (GAS_FLOW); `_law_outdoors` then runs the old `_law_rise` and the
+        stand-ins below stay the law. On: the flow carries heat, smoke and oxygen and they step
+        aside."""
+        return self.__dict__.get("_gas_flow", GAS_FLOW)
 
     @gas_flow.setter
     def gas_flow(self, on):
         self.__dict__["_gas_flow"] = bool(on)
-        if on:
-            self.__dict__["_law_rise"] = _no_rise
-        else:
-            self.__dict__.pop("_law_rise", None)
+        if not on:
             self.__dict__.pop("_gf", None)
 
     def _blur_cells(self, carr, passes):
@@ -603,6 +594,10 @@ class AirMixin(GasFlowMixin):
         box = self._unsettled(0)[0]
         if box is None:
             return False
+        if self.gas_flow:
+            # warmer or cooler than the flow's own quiet threshold (GAS_QUIET_K): a trace of warmth is not a
+            # wind, and a world that holds only that is asleep (the flow would find nothing to carry)
+            return bool((np.abs(self.E[box][self.mat[box] == AIR]) > GAS_QUIET_K * self.c_airbase).any())
         return bool((self.E[box][self.mat[box] == AIR] > 0).any())
 
     def _pushed(self):

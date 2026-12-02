@@ -176,7 +176,22 @@ def test_W4_wall_flux_at_steady_state_is_within_20_percent_of_the_series_resista
     out = sum(w.outside_booked[k] - b0[k] for k in ("rad", "edge", "air_film", "air_far"))
     got = out / 100.0 / (3 * 3 * (0.1 * w.scale) ** 2)            # W per m2 of wall
     h_r = 4 * 0.9 * O.SIGMA * (273.15 + 5.0) ** 3
-    want = 30.0 / (1 / 10.0 + 0.15 / 2.0 + 1.0 / (8.6 + h_r))
+    # The room side's film is the lattice's own natural-convection law since wave 15 batch 3 (audit F12, lane 3d:
+    # h = 1.42 (dT / L)^(1/4) on a vertical face, L the cell, Holman), not a constant 10: solve the series
+    # resistance with it (the wall's inner surface sits about 4 C, the film is about 6 W/m2K, the flux about 94).
+    from src.voxel import heat as H
+
+    def film(d):
+        return float(H._hconv(d, 0.1 * w.scale, 0, False, 0, 0.0, H.FORCED_C, H.FORCED_M))
+
+    def mismatch(t_in):
+        q = (20.0 - t_in) * film(20.0 - t_in)
+        return q - (t_in - q * 0.15 / 2.0 + 10.0) * (8.6 + h_r)
+    lo, hi = -9.0, 20.0
+    for _ in range(80):
+        mid = 0.5 * (lo + hi)
+        lo, hi = (lo, mid) if mismatch(lo) * mismatch(mid) <= 0 else (mid, hi)
+    want = (20.0 - lo) * film(20.0 - lo)
     assert got == pytest.approx(want, rel=0.2)
 
 

@@ -199,7 +199,7 @@ def test_a_boiling_brine_keeps_its_salt_and_water_still_boils():
     # and boiled dry it still holds its row: the guard also covers the dry-out clear
     w.fvol[2, 2, 1] = 0.005
     w._law_boil()
-    assert w.fl[2, 2, 1] == WATER and w.fvol[2, 2, 1] == np.float32(0.005)
+    assert w.fl[2, 2, 1] == WATER and w.fvol[2, 2, 1] == 0.005
 
 
 def test_a_mixed_wood_cell_is_not_burnt_and_the_wood_beside_it_is():

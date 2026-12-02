@@ -1596,13 +1596,13 @@ class NetSpec:
     def stored(self, T):
         return float(np.dot(self.C, T))
 
-    def at(self, T, tb):
+    def at(self, T, tb, ctl=False):
         """The same net with its TEMPERATURE-DEPENDENT links read at the node
         temperatures T and the boundary tb (a plain linear net, dyn = None).
         With no dyn this is the net itself."""
         if self.dyn is None:
             return self
-        gl, gbx = dyn_eval(self.dyn, np.asarray(T, float), float(tb), len(self.g), self.n)
+        gl, gbx = dyn_eval(self.dyn, np.asarray(T, float), float(tb), len(self.g), self.n, ctl)
         return NetSpec(self.C, self.rows, self.cols, self.g + gl, self.Gb + gbx,
                        q=self.q, rad=self.rad)
 
@@ -1613,34 +1613,39 @@ class NetDyn:
     here adds to its link (`link` >= 0, between nodes na and nb) or, for a face
     onto the boundary (`nb` < 0), to the node's Gb. Three laws, the lattice's
     own, read at the node temperatures:
-      kind 0  gas | gas       G = harmonic(ka, kb) dx, k = k_air + eddy (T - T0)+
-      kind 1  surface | gas   G = (H_CONV + radiation of hot gas) c;  side = a is the gas
-      kind 2  buoyant rise    G = min(v dx^-1, cap) c_air  while the lower node is the
+      kind 0  gas | gas       G = harmonic(ka, kb) dx, k = k_air + eddy (T - T0)+ (the twin's convection,
+                              slownet.TWIN_CONVECTION; the lattice has none: the flow carries it)
+      kind 1  surface | gas   G = (h + radiation of hot gas) c, h the lattice's film (natural convection by the face's
+                              length and axis; a constant h_conv when the net carries none);  side = a is the gas
+      kind 2  buoyant rise    G = (v / dx) c_air (min(v dt/dx, RISE_MAX) / dt with the gas flow off)  while the lower node is the
                               hotter, v = sqrt(g dx dT / T); side = a is the lower node;
                               c = the air's heat capacity of the cell, J/K
     `c` is the face's constant (dx, A af af, or c_air)."""
-    __slots__ = ("kind", "link", "na", "nb", "c", "side", "k")
+    __slots__ = ("kind", "link", "na", "nb", "c", "side", "k", "L", "ax")
 
-    def __init__(self, kind, link, na, nb, c, side, k):
+    def __init__(self, kind, link, na, nb, c, side, k, L=None, ax=None):
         self.kind = np.asarray(kind, np.int8)
         self.link = np.asarray(link, np.int64)
         self.na = np.asarray(na, np.int64)
         self.nb = np.asarray(nb, np.int64)
         self.c = np.asarray(c, float)
         self.side = np.asarray(side, bool)
-        self.k = dict(k)            # constants: dx, k_air, eddy, t0, h_conv, eps_gas, sigma, grav, tick_s, rise_max
+        self.L = None if L is None else np.asarray(L, float)       # surface faces: the film's length, m
+        self.ax = None if ax is None else np.asarray(ax, np.int8)  # and the axis of the face (2 = vertical normal)
+        self.k = dict(k)            # constants: dx, k_air, eddy, t0, h_conv, eps_gas, sigma, grav, tick_s, nat
 
 
-def dyn_face_g(d, T, tb):
-    """G (W/K) of every dynamic face at node temperatures T and boundary tb."""
+def dyn_face_g(d, T, tb, ctl=False):
+    """G (W/K) of every dynamic face at node temperatures T and boundary tb. `ctl` reads the surface film as its
+    constant h_conv: the step control of `_nl_piece` asks for that, the solve does not."""
     kk = d.k
     Ta = T[d.na]
     Tc = np.where(d.nb >= 0, T[np.maximum(d.nb, 0)], tb)
     G = np.zeros(len(d.kind))
     m = d.kind == 0
     if m.any():
-        ka = kk["k_air"] + kk["eddy"] * np.maximum(Ta[m] - kk["t0"], 0.0)
-        kc = kk["k_air"] + kk["eddy"] * np.maximum(Tc[m] - kk["t0"], 0.0)
+        ka = kk["k_air"] + kk.get("eddy", 0.0) * np.maximum(Ta[m] - kk["t0"], 0.0)
+        kc = kk["k_air"] + kk.get("eddy", 0.0) * np.maximum(Tc[m] - kk["t0"], 0.0)
         G[m] = 2.0 * ka * kc / np.maximum(ka + kc, 1e-12) * d.c[m]
     m = d.kind == 1
     if m.any():
@@ -1649,7 +1654,24 @@ def dyn_face_g(d, T, tb):
         Ts = np.where(ga, Tc[m], Ta[m])
         tg, ts = Tg + K0, Ts + K0
         rad = np.where(Tg > Ts, kk["eps_gas"] * kk["sigma"] * (tg * tg + ts * ts) * (tg + ts), 0.0)
-        G[m] = (kk["h_conv"] + rad) * d.c[m]
+        if d.L is not None and kk.get("nat") is not None and not ctl:
+            # the lattice's own surface film (heat._hconv, audit F12): natural convection, the larger of the laminar
+            # and the turbulent form, by the face's orientation; the twin is for rooms at rest (no forced term)
+            cv, ctv, cu, ctu, cd = kk["nat"]
+            dTs = Ts - Tg                                      # surface minus gas
+            # the film's 1/4 power has an infinite slope at dT = 0 and G = 0 there, which a relinearised implicit step cannot
+            # use: dT is floored for the film only (the flux h dT stays under 2.5 W/m2 per K of dT; u)
+            dd = np.maximum(np.abs(dTs), kk.get("nat_floor", 0.5))
+            Lf = np.maximum(d.L[m], 1.0e-3)
+            horiz = d.ax[m] == 2
+            up = ~ga                                           # the surface faces up when the gas is above it
+            same = (dTs > 0.0) == up
+            c1 = np.where(horiz, np.where(same, cu, cd), cv)
+            c2 = np.where(horiz, np.where(same, ctu, 0.0), ctv)
+            hn = np.maximum(c1 * np.sqrt(np.sqrt(dd / Lf)), c2 * np.cbrt(dd))
+            G[m] = (hn + rad) * d.c[m]
+        else:
+            G[m] = (kk["h_conv"] + rad) * d.c[m]
     m = d.kind == 2
     if m.any():
         lowa = d.side[m]
@@ -1657,15 +1679,18 @@ def dyn_face_g(d, T, tb):
         up = np.where(lowa, Tc[m], Ta[m])
         dT = lo - up
         v = np.sqrt(kk["grav"] * kk["dx"] * np.maximum(dT, 0.0) / (up + K0))
-        share = np.minimum(v * (kk["tick_s"] / kk["dx"]), kk["rise_max"])
-        G[m] = np.where(dT > 0.0, share / kk["tick_s"] * d.c[m], 0.0)
+        if kk.get("rise_max") is None:               # gas flow on: solved implicitly, no cap
+            G[m] = np.where(dT > 0.0, v / kk["dx"] * d.c[m], 0.0)
+        else:                                        # gas flow off: the old half cap of `_law_rise`
+            share = np.minimum(v * (kk["tick_s"] / kk["dx"]), kk["rise_max"])
+            G[m] = np.where(dT > 0.0, share / kk["tick_s"] * d.c[m], 0.0)
     return G
 
 
-def dyn_eval(d, T, tb, nlinks, n):
+def dyn_eval(d, T, tb, nlinks, n, ctl=False):
     """(g per link, Gb per node): the dynamic part of the net at node
     temperatures T and boundary tb."""
-    G = dyn_face_g(d, T, tb)
+    G = dyn_face_g(d, T, tb, ctl)
     internal = d.nb >= 0
     gl = np.bincount(d.link[internal], G[internal], nlinks) if internal.any() else np.zeros(nlinks)
     gbx = np.bincount(d.na[~internal], G[~internal], n) if (~internal).any() else np.zeros(n)
@@ -1963,8 +1988,8 @@ def _nl_piece(spec, T, drives, a, b, use_eigen, hold=None):
                 Tend = Tn
                 if moved < 1e-6:
                     break
-            g0 = _nodal_g(spec.at(T, Tb0)) + _rad_secant(spec.rad, T, Tb0)
-            g1 = _nodal_g(spec.at(Tend, Tb1)) + _rad_secant(spec.rad, Tend, Tb1)
+            g0 = _nodal_g(spec.at(T, Tb0, True)) + _rad_secant(spec.rad, T, Tb0)       # (the control reads the constant film)
+            g1 = _nodal_g(spec.at(Tend, Tb1, True)) + _rad_secant(spec.rad, Tend, Tb1)
             r = float(np.max(np.abs(g1 - g0) / np.maximum(0.5 * (g0 + g1), 1e-300)))
             if r > NL_REL and step_t > NL_MIN_TICKS:
                 step_t = max(NL_MIN_TICKS, step_t // 2)

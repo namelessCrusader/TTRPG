@@ -33,6 +33,10 @@ def _walk(w, p, goal, ticks):
     """Drive the legs the way the will does: `_stride` toward `goal`. Returns
     the cells at the end and the highest and lowest soles on the way (the will
     runs too and may turn the body round, so the extremes are what is asked)."""
+    # ONE WRITER of the route (wave 15 batch 3a, the stairs trace: the person's own
+    # will and this driver both plan into p["_path"]); the will's roam, and its
+    # jump once the climb is done, are not what these tests ask about
+    w._law_will = lambda: None
     zs = []
     for _ in range(ticks):
         cells = _cells(w, p)

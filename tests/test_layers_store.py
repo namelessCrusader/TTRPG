@@ -265,15 +265,15 @@ def test_pending_merge_tombstone_compaction_and_copy_give_identical_results():
 
 
 # ---- T46 hand-over to the lattice -----------------------------------------------------
-def test_hand_over_books_the_float32_delta_and_returns_the_residual():
+def test_hand_over_books_the_float64_delta_and_returns_the_residual():   # F4: the host's fvol is float64
     L = Layers()
     k = make_key(0, 3, 4)
     L.add(k, {(D.WATER, D.DISSOLVED, 0): 5.0}, Ts=20.0)
-    old = np.float32(123.4567)
+    old = np.float64(123.4567)
     ml = 0.123456789123
     new, landed, resid, adj = L.hand_over_up(k, ml, old)
-    assert new.dtype == np.float32
-    assert landed == float(new) - float(old)            # exactly the float32 delta
+    assert new.dtype == np.float64
+    assert landed == float(new) - float(old)            # exactly the float64 delta
     assert resid == pytest.approx(ml - landed, abs=1e-15)
     assert abs(landed - ml) <= np.spacing(np.float32(old))      # within one ulp
     assert L.mass(k, D.WATER) == pytest.approx(5.0 - landed * D.ROWS[D.WATER]["rho_l"], abs=1e-12)

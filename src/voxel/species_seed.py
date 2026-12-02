@@ -332,4 +332,18 @@ SEED = (
          {"M": 231.53, "rho_s": 5170.0, "c_s": 0.6, "k_s": 5.1, "emiss_s": 0.9,
           "sigma_s": 92.0, "Tc": 585.0, "beta": 0.36},
          states={"solid": {BOUND: 19}}, like=3),
+    # wave 15 batch 3 (S1 slice 3, fermentation): the sugar a yeast eats and the yeast itself.
+    _row(35, "glucose", "C6H12O6",
+         {"M": 180.156, "rho_s": 1560.0, "c_s": 1.25, "k_s": 0.5, "emiss_s": 0.9,
+          "Tm": 146.0, "hcomb": 15560.0},
+         like=2, fluid_like=1,
+         note="dextrose; dHc -2803 kJ/mol over M 180.156 is 15.56 kJ/g (CRC, k). The solute "
+              "of a must: it lives DISSOLVED in a fluid lump"),
+    _row(36, "yeast", "",
+         {"rho_s": 1100.0, "c_s": 1.6, "k_s": 0.3, "hcomb": 20000.0},
+         like=4, fluid_like=1, composite=True, grain_sz=19,
+         note="dry biomass of Saccharomyces, cells of about 5 micron (sz 19), held as a GRAIN "
+              "amount in the fluid lump that grows by the ferment row. Its amount is the "
+              "only 'alive' there is: no flag, a death row would eat the same amount. "
+              "All numbers (u): the energy value is that of dry yeast, about 20 kJ/g"),
 )

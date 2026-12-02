@@ -159,6 +159,8 @@ def test_gate_off_is_the_old_world_bit_for_bit():
     base = build(World)
     mix = build(S.make_world.__wrapped__ if hasattr(S.make_world, "__wrapped__") else
                 type("W2", (World,), {}))
+    for w in (base, mix):                    # the runner starts by itself since batch 3c (W15-Q8):
+        w.rx_default = w.fk_default = False  # this is the GATE OFF world, bit for bit the old one
     for _ in range(200):
         base.step()
         mix.step()

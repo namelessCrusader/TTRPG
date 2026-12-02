@@ -229,8 +229,8 @@ def test_a_stepped_world_closes_and_no_book_of_the_wave_moves():
         w.step()
     b = w.books()
     assert b["shed"] > 0.0, "heat left the lattice, and is booked where it always was"
-    assert abs(w.total_energy() - e0) <= 1e-5 * e0
-    new = {k: v for k, v in b.items() if k not in LEGACY}
+    assert abs(w.total_energy() - e0) <= 1e-5 * e0     # (total_energy() holds the gas flow's kinetic energy too, wave 15 F1)
+    new = {k: v for k, v in b.items() if k not in LEGACY + ("gas_ke_J",)}
     assert all(v == 0.0 or v == {} for v in new.values()), {k: v for k, v in new.items() if v}
     assert "mech_in" not in vars(w) and "work_out" not in vars(w)
 

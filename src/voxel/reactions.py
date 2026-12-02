@@ -84,19 +84,25 @@ NAMES = {
     "CO2": ("G", "CO2", None),
     "CO": ("G", "CO", None),
     "H2O_g": ("G", "H2O", None),
+    # fermentation: dissolved sugar and ethanol, and the yeast as a GRAIN amount, in the fluid lump
+    "glucose_aq": ("F", "glucose", DISSOLVED),
+    "ethanol_aq": ("F", "ethanol", DISSOLVED),
+    "yeast": ("F", "yeast", GRAIN),
+    # the CO2 in the pore AIR of a porous solid (the "P" place: fick_solids' pore-gas store)
+    "CO2_pore": ("P", "CO2", None),
 }
 FLUID0 = FLUID_ROWS[0]          # row 64: the pure fluids start here
 
 
 def _loc(name):
     p, sp, fo = NAMES[name]
-    return (p, SP.BY_NAME[sp] if p != "G" else sp, fo)
+    return (p, SP.BY_NAME[sp] if p not in ("G", "P") else sp, fo)
 
 
 def row_supported(row):
     """True when every name the row uses has a place and its key reactant is not a gas."""
     names = [s for s, _g in row.reactants + row.products]
-    return all(n in NAMES for n in names) and NAMES[row.key][0] != "G"
+    return all(n in NAMES for n in names) and NAMES[row.key][0] not in ("G", "P")
 
 
 class ChemBooks:
@@ -109,6 +115,12 @@ class ChemBooks:
         self.chem_J = 0.0            # chemical heat released, J (the energy identity)
         self.gas_gone = {}           # gas name -> grams made with no cell to take them
         self.store = None            # an own GasStore when the world has no wet store
+        self.pore = {}               # gas name -> float64 array (world shape): EXCESS grams in the
+                                     # pore air of the porous solids (fick_solids' pore-gas store)
+        self.gpend = {}              # gas name -> float64 array: grams still to ADD to the open gas
+                                     # store (negative: the pores took them), committed at 16 float32 ulp
+        self.wpend = None            # float64 array: bound water moved between wood cells, not yet in
+                                     # the float32 wood_bound (woodwater's hook)
 
 
 class RxState:
@@ -216,7 +228,10 @@ class LumpView:
         k = (place, sp, form)
         g = self._gram.get(k)
         if g is None:
-            if place == "G":
+            if place == "P":
+                a = self.cb.pore.get(sp)
+                g = np.zeros(self.n) if a is None else a.reshape(-1)[self.idx].copy()
+            elif place == "G":
                 st = self.store()
                 nb = np.maximum(self.nbr, 0)
                 ex = st.excess(sp).reshape(-1)[nb].astype(np.float64)
@@ -256,6 +271,30 @@ class LumpView:
         E = self.E0 + self.dE + (0.0 if pe is None else pe.reshape(-1)[self.idx])
         return AMBIENT + E / np.asarray(C, np.float64)
 
+    def pore_air(self):
+        """(phi, pore air ml) of each cell: phi = 1 - (grams / L of the cell) / (particle density of
+        its dominant species), so a heap of slaked lime at its bulk density (450 g/L over 2211)
+        is 0.80 porous and a full rock cell is 0; the air is phi x the cell minus its liquid."""
+        w = self.w
+        dom = self.mx.dominant(self.sid)
+        rho = np.zeros(self.n)
+        for d in np.unique(dom):
+            if d > 0:
+                try:
+                    r = SP.get(int(d)).get("rho_s", "engine")
+                except KeyError:
+                    r = None
+                rho[dom == d] = 0.0 if r is None else float(r)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            phi = np.where(rho > 0, 1.0 - (self.sm / w.vox_l) / np.where(rho > 0, rho, 1.0), 0.0)
+        phi = np.where(self.sm > 0, np.clip(phi, 0.0, 1.0), 0.0)
+        ml = np.maximum(phi * w.cap - w.fvol.reshape(-1)[self.idx].astype(np.float64), 0.0)
+        return phi, ml
+
+    def pore_vol(self):
+        """Pore AIR volume of each cell, m3 (floored so a division never fails)."""
+        return np.maximum(self.pore_air()[1], 1e-9) * 1e-6
+
     def gas_vol(self):
         w = self.w
         fv = np.where(self.nbr >= 0, w.fvol.reshape(-1)[np.maximum(self.nbr, 0)],
@@ -278,6 +317,11 @@ class LumpView:
         worst = 0.0
         biggest = 0.0
         for k, d in self.delta.items():
+            if k[0] == "P":                  # the pore-air store is float64: no rounding, no pending
+                arr = cb.pore.setdefault(k[1], np.zeros(shape))
+                arr.reshape(-1)[self.idx] += d
+                self.delta[k] = np.zeros_like(d)
+                continue
             if k not in cb.pend:
                 cb.pend[k] = np.zeros(shape)
             P = cb.pend[k].reshape(-1)
@@ -401,11 +445,7 @@ class LumpView:
             rho = np.nan_to_num(mx.prop("rho", np.maximum(ni, 1)).astype(np.float64))
             rho = np.where(ni > 0, rho, 1.0)
             ml = np.where(nm > 0, nm * 1000.0 / np.where(rho > 0, rho, 1.0), 0.0)
-            m32 = ml.astype(np.float32)
-            diff = (ml - m32.astype(np.float64)) * rho / 1000.0
-            e2 = mx.entries(ni)
-            mx.book("f32", e2.species, e2.frac * diff[e2.cell])
-            w.fvol[ix] = m32
+            w.fvol[ix] = ml.astype(w.fvol.dtype)       # float64 since F4: no rounding left for `f32`
             pure = (ni >= FLUID0) & (ni < MIX_BASE)
             lone = ni >= MIX_BASE
             if pure.any():
@@ -449,7 +489,7 @@ class LumpView:
 class LatticeState:
     """The dict-view protocol of rxn.ArrayState, on the cells of a LumpView."""
 
-    def __init__(self, view):
+    def __init__(self, view, pore=False):
         self.v = view
         n = view.n
         self.shape = (n,)
@@ -462,7 +502,7 @@ class LatticeState:
         wet = w.fvol.reshape(-1)[view.idx] > SOAKED * w.cap      # a film is not a soak
         self.aw = np.where(wet, 1.0, 0.5 if rh is None else float(rh))
         self.area = view.nopen * view.dx ** 2
-        self.V = view.gas_vol()
+        self.V = view.pore_vol() if pore else view.gas_vol()
 
     @property
     def T(self):
@@ -519,13 +559,75 @@ class ChemClockMixin:
             self.cb = ChemBooks()
         return self.cb
 
+    def chem_store(self):
+        """The GasStore the chemistry puts gas in (the wet store, else its own)."""
+        if self.wet is not None:
+            return self.wet.store
+        cb = self._chem_books()
+        if cb.store is None:
+            cb.store = GasStore(self.shape, self.vox_l)
+        return cb.store
+
     def _chem_clock(self):
         if self.chemclk is None:
             self.chemclk = ChemClock(self.tick)
         return self.chemclk
 
+    # THE DEFAULT-ON FLIP (wave 15 batch 3c, owner W15-Q8). A world has the reaction runner and the
+    # Fick kernel from the first check (every EVERY ticks, or the tick after a mix is first written)
+    # that finds matter they can act on: a mix cell (mixes_live), a pure lump of a catalogue row's
+    # reactant (calcite, quicklime, slaked lime: PURE_RX_MATS), or a wood bound-water pool for the
+    # kernel. Before that no row has a cell and no solute a pore, so the old world and the new one
+    # are the same world; the cost is two attribute reads a tick and one 1-byte gather of `mat`
+    # every EVERY ticks. A scene that calls set_reactions / set_fick keeps its own rows;
+    # reactions_off / fick_off set the attribute False on the instance and the world stays the old
+    # world. False on the class is the old world for every world (ledger rows chem.reaction_rows,
+    # chem.fick_solids).
+    rx_default = True
+    fk_default = True
+    DEFAULT_RX_ROWS = ("calcine", "slake", "carbonate", "ferment", "tan_vegetable")
+    # carbonate_pore is NOT a default row: it eats the same lime as `carbonate` (open air versus the
+    # pore air of a plaster), so both on would carbonate a lump twice; a scene picks one.
+    DEFAULT_FICK_SPECIES = ("tannin", "sodium_chloride", "sucrose", "ethanol")
+    _PURE_RX = None
+
+    @classmethod
+    def _pure_rx_mats(cls):
+        """A bool table over material ids: the pure solids that are a default row's reactant."""
+        if ChemClockMixin._PURE_RX is None:
+            from .mixtable import MixTable
+            mx = MixTable()
+            ent = mx.entries(np.arange(mx.n_rows))
+            lut = np.zeros(256, bool)
+            cat = rxn.catalogue()
+            for rid in cls.DEFAULT_RX_ROWS:
+                place, sp, fo = _loc(cat[rid].key)
+                if place == "S":
+                    m = (ent.species == sp) & (ent.form == fo) & (ent.cell < FLUID0)
+                    lut[ent.cell[m]] = True
+            ChemClockMixin._PURE_RX = lut
+        return ChemClockMixin._PURE_RX
+
+    def _holds_pure_reactant(self):
+        """Any cell of a pure solid a default row eats? (one compare and a count per id: 0.15 ms at
+        1.6 M voxels, against 1.2 ms for a table gather)."""
+        mat = self.mat
+        return any(np.count_nonzero(mat == int(m)) for m in np.flatnonzero(self._pure_rx_mats()))
+
+    def _chem_default(self):
+        """Start the default kernel and runner where the world now holds something for them."""
+        due = self.mixes_live or (self.tick % EVERY == 0 and self._holds_pure_reactant())
+        if self.fk is None and self.fk_default:
+            wood = getattr(self, "wood_bound", None) is not None
+            if due or wood:
+                self.set_fick(species=self.DEFAULT_FICK_SPECIES, wood=wood)
+        if self.rx is None and self.rx_default and due:
+            self.set_reactions(list(self.DEFAULT_RX_ROWS))
+
     def _tick_end(self):
         super()._tick_end()
+        if (self.rx is None and self.rx_default) or (self.fk is None and self.fk_default):
+            self._chem_default()
         if self.rx is None and self.fk is None:
             return
         c = self._chem_clock()
@@ -564,6 +666,23 @@ class ChemClockMixin:
             t += h
         c.runs += 1
 
+    def chem_gas_g(self, name):
+        """Grams of gas `name` the chemistry accounts for: the open store (excess), what is still
+        pending to it (the runner's `G` place and the pore-gas debit), the pore air of the solids,
+        and gas made with no cell to take it. With the quant and f32 ledgers of the mix table this
+        is the number that is exactly conserved (a held open-air cell's supply is `fk.gas_bath_g`)."""
+        st = self.chem_store()
+        tot = float(st.excess(name).sum(dtype=np.float64))
+        cb = self._chem_books()
+        for (pl, sp, fo), a in cb.pend.items():
+            if pl == "G" and sp == name:
+                tot += float(a.sum())
+        for d in (cb.gpend, cb.pore):
+            a = d.get(name)
+            if a is not None:
+                tot += float(a.sum())
+        return tot + cb.gas_gone.get(name, 0.0)
+
     # -- the books (every gram in one place)
     def rx_mass_g(self, by_species=False):
         """Grams of every species in the world: lumps + gas + pending + gas that had no cell.
@@ -598,6 +717,10 @@ class ReactionMixin(ChemClockMixin):
             row = cat[r] if isinstance(r, str) else r
             if not row_supported(row):
                 raise ValueError("row %s uses a name the lattice adapter does not place" % row.id)
+            for n, _g in row.reactants + row.products:
+                if NAMES[n][0] == "P" and not (self.fk is not None and NAMES[n][1] in self.fk.gases):
+                    raise ValueError("row %s reads the pore air: call set_fick(gases=(%r,)) first"
+                                     % (row.id, NAMES[n][1]))
             out.append(row)
         self.ensure_mixes()
         self.rx = RxState(out)
@@ -608,6 +731,7 @@ class ReactionMixin(ChemClockMixin):
 
     def reactions_off(self):
         self.rx = None
+        self.rx_default = False          # an explicit off stays off (instance attribute)
 
     def rx_pending_g(self, species=None):
         """Grams held in the pending store (signed), total or of one species name."""
@@ -647,24 +771,28 @@ class ReactionMixin(ChemClockMixin):
         if rx.lut and rx.lut.get("_n", 0) > mx.n_rows:       # the table was collected: renumbered
             rx.lut = {}
         rx.lut["_n"] = mx.n_rows
-        mat = self.mat.reshape(-1).astype(np.int64)
-        sc = self.scomp.reshape(-1).astype(np.int64)
-        sid = np.where(sc > 0, sc, mat)
-        fv = self.fvol.reshape(-1)
-        fid = np.where(fv > 0, np.where(self.fcomp.reshape(-1) > 0,
-                                        self.fcomp.reshape(-1).astype(np.int64),
-                                        FLUID0 + self.fl.reshape(-1).astype(np.int64)), 0)
+        # candidates: only the cells that hold a solid or a fluid lump are looked at (an idle
+        # lattice is mostly air: two cheap non-zero scans, then the look-up on the few)
+        matf, scf, fvf = self.mat.reshape(-1), self.scomp.reshape(-1), self.fvol.reshape(-1)
+        iS = np.flatnonzero((matf > 0) | (scf > 0))
+        iF = np.flatnonzero(fvf > 0)
+        sid = np.where(scf[iS] > 0, scf[iS].astype(np.int64), matf[iS].astype(np.int64))
+        fid = np.where(self.fcomp.reshape(-1)[iF] > 0, self.fcomp.reshape(-1)[iF].astype(np.int64),
+                       FLUID0 + self.fl.reshape(-1)[iF].astype(np.int64))
         c = self._chem_clock()
         wait = 0.0
         for row in rx.rows:
             place = NAMES[row.key][0]
             lut = self._rx_lut(row, place)
-            mask = lut[sid if place == "S" else fid]
-            idx = np.flatnonzero(mask)
+            if place == "S":
+                idx = iS[lut[sid]]
+            else:
+                idx = iF[lut[fid]]
             if idx.size == 0:
                 continue
             view = LumpView(self, idx)
-            st = LatticeState(view)
+            pore = any(NAMES[n][0] == "P" for n, _g in row.reactants + row.products)
+            st = LatticeState(view, pore=pore)
             nsub = 1 if (row.first_order and row.equilibrium is None) else \
                 max(1, int(math.ceil(dt / c.dt_max)))
             xi = np.zeros(view.n)

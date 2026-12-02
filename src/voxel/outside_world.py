@@ -114,10 +114,11 @@ class OutsideMixin:
         if self._in_step:
             self._uns_quiet, self._in_step = None, False
 
-    def _law_rise(self, sl=None):
-        """The old buoyancy law, then (climate worlds only) the outdoor air
-        relaxing toward T_out and the deep ground under the floor."""
-        super()._law_rise(sl)
+    def _law_outdoors(self, sl=None):
+        """The old buoyancy law while the gas flow is off (the heat law's `_law_outdoors` runs
+        `_law_rise`, whose seams are below), then (climate worlds only) the outdoor air relaxing
+        toward T_out and the deep ground under the floor."""
+        super()._law_outdoors(sl)
         if self._clim() is not None:
             self._uns_quiet = None
             self._law_outdoor()
@@ -133,6 +134,12 @@ class OutsideMixin:
         state a world is compared by (golden), so they are touched at the same
         place in the tick as they always were."""
         self.heat_capacity()
+
+    def _flow_out(self, joules):
+        """What the gas flow sent out through the open sky is the plume's excess over the
+        OUTSIDE air (3.8a): book it by its cause, so the causes add up to `shed`."""
+        if self._clim() is not None:
+            self.outside_booked["top"] += joules
 
     def _top_sink(self):
         """The open top: the plume's excess over the OUTSIDE air leaves (3.8a).
@@ -174,7 +181,7 @@ class OutsideMixin:
         -43,000 C."""
         c_new = self.heat_capacity()[mask].astype(np.float64)
         e_new, ref, carried = O.matter_change(self.E[mask], c_old, c_new, AMBIENT + self._rest_k())
-        self.E[mask] = e_new.astype(np.float32)
+        self.E[mask] = e_new.astype(self.E.dtype)
         r, c = float(ref.sum()), float(carried.sum())
         self.shed += r
         self.outside_booked["ref_shift"] += r

@@ -3,7 +3,7 @@ import heapq
 import numpy as np
 from .materials import (AIR, BODY, FLESH, GRAVITY, PUSH_THROUGH, SOUND, TICK_S, _DENS_ARR)
 from .policy import (WILL, _DIRS)
-from . import contact, stairs
+from . import contact, grip as _grip, stairs
 from .pathlaw import PathingMixin
 from .reflex import ReflexMixin
 from .bodycontact import BodyContactMixin, ankle_cop_m
@@ -588,6 +588,21 @@ class MotionMixin(PathingMixin, FlatRoutesMixin, ReflexMixin, BodyContactMixin):
                 best = (vx * vx + vy * vy, vx, vy)
         return best[1], best[2]
 
+    def _soles_hang_over_air(self, cells):
+        """Does any sole column of this body (the cells of its lowest layer) have
+        nothing under it? A foot over nothing carries no load (`_footing`), so
+        this is the one case where the base the soles make is smaller than the
+        feet are, and a step to a place like that has to be asked whether the
+        centre of mass is still over what is left (`_overbalanced`). On a full
+        floor it is False and nothing is asked. `cells` is where the body WOULD
+        stand. Stairs trace, wave 15 batch 3a: a flat step at a tread's lip."""
+        c = np.asarray(cells, np.int64)
+        zlo = int(c[:, 2].min())
+        if zlo <= 0:
+            return False                      # the world's floor is under it
+        s = c[c[:, 2] == zlo]
+        return bool((self.mat[s[:, 0], s[:, 1], zlo - 1] == AIR).any())
+
     def _footing(self, p, own):
         """THE FOOTING LAW: what a standing body's weight rests on.
 
@@ -944,6 +959,15 @@ class MotionMixin(PathingMixin, FlatRoutesMixin, ReflexMixin, BodyContactMixin):
         if gait == "creep":
             mps /= SOUND["sneak_slow"]
         full = self._strength(p)
+        if self.grip_law and haul > 0.0:
+            # WHAT IS HAULED RIDES ON A HAND (a hold is meant here, so the
+            # hand's own rested squeeze, grip.hand_rested_N, caps the pull; the
+            # same number `_grip_holds` uses). With the stock hand it is the
+            # strength, so nothing moves; a person with a weaker hand than leg
+            # drags slower. Gate off: the old read, bit for bit.
+            held = p.get("held") or {}
+            arm = held.get("arm") or _grip.dominant_arm(p)
+            full = min(full, _grip.hand_rested_N(p, arm))
         return (0.1 * self.scale / (mps * TICK_S)
                 * full / max(full - haul, full * 0.05))
 
@@ -969,8 +993,13 @@ class MotionMixin(PathingMixin, FlatRoutesMixin, ReflexMixin, BodyContactMixin):
         # left over is kept for the next tick.
         moved = False
         stepping = any(self._step_range(p))
-        # how far a stride that rises or drops may reach: a foot and a half
-        # (25 cm), at least two cells
+        # how far a stride that rises or drops may reach: one foot length, at
+        # least two cells. Foot length is 0.152 of body height (Winter 2009,
+        # Biomechanics and Motor Control of Human Movement, table 4.1), 0.26 m
+        # for a 1.70 m adult; a level step is 0.65-0.75 m (Whittle, Gait
+        # Analysis), and a stair tread 0.25-0.30 m with a riser of 0.15-0.20 m
+        # (Templer, The Staircase, 1992) is a stride of about one foot past
+        # the toe. 25 cm is the stock body's own foot length.
         lunge = max(2, int(round(0.25 / (0.1 * self.scale))))
         while p["_stride"] >= pace:
             p["_stride"] -= pace
@@ -1105,6 +1134,19 @@ class MotionMixin(PathingMixin, FlatRoutesMixin, ReflexMixin, BodyContactMixin):
                                                # is what combustion reads
                     cells = cells + np.array([sk[0], sk[1], dz],
                                              dtype=cells.dtype)
+                    if kk > 1:
+                        # A LUNGE STEPS OVER THE CELLS THE ROUTE NAMED. The
+                        # route's head is dropped only when it is under 1 cell
+                        # away, so after a stride of k cells the cell one
+                        # behind the new place was still the head and the next
+                        # step went BACK to it (stairs trace, wave 15 batch 3a:
+                        # a back step after every lunge; a flat one at a tread's
+                        # lip put a foot over the edge).
+                        ox, oy = int(round(ax_)), int(round(ay_))
+                        passed = {(ox + step[0] * i, oy + step[1] * i)
+                                  for i in range(1, kk + 1)}
+                        while path and (int(path[0][0]), int(path[0][1])) in passed:
+                            path.pop(0)
                     ax_, ay_ = ax_ + sk[0], ay_ + sk[1]
                     moved = True
                     break

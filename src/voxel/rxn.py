@@ -187,6 +187,39 @@ class SiteFraction:
         return np.clip(f, 0.0, 1.0)
 
 
+def _per_kg_water(st, sp, solvent="H2O"):
+    """Grams of `sp` per kg of the water beside it (0 where there is no water): the
+    concentration a Monod or inhibition law reads, from the amounts alone."""
+    w = np.asarray(st.get(solvent), np.float64)
+    g = np.maximum(np.asarray(st.get(sp), np.float64), 0.0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(w > 0.0, 1000.0 * g / np.where(w > 0.0, w, 1.0), 0.0)
+
+
+class Monod:
+    """c / (Ks + c), c in g per kg of water (about g/L in a dilute must). The substrate
+    saturation of a growing population (Monod 1949; Pirt 1975)."""
+
+    def __init__(self, sp, Ks, solvent="H2O"):
+        self.sp, self.Ks, self.solvent = sp, Ks, solvent
+
+    def value(self, st):
+        c = _per_kg_water(st, self.sp, self.solvent)
+        return c / (self.Ks + c)
+
+
+class Inhibition:
+    """(1 - c / c_max)^n clipped to 0..1, c in g per kg of water: an end product that
+    stops the population (Levenspiel 1980, Chem Eng Sci / Biotechnol Bioeng)."""
+
+    def __init__(self, sp, c_max, n=1.0, solvent="H2O"):
+        self.sp, self.c_max, self.n, self.solvent = sp, c_max, n, solvent
+
+    def value(self, st):
+        c = _per_kg_water(st, self.sp, self.solvent)
+        return np.clip(1.0 - c / self.c_max, 0.0, 1.0) ** self.n
+
+
 class AwWindow:
     """Open only while the water activity (RH) is in [lo, hi]: carbonation 50-80 %."""
 
@@ -516,6 +549,45 @@ def _calcine_rate():
     return Arrhenius.from_point(math.log(10.0) / (12 * 3600.0), 1000.0, 190000.0)
 
 
+# Y_XS: dry yeast made per g glucose, anaerobic Saccharomyces cerevisiae, about 0.10 g/g
+# (Verduyn et al 1990, Antonie van Leeuwenhoek 58, 121: 0.07-0.10 g/g) (k).
+FERMENT_Y_XS = 0.10
+# q_s,max: specific glucose uptake, about 3 g/g/h at 30 C in anaerobic growth (Verduyn 1990:
+# mu 0.3 /h over Y_XS 0.1) (k). Per second below.
+FERMENT_QS_MAX = 3.0 / 3600.0
+FERMENT_KS = 0.5                # g glucose per kg water, Monod constant; 0.1-2 g/L in the literature (u)
+FERMENT_ETHANOL_MAX = 110.0     # g ethanol per kg water that stops growth: about 14 percent v/v,
+                                # wine yeast 12-15 percent v/v (u); Levenspiel exponent 1 (u)
+FERMENT_EA = 50000.0            # J/mol, Q10 about 1.9 below the optimum (u)
+FERMENT_T_MAX = 45.0            # C, the gate where the cell proteins denature (u). A death row (Bigelow) is
+                                # the slice-4 companion; here the gate only stops the row
+
+
+def ferment_pure_row():
+    """The bare stoichiometry glucose(aq) -> 2 ethanol(aq) + 2 CO2, with its Hess heat (-100.3
+    kJ/mol, 557 J/g). Not in the catalogue: it is the reference the combined row is checked
+    against (and the enthalpy audit of the critic: -69 kJ/mol on the solid and liquid
+    basis, -101 on the aqueous basis, measured about -100 in yeast cultures)."""
+    r = _row("ferment_pure", "bulk", {"glucose_aq": 1}, {"ethanol_aq": 2, "CO2": 2},
+             "glucose_aq", 0.0, Const(0.0))
+    return r.replace(dH=dH_hess(r))
+
+
+def _ferment_row():
+    """glucose -> Y yeast + (1 - Y) (0.511 ethanol + 0.489 CO2). The heat is the Hess heat of
+    the fermented share (growth is heat-neutral on the data, matterdata 'yeast'), so
+    dH_hess of this row equals it and check() passes on the aqueous basis."""
+    pure = ferment_pure_row()
+    y = FERMENT_Y_XS
+    prods = tuple((sp, g * (1.0 - y)) for sp, g in pure.products) + (("yeast", y),)
+    row = Row("ferment", "bulk", "glucose_aq", pure.reactants, prods, 0.0,
+              Arrhenius.from_point(FERMENT_QS_MAX, 30.0, FERMENT_EA),
+              drivers=(Linear("yeast"), Monod("glucose_aq", FERMENT_KS),
+                       Inhibition("ethanol_aq", FERMENT_ETHANOL_MAX)),
+              gates=(TBelow(FERMENT_T_MAX),))
+    return row.replace(dH=dH_hess(row))
+
+
 def catalogue():
     """The catalogue rows by id. All numbers (u) unless the spec marks (c)."""
     rows = [
@@ -531,6 +603,16 @@ def catalogue():
         _row("carbonate", "gas_solid", {"Ca(OH)2": 1, "CO2": 1}, {"CaCO3": 1, "H2O": 1},
              "Ca(OH)2", 1539.0, Const(1.1e-4),
              drivers=(Area(), PartialPressure("CO2")), gates=(AwWindow(0.5, 0.8),)),
+        # CARBONATION THROUGH THE PLASTER (wave 15 batch 3): the same reaction in the pore AIR of
+        # the solid, so CO2 diffuses in (fick_solids' pore-gas kernel) and the front moves as
+        # x = sqrt(2 D C t / a) (Stefan; the slowforms 'front'). First order in the lime and in
+        # the CO2 pressure; k = 1/(10 s x 41 Pa) = 2.4e-3 per s per Pa (u): a lime grain takes up
+        # the CO2 that reaches it within seconds, so the front is diffusion-limited, as in real
+        # mortar (Van Balen 2005, Cem Concr Res 35, 647 (k)). The water film window is the same.
+        _row("carbonate_pore", "bulk", {"Ca(OH)2": 1, "CO2_pore": 1}, {"CaCO3": 1, "H2O": 1},
+             "Ca(OH)2", 1539.0, Const(2.4e-3),
+             drivers=(Linear("Ca(OH)2"), PartialPressure("CO2_pore")),
+             gates=(AwWindow(0.5, 0.8),)),
         # 2 Fe + 1.5 O2 + H2O -> 2 FeOOH; 25-50 micron in the first year at C3 (u)
         _row("rust", "gas_solid", {"Fe": 2, "O2": 1.5, "H2O": 1}, {"FeOOH": 2}, "Fe",
              7450.0, Const(9.2e-7), drivers=(Area(),),
@@ -539,9 +621,13 @@ def catalogue():
              -H_SOL["NaCl"], Const(0.02), first_order=True, sat="NaCl"),
         _row("dissolve_sucrose", "dissolve", {"sucrose": 1}, {"sucrose_aq": 1}, "sucrose",
              -H_SOL["sucrose"], Const(0.02), first_order=True, sat="sucrose"),
-        # glucose -> 2 ethanol + 2 CO2 (interface only; yeast is L9)
-        _row("ferment", "bulk", {"glucose": 1}, {"ethanol": 2, "CO2": 2}, "glucose",
-             384.0, Arrhenius.from_point(1e-5, 30.0, 50000.0), first_order=True),
+        # FERMENTATION, ONE ROW, ONE BIOMASS LAW (wave 15 batch 3). The yeast is an amount
+        # (the GRAIN species "yeast") that the row itself makes: every gram of glucose eaten
+        # makes Y_XS grams of yeast and the rest goes by C6H12O6 -> 2 C2H5OH + 2 CO2 (Gay-Lussac,
+        # 0.511 g ethanol and 0.489 g CO2 per g). The rate is Pirt's: q_s,max x Monod(glucose) x
+        # yeast x ethanol inhibition x Arrhenius, so growth is autocatalytic by the amount
+        # alone (mu = Y q_s). See _ferment_row for the numbers and their sources.
+        _ferment_row(),
         # tannin(dissolved) + collagen sites -> tannin(bound): a Langmuir sorption row with the
         # irreversible limit (k_des = 0: the cross-links are stable, so a wash keeps it).
         # k = 1e-2 per s per free-site share (u): fast, so diffusion into the hide sets the

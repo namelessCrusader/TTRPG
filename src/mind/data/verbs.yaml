@@ -52,7 +52,7 @@ backends:
             bandage, defend, hide, search, open, play, wait]
   voxel:
     limbs: [legs, hands, mouth, waist, eyes]          # src/voxel/sim.py LIMBS
-    step_tests: [arrived, in_reach, took, swung, said, wake, operated]
+    step_tests: [arrived, in_reach, took, swung, said, wake, operated, aided]
 
 # A CAPABILITY is a test on a thing (or, with self: true, on the actor), and
 # the words that a chooser reads. Each backend has its own test, or null.
@@ -376,6 +376,45 @@ verbs:
     backends:
       rooms: {verb: "bandage"}
       voxel: null
+
+  # FIRST AID (voxel only): a hand on a bleeding wound, a strap wound round the limb at it, a
+  # tourniquet above it (aidlaw.py, on the firstaid law). The target is the person with the wound
+  # (the actor too: "yourself"). The step is over when this body's own act is on the record (a
+  # 'holds' of result pressed, bound or tourniqueted); nothing says it should be tried, that is
+  # the person's own score.
+  - id: press_wound
+    group: care
+    roles: {target: {kind: person}}
+    needs: [free_hand]
+    text: "press the wound on {target}"
+    told: "{actor} pressed the wound on {target}"
+    duration: {voxel: 40}
+    interrupt_on: [harm_to_me, violence_seen, alarm_heard]
+    backends:
+      rooms: null
+      voxel: [{limb: hands, match: {tag: press}, until: aided}]
+
+  - id: bind_wound
+    group: care
+    roles: {target: {kind: person}}
+    text: "bind the wound on {target}"
+    told: "{actor} bound the wound on {target}"
+    duration: {voxel: 80}
+    interrupt_on: [harm_to_me, violence_seen, alarm_heard]
+    backends:
+      rooms: null
+      voxel: [{limb: hands, match: {tag: bind}, until: aided}]
+
+  - id: tourniquet_limb
+    group: care
+    roles: {target: {kind: person}}
+    text: "put a tourniquet above the wound on {target}"
+    told: "{actor} put a tourniquet on {target}"
+    duration: {voxel: 100}
+    interrupt_on: [harm_to_me, violence_seen, alarm_heard]
+    backends:
+      rooms: null
+      voxel: [{limb: hands, match: {tag: tourniquet}, until: aided}]
 
   - id: defend
     group: care

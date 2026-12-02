@@ -33,7 +33,7 @@ import numpy as np
 from . import layer_laws as LL
 from . import matfric
 from .layer_data import AMBIENT, SUBSTRATE, substrate
-from .layers import TAG_BODY, cell_key, make_key
+from .layers import TAG_BODY, TAG_CELL, cell_key, cell_xyz, host_of, make_key, split_key
 from .materials import AIR, FLESH, FRICTION, GRAVITY
 
 RCOF_WALK = 0.20          # friction a normal walking step asks of the floor (u, 0.15 to 0.25)
@@ -149,16 +149,65 @@ def step_holds(mu_floor, past_m, height_m):
     return mu_floor is None or mu_floor >= step_friction_needed(past_m, height_m)
 
 
+def _place_cell(w, place):
+    """The lattice cell a place (x, y, z) names, clipped inside the world, or None."""
+    if place is None:
+        return None
+    return tuple(int(min(max(int(round(v)), 0), n - 1)) for v, n in zip(place, w.shape))
+
+
+def _host_cell(w, key, place):
+    """The lattice cell that holds the heat of the host of `key`: the cell itself for a cell face, the
+    cell the actor stands or reaches in (`place`) for a sole or a hand. None when there is none."""
+    tag, ident, _face = split_key(key)
+    if tag == TAG_CELL:
+        return tuple(int(v) for v in cell_xyz(ident, w.shape))
+    return _place_cell(w, place)
+
+
+def _host_T(w, key, place):
+    """The temperature (C) of the host of `key` (AMBIENT when it has no cell)."""
+    c = _host_cell(w, key, place)
+    if c is None:
+        return AMBIENT
+    return float(w.T_at((np.array([c[0]]), np.array([c[1]]), np.array([c[2]])))[0])
+
+
+def _book_adj(w, adj, place):
+    """THE HEAT A LAYER MOVE ADJUSTS goes into the host's heat (audit F3, lane 3h; was the crutch
+    contact.adj_ignored). The pool returns [(key, dE_J, dC)] and says that the host of each key must
+    gain dE; a cell face's host is its cell, a sole's or a hand's is the cell the actor is in. The
+    heat moves with the layer, so the adjustments of one contact sum to the heat of change of phase
+    only: the lattice and the pool close together."""
+    for key, dE, _dC in adj:
+        if dE == 0.0:
+            continue
+        c = _host_cell(w, key, place)
+        if c is None:
+            c = _host_cell(w, adj[0][0], place)
+        if c is not None:
+            w.E[c] += w.E.dtype.type(dE)
+
+
 def touch(w, kind, actor, S, Ds, c_c, pressure, slide, L_p, sub_S=None, sub_D=None,
-          weights=None, pattern=None, place=None, cause=None, Ts_S=AMBIENT, Ts_D=AMBIENT):
+          weights=None, pattern=None, place=None, cause=None, Ts_S=None, Ts_D=None):
     """THE CONTACT EVENT: face S meets faces Ds. The layers move (mass exact), the
     contact is logged in `w.contacts` and, when matter moved, said as a typed
-    "touches" event with result `kind`. Returns the grams moved."""
+    "touches" event with result `kind`. Returns the grams moved.
+
+    The layers leave a donor at its host's real temperature (`Ts_S`, `Ts_D` None: read from the
+    lattice cell of each host) and the heat adjustments the pool returns are booked into the hosts."""
     L = _pool_busy(w)
     if L is None:
         return 0.0
-    moved, _adj = L.contact(S, Ds, c_c, pressure, slide, L_p, sub_S=sub_S, sub_D=sub_D,
-                            Ts_S=Ts_S, Ts_D=Ts_D, weights=weights, pattern=pattern)
+    if Ts_S is None:
+        Ts_S = _host_T(w, S, place)
+    if Ts_D is None:
+        Ts_D = _host_T(w, Ds[0], place) if len(Ds) else AMBIENT
+    moved, adj = L.contact(S, Ds, c_c, pressure, slide, L_p, sub_S=sub_S, sub_D=sub_D,
+                           Ts_S=Ts_S, Ts_D=Ts_D, weights=weights, pattern=pattern)
+    if adj:
+        _book_adj(w, adj, place)
     log = getattr(w, "contacts", None)
     if log is None:
         log = w.contacts = deque(maxlen=RING)

@@ -58,7 +58,7 @@ from src.voxel import scenes, sim                                  # noqa: E402
 DEFAULT_SCENES = ("torch_pillar", "forge", "pond")
 # helpers and seams: not `_law_*`, but where the time of the laws goes
 HELPERS = ("_tick_start", "_tick_end", "_hot_window", "_heat_busy", "_unsettled", "_floor",
-           "_env_radiation", "_top_sink", "_face_env", "_surfaces", "_surface_geometry",
+           "_env_radiation", "_top_sink", "_flow_out", "_face_env", "_surfaces", "_surface_geometry",
            "heat_capacity", "porosity", "burning", "T", "_air_regions", "_mixing", "_pushed",
            "_burn_cells", "_law_skin_water", "_law_radiate")
 SHOW_MIN_MS = 0.005                     # rows under this mean are left out of the table
@@ -228,6 +228,7 @@ def tiny_world():
     w.fill(0, 16, 0, 16, 0, 1, sim.STONE)
     w.fill(6, 9, 6, 9, 1, 3, sim.WOOD)
     w.E[7, 7, 2] = 4000.0
+    w.E[7, 7, 4] = 40.0                  # and warm air above it: the gas flow (which sleeps in cold air) has work
     return w
 
 

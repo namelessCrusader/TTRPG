@@ -101,12 +101,13 @@ def round_out(target, dtype=np.float32, room=None):
     return vals, float(target.sum() - vals.astype(np.float64).sum())
 
 
-def restamp(smass, flat_idx, mass_g, weights, cap_g=None, dtype=np.float32):
+def restamp(smass, flat_idx, mass_g, weights, cap_g=None, dtype=None):
     """Write a record's mass into the lattice array `smass` at flat indices against its
     footprint weights (volume in each cell): smass = rho x volume_in_cell, rounding residue
     in the largest cell, no cell above `cap_g` (rho x cell volume: fill never above 1).
     Returns (residue, unplaced): residue to book into `rem`; unplaced > 0 only if the cells
     cannot hold the mass at all (add cells)."""
+    dtype = smass.dtype.type if dtype is None else dtype      # the lattice's own (float64 since F4)
     placed, left = spread(float(mass_g), weights, cap_g)
     room = None if cap_g is None else np.asarray(cap_g, dtype=np.float64) - placed
     vals, res = round_out(placed, dtype, room)

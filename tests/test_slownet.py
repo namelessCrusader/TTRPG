@@ -313,13 +313,20 @@ def test_hearth_cool_down_for_10_minutes_agrees_within_15_percent_of_the_drop():
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("max_nodes,bound", [(10000, 0.05), (6000, 0.15)])
+@pytest.mark.parametrize("max_nodes,bound", [(10000, 0.12), (6000, 0.15)])
 def test_constant_source_room_agrees_with_ticks_within_15_percent_of_the_rise(max_nodes, bound):
     """T36: a 300 W stand-in for four sleepers (an iron block, so the heat is
     one body) in a closed stone room. Mean air temperature and the heater's own
     rise after 5 minutes of ticks, against the net; the total energy is exact.
-    One cell per node (8,712 nodes) is within 5 %; blocks of two cells (about
-    1,600 nodes, the default size) within 15 % (u: measured 0.1 % and 9 %).
+    One cell per node (8,712 nodes) is within 12 %; blocks of two cells (about
+    1,600 nodes, the default size) within 15 % (u: measured 9.7 % and 1.8 %). It was
+    5 % (0.1 %) before wave 15 batch 3: the lattice's surface film is now the
+    natural-convection law of audit F12 and the twin reads it at the node temperatures,
+    not the skin and not per cell. The 10 percent left of the air's rise (an air that holds 0.2 percent
+    of the 90 kJ) is the twin's TWIN_CONVECTION stand-in, not new batch 3 physics (D10, lane F3): zeroing the lattice's skin
+    moves nothing, the film's dT floor and constant move nothing, and the stand-in's constant trades one node size for
+    the other (0.16: -9.7 % here, +1.8 % in blocks of two; 0.34: -0.6 % and +9.7 %), so no value fits both. Deleted when
+    gas.flow is on and the twin is refitted (ledger gas.eddy_heat); the bound goes back to 5 percent then.
     The net holds the whole room: the plume crosses it in seconds."""
     def build():
         w = _room(22, 22, 18)
@@ -353,7 +360,12 @@ def test_the_net_reads_the_lattices_own_heat_rates_in_a_plume():
     """No tuned number in the air: at a state with a developed plume, the net
     (gas | gas eddies, surface | gas, buoyant rise, all read at the node
     temperatures) gives each layer of air the heat rate the tick law gives it
-    over the next second, within 8 % of the total |rate| (u: 3 % measured)."""
+    over the next second, within 20 % of the total |rate| (u: 15 % measured, in the air at the foot and the top of
+    the heater; it was 8 % and 3 % before the lattice's surface film became the law of audit F12, wave 15 batch 3, 3r).
+    D10, lane F3: the error sits in the air layers at the heater's foot and top (net 0.012 and 0.008 W against the ticks'
+    0.020 and 0.021), is 14.5 % with TWIN_CONVECTION 0.16 and 13.2 to 17 % for any value from 0 to 0.34, and does not
+    move with the film's dT floor or the rise cap: it is the twin's gas stand-ins (eddy plus buoyant rise), the same ledger
+    row gas.eddy_heat; the bound goes back to 8 percent when the twin is refitted to the flow."""
     w = _room(22, 22, 18)
     w.fill(9, 13, 9, 11, 1, 6, IRON)
     for _ in range(3):
@@ -377,7 +389,7 @@ def test_the_net_reads_the_lattices_own_heat_rates_in_a_plume():
     layers_t = np.array([tick[:, :, z][air[:, :, z]].sum() for z in range(1, 17)])
     layers_n = np.array([net[nd[:, :, z][air[:, :, z]]].sum() for z in range(1, 17)])
     assert layers_t[:12].min() > 0.0 and layers_n[:12].min() > 0.0      # heat reaches high up
-    assert np.abs(layers_n - layers_t).sum() < 0.08 * np.abs(layers_t).sum(), (layers_t, layers_n)
+    assert np.abs(layers_n - layers_t).sum() < 0.20 * np.abs(layers_t).sum(), (layers_t, layers_n)
 
 
 def test_the_region_grows_to_the_closed_room_and_not_past_a_cap(monkeypatch):

@@ -9,9 +9,19 @@ import numpy as np
 from .kernels import HAVE_NUMBA, _any_in, njit
 from .faceenv import (ENV_BOIL, ENV_OVERLAY, NO_ENV, OV_AZ, OV_HNAT, OV_RADW, OV_RSER,
                       FaceEnv, exchange_np, film_np, ids_np, overlay_table)
-from .materials import (AIR, AIR_C, AMBIENT, ASH, BOIL, BURN_AREA, CHAR, CHI_R, EDDY, EPS_FLAME, EPS_GAS, FACE_CLIP, FLESH, FLUID, FREEZE, GLOW, GRAVITY, H_CONV, LATENT, MELT, NOFLUID, O2_FACE, O2_PER_L, O2_RATIO, O2_RATIO_OIL, OIL, PLUME_REACH_M, PYRO, PYRO_OIL, SIGMA, SMOKE_EXT, SOLID, SOOT, SOOT_OIL, TICK_S, WATER, WOOD, GLOW_COLORS, GLOW_RED, ROPE, flame_temp, _TRANSMIT_ARR, _CSOLID_ARR, _DENS_ARR, _EMISS_ARR, _FC_ARR, _FDENS_ARR, _FEMISS_ARR, _FK_ARR, _FSKIN_DEPTH_ARR, _FSKIN_PATH_ARR, _FLK_ARR, _IGN_ARR, _KSOLID_ARR, _SKIN_DEPTH_ARR, _SKIN_PATH_ARR,
+from .materials import (AIR, AIR_C, AMBIENT, ASH, BOIL, boil_shift, BURN_AREA, CHAR, CHI_R, EDDY, EPS_FLAME, EPS_GAS, FACE_CLIP, FLESH, FLUID, FREEZE, GLOW, GRAVITY, H_CONV, LATENT, MELT, NOFLUID, O2_FACE, O2_PER_L, O2_RATIO, O2_RATIO_OIL, OIL, PLUME_REACH_M, PYRO, PYRO_OIL, SIGMA, SMOKE_EXT, SOLID, SOOT, SOOT_OIL, TICK_S, WATER, WOOD, GLOW_COLORS, GLOW_RED, ROPE, flame_temp, _TRANSMIT_ARR, _CSOLID_ARR, _DENS_ARR, _EMISS_ARR, _FC_ARR, _FDENS_ARR, _FEMISS_ARR, _FK_ARR, _FSKIN_DEPTH_ARR, _FSKIN_PATH_ARR, _FLK_ARR, _IGN_ARR, _KSOLID_ARR, _SKIN_DEPTH_ARR, _SKIN_PATH_ARR,
                         _EMISS_FILM_ARR, _HNAT_ARR, NMAT_PAD, SKIN_T)
 from . import heatmix as _heatmix
+from . import matterchange as _MC
+from . import shapeclass as _shape
+
+
+def _to_gas(gas_heat, at):
+    """The destination of the heat a burning cell's leaving matter takes (matterchange `to=`): the burn's own
+    gas-heat field, which the flame shares among the open cells beside it."""
+    def put(joules):
+        gas_heat[at] += joules
+    return put
 
 
 def _count_nb(mask):
@@ -89,6 +99,7 @@ _FOURSIG = np.float32(4.0 * SIGMA)
 _FILM_ID = np.where(_HNAT_ARR > 0, np.arange(NMAT_PAD), 0).astype(np.uint16)
 _FILM_OV = overlay_table([{"hnat": float(_HNAT_ARR[m])} if _HNAT_ARR[m] > 0 else {}
                           for m in range(1, NMAT_PAD)])      # row 0 is the default row
+
 RISE_MAX = 0.5                   # the most of its gas a cell hands up in a tick:
                                  # half, where it and the cell above are even
 
@@ -201,9 +212,89 @@ def _hboil(h, tw, tl, es, el, e, foursig, k0):
     return _hboil_t(h, tw, tl, es, el, e, foursig, k0, _F_BOIL)
 
 
+# THE CONVECTION LAW (audit F12). A surface in gas loses heat by natural convection, by forced
+# convection when the gas moves, and by both when it does both. h = (h_nat^3 + h_forced^3)^(1/3)
+# is Churchill and Usagi's blend (1972, one correlation for two limits), which is the standard way to
+# join a buoyant and a driven film. The film values are for air near 300 K (k = 0.026 W/mK,
+# nu = 1.5e-5 m2/s, Pr = 0.71); their drift with temperature is not followed (u).
+#   natural, laminar:   h = C (dT / L)^(1/4), C = 1.42 vertical plate, 1.32 hot face up or cold face
+#                       down, 0.59 hot face down or cold face up (Holman, Heat Transfer, the simplified
+#                       equations for air at one atmosphere, table 7-2);
+#   natural, turbulent: h = 1.52 dT^(1/3) up-facing hot plate, 0.95 dT^(1/3) vertical (same table); a
+#                       face that sits below hotter air or above colder air has no turbulent branch
+#                       (the gas is stable on it);
+#   forced: h = (k / L) c Re^m Pr^(1/3), Re = u L / nu, with (c, m) = (0.664, 0.5) a flat plate,
+#           laminar (Pohlhausen), (0.683, 0.466) a rod across the flow (Hilpert), (0.6, 0.5) a grain
+#           (Ranz and Marshall without the still-air term, which the natural branch holds).
+# L is the shape class's own length (shapeclass), u the gas speed in the cell beside the face.
+KAIR, NUAIR, PR3 = 0.026, 1.5e-5, 0.8920            # PR3 = 0.71 ** (1/3)
+NAT_VERT, NAT_VERT_T = 1.42, 0.95
+NAT_UP, NAT_UP_T, NAT_DOWN = 1.32, 1.52, 0.59
+FORCED_C = np.array([0.664, 0.664, 0.683, 0.6])      # by shape class: none, slab, rod, powder
+FORCED_M = np.array([0.5, 0.5, 0.466, 0.5])
+
+
+@njit(cache=True)
+def _hconv(dT, L, axis, up, cls, spd, fc, fm):
+    """The surface coefficient of one face, W/m2K, in float64 (the numpy law calls this very function, so
+    the two laws agree to the bit). `dT` = surface minus gas (K), `L` m, `axis` of the face normal (2 is
+    vertical), `up` the surface faces up (the gas is above it), `cls` the shape class, `spd` the gas
+    speed beside it (m/s), `fc`/`fm` the forced tables."""
+    d = abs(dT)
+    if L < 1.0e-3:
+        L = 1.0e-3
+    if axis < 2:
+        c = NAT_VERT
+        ct = NAT_VERT_T
+    elif (dT > 0.0) == up:
+        c = NAT_UP
+        ct = NAT_UP_T
+    else:
+        c = NAT_DOWN
+        ct = 0.0
+    hn = c * math.sqrt(math.sqrt(d / L))
+    ht = ct * np.cbrt(d)
+    if ht > hn:
+        hn = ht
+    if spd <= 0.0:
+        return hn
+    hf = KAIR / L * fc[cls] * math.pow(spd * L / NUAIR, fm[cls]) * PR3
+    return np.cbrt(hn * hn * hn + hf * hf * hf)
+
+
+_hconv_v = np.vectorize(_hconv, otypes=[np.float64], excluded=("fc", "fm"))
+
+
+def _hconv_np(dT, L, axis, up, cls, spd):
+    """`_hconv` over arrays (the plain law)."""
+    return _hconv_v(np.asarray(dT, np.float64), np.asarray(L, np.float64), axis, up,
+                    np.asarray(cls, np.int64), np.asarray(spd, np.float64), fc=FORCED_C, fm=FORCED_M)
+
+
+# THE TWO-BODY RELAXATION (audit F12). Two bodies of capacity Ca and Cc joined by a conductance g
+# approach each other as exp(-g dt (1/Ca + 1/Cc)), so a face moves  dT Ceff (1 - exp(-x)) with
+# Ceff = Ca Cc / (Ca + Cc), x = g dt / Ceff: exactly, for any x. The old law moved g dt dT, the first term
+# of that, and clipped it where x grew (FACE_CLIP). The factor (1 - exp(-x)) / x is a four-term series
+# below X_SERIES (its error, x^4/120, is under 1e-6 there) and the exponential above it.
+X_SERIES = 0.1
+
+
+@njit(cache=True)
+def _relax(x):
+    """(1 - exp(-x)) / x in float32 arithmetic for the series, float64 libm for the exponential."""
+    if x < np.float32(X_SERIES):
+        one = np.float32(1.0)
+        return one - x * (np.float32(0.5) - x * (np.float32(1.0 / 6.0) - x * np.float32(1.0 / 24.0)))
+    return np.float32((1.0 - math.exp(-np.float64(x))) / np.float64(x))
+
+
+_relax_v = np.vectorize(_relax, otypes=[np.float32])
+
+
 @njit(cache=True)
 def _face_heat(Ts, Tb, Csur, Ccor, k, hl, kind, lit, void, eps, af, bc, eff, qs, qc, dx, dt,
-               A, hconv, epsig, foursig, k0, clip, di, dj, dl, env, bz, ov, bp):
+               A, hconv, epsig, foursig, k0, clip, di, dj, dl, env, bz, ov, bp,
+               Lc, kcl, gsp, hgs, fcv, fmv):
     """One axis of `_law_conduct`'s face loop, compiled: every face visited
     once. `kind` is 0 for a solid cell, 1 for gas, 2 for liquid. The arithmetic
     follows the numpy law step for step, in float32 and in the same order, and
@@ -214,6 +305,11 @@ def _face_heat(Ts, Tb, Csur, Ccor, k, hl, kind, lit, void, eps, af, bc, eff, qs,
     `env` is a bit set (ENV_OVERLAY: `bz` and the table `ov` are live;
     ENV_BOIL: `bp` is live) and with `env` = 0, which is what every world has
     today, none of the four is read and the law is the one it always was.
+    THE SHAPE AND THE CONVECTION (wave 15 batch 3, lane 3d). `af` is the area factor of the face's own
+    axis (a shaped thing has a different one on each axis, shapeclass). `Lc`, `kcl` are each cell's
+    convection length and shape class, `gsp` the gas speed per cell when `hgs` (else not read), `fcv`
+    and `fmv` the forced-convection tables: a surface-to-gas face takes h from `_hconv` (`hconv` is
+    kept only for the signature). Every face moves by the exact two-body relaxation (`_relax`).
     Returns the flux across each face (J, from the lower cell to the higher),
     which the caller may keep."""
     nx, ny, nz = Ts.shape
@@ -314,7 +410,21 @@ def _face_heat(Ts, Tb, Csur, Ccor, k, hl, kind, lit, void, eps, af, bc, eff, qs,
                             if oid >= nrows:
                                 oid = 0
                         if oid == 0:
-                            g = (hconv + rad) * A * af[i, j, l] * af[i2, j2, l2]
+                            if ka == 1:         # the gas is below: the surface (the higher cell) faces down
+                                dts = tc - ta
+                                sp = zero
+                                if hgs:
+                                    sp = gsp[i, j, l]
+                                hcn = np.float32(_hconv(np.float64(dts), np.float64(Lc[i2, j2, l2]), dl * 2 + dj,
+                                                       False, kcl[i2, j2, l2], np.float64(sp), fcv, fmv))
+                            else:               # the surface (the lower cell) faces up
+                                dts = ta - tc
+                                sp = zero
+                                if hgs:
+                                    sp = gsp[i2, j2, l2]
+                                hcn = np.float32(_hconv(np.float64(dts), np.float64(Lc[i, j, l]), dl * 2 + dj,
+                                                       True, kcl[i, j, l], np.float64(sp), fcv, fmv))
+                            g = (hcn + rad) * A * af[i, j, l] * af[i2, j2, l2]
                         else:
                             hn = ov[oid, OV_HNAT]
                             hc = hconv
@@ -333,6 +443,8 @@ def _face_heat(Ts, Tb, Csur, Ccor, k, hl, kind, lit, void, eps, af, bc, eff, qs,
                 d = ta - tc
                 v = g * dt * d
                 cm = ca if ca < cc else cc
+                if cm > tiny:
+                    v = v * _relax(g * dt * (ca + cc) / (ca * cc))
                 ad = d if d >= zero else -d
                 lim = clip * cm * ad
                 if v < -lim:
@@ -986,10 +1098,12 @@ class _Surf:
 
 
 _GEO = weakref.WeakKeyDictionary()      # world -> its `_surface_geometry`
+_SHAPES = weakref.WeakKeyDictionary()   # world -> (key, its shapeclass.Table or None), out of the world too
 _FIRES = weakref.WeakKeyDictionary()    # world -> (tick, its fires and flames), kept
                                         # out of the world so a snapshot is not fat
 _GEO_FIELDS = ("mat", "smass", "fl", "fvol", "C", "solid", "wet", "gas", "n_out",
-               "n_gas", "af", "void", "has", "Cs", "Gsb", "Cb", "Csur", "Ccor")
+               "n_gas", "af", "void", "has", "Cs", "Gsb", "Cb", "Csur", "Ccor",
+               "afx", "afy", "afz", "Lc", "kcl")
 
 
 class HeatMixin:
@@ -1042,7 +1156,7 @@ class HeatMixin:
         for name in _GEO_FIELDS:
             setattr(u, name, getattr(geo, name)[sl])
         has = u.has
-        u.T = AMBIENT + self.E[sl] / u.C
+        u.T = self._T_of(self.E[sl], u.C)                      # a derived field: float32 (E may be float64)
         s = self._skin_field()[sl]
         u.Ts = np.where(has, u.T + s, u.T)
         u.Tb = np.where(has, u.T - s * u.Cs / np.where(has, u.Cb, f32(1.0)), u.T)
@@ -1069,6 +1183,9 @@ class HeatMixin:
         (tests/test_voxel.py checks it, tick by tick, on a burning world)."""
         C = self.heat_capacity()
         geo = _GEO.get(self)
+        tab = self._shape_table()           # None for a world with no shaped thing
+        if geo is not None and getattr(geo, "tab", None) is not tab:
+            geo = None                      # a thing was given a shape (or lost it): build afresh
         if geo is not None and geo.C is C:
             return geo
         mat, smass, fl, fvol = self.mat, self.smass, self.fl, self.fvol
@@ -1099,8 +1216,9 @@ class HeatMixin:
                 part = self._geo_cells(*(a.reshape(-1)[i] for a in
                                          (mat, smass, fl, fvol, C)), n_out, n_gas,
                                        self._char_field().reshape(-1)[i],
-                                       *(() if sc is None else
-                                         (sc.reshape(-1)[i], fc.reshape(-1)[i])))
+                                       *((None, None) if sc is None else
+                                         (sc.reshape(-1)[i], fc.reshape(-1)[i])),
+                                       tab=tab, at=i)
                 for name in _GEO_FIELDS:
                     if name not in ("mat", "smass", "fl", "fvol", "C"):
                         getattr(geo, name).reshape(-1)[i] = part[name]
@@ -1113,6 +1231,7 @@ class HeatMixin:
                 geo.C = C
                 return geo
         u = _Surf()
+        u.tab = tab
         # the matter fields are the world's own arrays, which change in place:
         # keep copies, so a slice of them taken later is of THIS state
         u.mat, u.smass, u.fl, u.fvol = mat.copy(), smass.copy(), fl.copy(), fvol.copy()
@@ -1121,14 +1240,65 @@ class HeatMixin:
             u.sc, u.fc = sc.copy(), fc.copy()
         part = self._geo_cells(mat, smass, fl, fvol, C, _count_nb(mat == AIR),
                                _count_nb((mat == AIR) & (fvol <= FILM * self.cap)),
-                               self._char_field(), sc, fc)
+                               self._char_field(), sc, fc, tab=tab)
         for name, a in part.items():
             setattr(u, name, a)
         _GEO[self] = u
         return u
 
+    shape_decl = None        # F11: {thing id: dict(thick, width, length, normal, cls)} (declare_shape)
+
+    def declare_shape(self, eid, thick=None, width=None, length=None, normal=None, cls=None):
+        """Tell the heat law the real geometry of thing `eid` (shapeclass). Anything left None is read
+        from the thing's thin record, or from its cells. `normal` is the plate's broad-face normal (a
+        vector, any length), `cls` shapeclass.SLAB, ROD or POWDER."""
+        if self.shape_decl is None:
+            self.shape_decl = {}
+        self.shape_decl[int(eid)] = dict(thick=thick, width=width, length=length, normal=normal, cls=cls)
+        _SHAPES.pop(self, None)
+
+    def _shape_table(self):
+        """The shaped things of this world as a `shapeclass.Table`, or None. Costs one attribute read in a
+        world that has no thin record and no declaration (the common one)."""
+        recs = getattr(self, "records", None)
+        if self.shape_decl is None and (recs is None or not recs.n):
+            return None
+        key = (id(recs), 0 if recs is None else (recs.n, recs.next_rid),
+               0 if self.shape_decl is None else repr(sorted(self.shape_decl.items(), key=lambda kv: kv[0])),
+               self._thing_gen)
+        c = _SHAPES.get(self)
+        if c is not None and c[0] == key:
+            return c[1]
+        tab = _shape.build_table(self)
+        _SHAPES[self] = (key, tab)
+        return tab
+
+    def _gas_speed(self, sl):
+        """The gas speed (m/s) in each cell of `sl` from the gas flow's face speeds, or None when the gas
+        is still (no flow state, or none above its rest speed): the forced-convection input."""
+        st = self.__dict__.get("_gf")
+        if st is None or st["tick"] < self.tick - 1 or st["shape"] != self.shape:
+            return None
+        cs = self._CS
+        sp2 = None
+        for ax, u_ in enumerate(st["u"]):
+            lo = [slice(None)] * 3
+            hi = [slice(None)] * 3
+            lo[ax], hi[ax] = slice(None, -1), slice(1, None)
+            m = 0.5 * (np.abs(u_[tuple(lo)]) + np.abs(u_[tuple(hi)]))          # the coarse cell's mean face speed
+            sp2 = m * m if sp2 is None else sp2 + m * m
+        if sp2 is None or float(sp2.max()) < 1e-4:
+            return None
+        up = np.sqrt(sp2).astype(np.float32)
+        for ax in range(3):
+            up = np.repeat(up, cs, ax)
+        up = up[:self.shape[0], :self.shape[1], :self.shape[2]]
+        if up.shape != tuple(self.shape):
+            return None
+        return np.ascontiguousarray(up[sl])
+
     def _geo_cells(self, mat, smass, fl, fvol, C, n_out, n_gas, chd=None,
-                   scomp=None, fcomp=None):
+                   scomp=None, fcomp=None, tab=None, at=None):
         """`_surface_geometry`'s numbers for a set of cells, from each cell's
         own fields and its open-neighbour counts. Every step is cell by cell,
         so it gives the same bits for a whole world or for a list of cells.
@@ -1160,6 +1330,11 @@ class HeatMixin:
         fill = np.clip(smass / np.maximum(dens_s * self.vox_l, 1e-9), 0.0, 1.0)
         af = np.where(solid, np.sqrt(fill), f32(1.0)).astype(np.float32)
         void = np.where(solid, f32(1.0) - fill, f32(0.0)).astype(np.float32)
+        Lc = np.full(af.shape, dx, np.float32)           # the convection length, m (shapeclass)
+        kcl = np.zeros(af.shape, np.uint8)               # the shape class
+        afx = afy = afz = None
+        if tab is not None:
+            afx, afy, afz, af, Lc, kcl = self._shaped_cells(tab, mat, fill, solid, af, Lc, kcl, n_out, dx, at)
         fmass = fvol * dens_f
         n_open = np.where(solid, n_out, np.where(wet, n_gas, 0))
         depth = np.where(solid, depth_s, depth_f)
@@ -1179,8 +1354,57 @@ class HeatMixin:
         Cb = C - Cs
         return {"solid": solid, "wet": wet, "gas": gas, "n_out": n_out, "n_gas": n_gas,
                 "af": af, "void": void, "has": has, "Cs": Cs,
+                "afx": af if afx is None else afx, "afy": af if afy is None else afy,
+                "afz": af if afz is None else afz, "Lc": Lc, "kcl": kcl,
                 "Gsb": np.where(has, g, z).astype(np.float32), "Cb": Cb,
                 "Csur": np.where(has, Cs, C), "Ccor": np.where(has, Cb, C)}
+
+    def _shaped_cells(self, tab, mat, fill, solid, af, Lc, kcl, n_out, dx, at):
+        """The cells of a thing with a known shape (shapeclass) get an area factor of their own on each
+        axis, a convection length and a shape class; `af`, which the laws that do not know axes use
+        (radiation to the room, burning, the skin's area), becomes the factor that makes `n_out * af` the
+        real exposed area: the sum of the axis factors over the faces that are open. Every other cell
+        keeps what it had."""
+        f32 = np.float32
+        eid = self.eid
+        shaped = solid & (fill < 1.0)
+        if at is None:                                   # a block of the world, in its own order
+            pos = np.flatnonzero(shaped.reshape(-1))
+            e = eid.reshape(-1)[pos]
+        else:                                            # a list of flat cells of the world
+            hit = np.flatnonzero(shaped)
+            pos = np.asarray(at)[hit]
+            e = eid.reshape(-1)[pos]
+            shaped = hit
+        fx, fy, fz, L, cls = _shape.cell_shape(tab, e, fill.reshape(-1)[pos] if at is None else fill[shaped], dx)
+        keep = cls != _shape.NONE
+        afx, afy, afz = af.copy(), af.copy(), af.copy()
+        Lc, kcl, af = Lc.copy(), kcl.copy(), af.copy()
+        if not keep.any():
+            return afx, afy, afz, af, Lc, kcl
+        pos, fx, fy, fz, L, cls = pos[keep], fx[keep], fy[keep], fz[keep], L[keep], cls[keep]
+        ix, iy, iz = np.unravel_index(pos, self.shape)
+        opened = np.zeros((3, len(pos)))
+        for axis, ax_ in enumerate((ix, iy, iz)):
+            for d in (-1, 1):
+                c = [ix, iy, iz]
+                c[axis] = ax_ + d
+                ok = (c[axis] >= 0) & (c[axis] < self.shape[axis])
+                nb = tuple(np.where(ok, a, 0) for a in c)
+                opened[axis] += ok & (self.mat[nb] == AIR)
+        tot = opened.sum(axis=0)
+        eff = (fx * opened[0] + fy * opened[1] + fz * opened[2]) / np.maximum(tot, 1.0)
+        eff = np.where(tot > 0, eff, (fx + fy + fz) / 3.0)
+        if at is None:
+            flat = lambda a: a.reshape(-1)
+            for arr, v in ((afx, fx), (afy, fy), (afz, fz), (af, eff), (Lc, L), (kcl, cls)):
+                flat(arr)[pos] = v.astype(arr.dtype)
+        else:
+            # `pos` indexes the world; the arrays are the cell list, in the order of `at`
+            where = np.searchsorted(np.asarray(at), pos)
+            for arr, v in ((afx, fx), (afy, fy), (afz, fz), (af, eff), (Lc, L), (kcl, cls)):
+                arr[where] = v.astype(arr.dtype)
+        return afx, afy, afz, af, Lc, kcl
 
     def _mix_skin(self, ids, rho, c, k, scale, depth, path):
         """The skin depth and path (SKIN_T) of the cells that hold a mix, from
@@ -1569,7 +1793,8 @@ class HeatMixin:
         TICK_S. What a face is decides its law:
           solid | solid   conduction, k the harmonic mean of the two halves (H9),
                           plus radiation across the gaps of a partly filled cell
-          gas | gas       still air, plus the eddies of hot air (EDDY)
+          gas | gas       still air, plus the eddies of hot air (EDDY) while the gas flow is off (with it on,
+                      the convection is the flow's, gasflow.py)
           liquid | liquid the liquid's own k
           solid | gas     free convection H_CONV, plus the radiation of hot gas
           liquid | gas    onto a cooler surface (EPS_GAS)
@@ -1595,10 +1820,14 @@ class HeatMixin:
         sc, fc = self._mix_window(sl)
         k = np.where(solid, _mix_pick(self.mixes, "k", _KSOLID_ARR[mat], sc),
                      _mix_pick(self.mixes, "k", _FLK_ARR[fl], fc))
-        ref = self._rest_ref(sl)       # cold (T8): warm against the cell's own rest
-        eddy = (f32(0.0) if self.gas_momentum else f32(1000.0 * AIR_C / EDDY)) * np.maximum(
-            T - AMBIENT if ref is None else T - (AMBIENT + ref), 0.0)
-        k = np.where(gas, _KSOLID_ARR[AIR] + eddy, k).astype(np.float32)
+        if self.gas_flow:
+            k = np.where(gas, _KSOLID_ARR[AIR], k).astype(np.float32)   # still air: the flow carries the rest
+        else:
+            # gas flow off (3r): the old eddy conductivity of hot air stands in for the convection
+            ref = self._rest_ref(sl)       # cold (T8): warm against the cell's own rest
+            eddy = (f32(0.0) if self.gas_momentum else f32(1000.0 * AIR_C / EDDY)) * np.maximum(
+                T - AMBIENT if ref is None else T - (AMBIENT + ref), 0.0)
+            k = np.where(gas, _KSOLID_ARR[AIR] + eddy, k).astype(np.float32)
         h_liq = _FK_ARR[fl]
         eps = _mix_pick(self.mixes, "eps", self._emiss_table()[mat], sc)
         eps = self._eps_over(eps, sl)                    # T3: what is on the faces
@@ -1608,10 +1837,15 @@ class HeatMixin:
         # gas cooler than itself)
         lit = np.where(solid, (Ts >= _IGN_ARR[mat]) & (u.smass > 0),
                        (fl == OIL) & (Ts >= FLUID[OIL][3]))
-        af = u.af
+        afd = (u.afx, u.afy, u.afz)                      # the area factor of a face of each axis (shapeclass)
+        Lc, kcl = u.Lc, u.kcl
+        gsp = self._gas_speed(sl)                        # the gas speed per cell, None when the gas is still
+        hgs = gsp is not None
+        if gsp is None:
+            gsp = np.zeros((1, 1, 1), np.float32)
         void = self._cavity_view(u.void, dx)             # what a pore looks onto
-        qs = np.zeros(E.shape, np.float32)               # into skins
-        qc = np.zeros(E.shape, np.float32)               # into cores
+        qs = np.zeros(E.shape, E.dtype)                  # into skins (the dtype of E: float64 sums exactly)
+        qc = np.zeros(E.shape, E.dtype)                  # into cores
         bc = wet & (fl == WATER)                         # water: the boiling curve
         eff = self._effusivity(solid, mat, fl, sc, fc) if bc.any() else None
         if eff is None:
@@ -1627,15 +1861,17 @@ class HeatMixin:
         if self.fused and HAVE_NUMBA:
             kind = np.where(solid, 0, np.where(gas, 1, 2)).astype(np.uint8)
             for di, dj, dl in ((1, 0, 0), (0, 1, 0), (0, 0, 1)):
-                fq = _face_heat(Ts, Tb, u.Csur, u.Ccor, k, h_liq, kind, lit, void, eps, af,
+                fq = _face_heat(Ts, Tb, u.Csur, u.Ccor, k, h_liq, kind, lit, void, eps, afd[dj + 2 * dl],
                                 bc, eff, qs, qc, dx, dt, A, f32(H_CONV), _EPSIG, _FOURSIG, _K0,
-                                f32(FACE_CLIP), di, dj, dl, env.env, env.bz, env.ov, env.bp)
+                                f32(FACE_CLIP), di, dj, dl, env.env, env.bz, env.ov, env.bp,
+                                Lc, kcl, gsp, hgs, FORCED_C, FORCED_M)
                 if env.ff:
                     flux.append(fq)
         for axis in (range(3) if not (self.fused and HAVE_NUMBA) else ()):
             a = [slice(None)] * 3; b = [slice(None)] * 3
             a[axis], b[axis] = slice(None, -1), slice(1, None)
             a, b = tuple(a), tuple(b)
+            af = afd[axis]
             sa, sb = solid[a], solid[b]
             ga, gb = gas[a], gas[b]
             wa, wb = wet[a], wet[b]
@@ -1692,18 +1928,33 @@ class HeatMixin:
                 burns = np.where(ga, lit[b], lit[a])
                 rad = np.where(gas_hot & ~burns, _EPSIG * (tk_a * tk_a + tk_c * tk_c)
                                * (tk_a + tk_c), 0.0)
+                # the surface film (`_hconv`): the surface is the cell that is not gas; it faces up when
+                # the gas is above it (the gas is the higher cell)
+                hca = np.zeros(G.shape, np.float32)
+                hca[sg] = _hconv_np(np.where(ga, Tc - Ta, Ta - Tc)[sg], np.where(ga, Lc[b], Lc[a])[sg],
+                                    axis, (~ga)[sg], np.where(ga, kcl[b], kcl[a])[sg],
+                                    (np.where(ga, gsp[a], gsp[b])[sg] if hgs else 0.0))
                 if not env.overlay:
                     G = np.where(sg, np.where(gas_hot & burns, f32(0.0),
-                                              (H_CONV + rad) * A * af[a] * af[b]), G)
+                                              (hca + rad) * A * af[a] * af[b]), G)
                 else:                                    # the surface cell's overlay (BH2, BH3)
                     oid = ids_np(np.where(ga, env.bz[b], env.bz[a]), env.ov.shape[0])
                     hc, radw = film_np(env.ov, oid, Ta - Tc, H_CONV, rad)
+                    hc = np.where(oid == 0, hca, hc)
                     Ga = (hc + radw) * A * af[a] * af[b]
                     Ga = np.where(oid != 0, exchange_np(
                         Ga, env.ov, oid, A * af[a] * af[b]), Ga)
                     G = np.where(sg, np.where(gas_hot & burns, f32(0.0), Ga), G)
             d = Ta - Tc
             q = (G * dt * d).astype(np.float32)
+            cm = np.minimum(Ca, Cc)
+            okc = cm > f32(1e-12)
+            xr = G * dt * (Ca + Cc) / np.where(okc, Ca * Cc, f32(1.0))        # g dt / Ceff
+            fr = f32(1.0) - xr * (f32(0.5) - xr * (f32(1.0 / 6.0) - xr * f32(1.0 / 24.0)))
+            big = xr >= f32(X_SERIES)
+            if big.any():
+                fr[big] = _relax_v(xr[big])
+            q = np.where(okc, q * fr, q)
             lim = f32(FACE_CLIP) * np.minimum(Ca, Cc) * np.abs(d)
             q = np.clip(q, -lim, lim)
             if env.ff:
@@ -1734,8 +1985,9 @@ class HeatMixin:
         has = u.has
         if has.any():
             Cs_, Cb_ = np.where(has, u.Cs, f32(1.0)), np.where(has, u.Cb, f32(1.0))
-            ts = Ts + (qs - loss) / Cs_
-            tb = Tb + qc / Cb_
+            dts = (qs - loss).astype(Ts.dtype)               # the derived fields keep the temperature's dtype
+            ts = Ts + dts / Cs_
+            tb = Tb + qc.astype(Tb.dtype) / Cb_
             gap = (ts - tb) * np.exp(-env.gsb(u, dx) * dt * (1.0 / Cs_ + 1.0 / Cb_))
             skin[...] = np.where(has, gap * Cb_ / u.C, 0.0)
         else:
@@ -1841,13 +2093,6 @@ class HeatMixin:
         carried, one array per axis, signed from the lower cell to the higher.
         Nothing to do by default; a reader must write nothing back."""
 
-    def _rest_ref(self, sl):
-        """THE SEAM for the eddy term's reference (conduct, gas | gas): the K
-        above 20 C that a gas cell's warmth is measured against, per cell of
-        `sl`, or None for the fixed ambient (the old law). Cold (T8) gives each
-        cell its own rest: the outside air for outdoor cells."""
-        return None
-
     def _radiated(self, gone):
         """THE SEAM after the radiation of a surface is taken: `gone` is the
         float64 joules that actually left the cells of the box (already in
@@ -1883,6 +2128,22 @@ class HeatMixin:
         loss = (e * f32(SIGMA) * A * af * u.n_gas * dt * fourth)      # ambient
         lim = f32(FACE_CLIP) * u.Csur * np.abs(Ts - AMBIENT)
         return np.where(rad_from, np.clip(loss, -lim, lim), 0.0).astype(np.float32)
+
+    def _law_outdoors(self, sl=None):
+        """THE SEAM for the weather, called after conduction in a tick that has heat in
+        it. With the gas flow on the buoyant rise is the flow's (gasflow.py) and the open
+        top of the world its open sky: nothing here by default; cold (T8) relaxes the outdoor
+        air to the outside and heats the deep ground. With the flow OFF (the default, 3r) the
+        old `_law_rise` is the law of the rising heat."""
+        if not self.gas_flow:
+            self._law_rise(sl)
+
+    def _rest_ref(self, sl):
+        """THE SEAM for the eddy term's reference (conduct, gas | gas): the K
+        above 20 C that a gas cell's warmth is measured against, per cell of
+        `sl`, or None for the fixed ambient (the old law). Cold (T8) gives each
+        cell its own rest: the outside air for outdoor cells."""
+        return None
 
     def _law_rise(self, sl=None):
         """Buoyancy: hot gas rises. A hot air voxel hands much of its excess heat to the
@@ -1949,6 +2210,7 @@ class HeatMixin:
         v = np.sqrt(GRAVITY * dx * np.maximum(dT, 0.0) / (T_above + 273.15))
         return np.minimum(v * (TICK_S / dx), RISE_MAX)
 
+
     def _gas_access(self):
         """Fire breathes: a voxel can only burn with gas nearby — itself or a neighbor
         that is open air not drowned in fluid. A water blanket or a full seal SMOTHERS
@@ -2006,7 +2268,7 @@ class HeatMixin:
         dE = ml * LATENT                              # taken from the skin node
         self.E[at] -= dE.astype(np.float32)
         skin[at] -= (dE / Cs * Cb / C).astype(np.float32)
-        self.fvol[at] -= ml.astype(np.float32)
+        self.fvol[at] -= ml
         self.p_add[at] += (ml * 0.1).astype(np.float32)
         dry = (self.fl == WATER) & (self.fvol <= 0.01)
         if ok is not None:
@@ -2226,7 +2488,7 @@ class HeatMixin:
             if m in (WOOD, FLESH, ROPE):                     # the char it leaves grows
                 chd[w] += (dm / (dens * 1000.0 * np.maximum(area, 1e-9))   # inward as the
                            / (1.0 - CHAR_YIELD)).astype(np.float32)        # fuel is lost
-            self.smass[w] -= dm.astype(np.float32)
+            self.smass[w] -= dm
             self.E[w] += to_skin.astype(np.float32)
             skin[w] += np.where(has[w], to_skin * (1.0 / Cnode[w] - 1.0 / C[w]),
                                 0.0).astype(np.float32)
@@ -2245,23 +2507,27 @@ class HeatMixin:
                                   & (sm < 0.18 * dens * self.vox_l) & (sm > 0)]
                     if ok_flat is not None:
                         charring = charring[ok_flat[charring]]
-                    self.mat[np.unravel_index(charring, self.shape)] = CHAR
-                    chd[np.unravel_index(charring, self.shape)] = 0.0    # (it IS char now)
+                    cm_ = np.unravel_index(charring, self.shape)
+                    _MC.matter_change(self, cm_, mat=CHAR, cause="chars",     # the char keeps its temperature;
+                                      to=_to_gas(gas_heat, cm_))              # the capacity it gave up warms the gas
+                    chd[cm_] = 0.0                                          # (it IS char now)
                 else:
                     charring = ((self.mat == m) & (Tsur >= ign)
                                 & (self.smass < 0.18 * dens * self.vox_l)
                                 & (self.smass > 0))
                     if ok_s is not None:
                         charring &= ok_s
-                    self.mat[charring] = CHAR                # black forever, embers
+                    _MC.matter_change(self, charring, mat=CHAR, cause="chars",   # black forever, embers
+                                      to=_to_gas(gas_heat, charring))
                     chd[charring] = 0.0
             gone = (self.mat == m) & (self.smass < 0.05 * dens * self.vox_l)
             if ok_s is not None:
                 gone &= ok_s
-            self.mat[gone] = ASH                             # ...becomes gas + a little ash
             chd[gone] = 0.0
             self.smoke[gone] += self.smass[gone] * 0.5
-            self.smass[gone] *= 0.5
+            _MC.matter_change(self, gone, mat=ASH, smass=self.smass[gone] * 0.5,   # ...becomes gas + a little ash;
+                              cause="burns out", book_mass=False,                  # the half that leaves takes its
+                              to=_to_gas(gas_heat, gone))                          # heat to the gas beside it
         if licking.any():
             self._flame_reach(lick, licking, gas_heat, u, Tsur, Cnode, C)
         ign, heat, rate = FLUID[OIL][3], FLUID[OIL][4], FLUID[OIL][5]
@@ -2290,7 +2556,12 @@ class HeatMixin:
             area = np.full(len(health), A)                   # a pool burns at its top
             # a pool boils off as fast as its flame heats its skin; the
             # ceiling only holds back a smear too thin to have a skin
-            boil = np.minimum((Tsur[o] - ign) * Cnode[o] / L_g, self.fvol[o] * dens)
+            # the skin liquid is what boils: it leaves at the boiling point, and the heat the skin holds above
+            # that point pays for BOTH the latent heat and the warming of the liquid that leaves from 20 C
+            # (lane 3h: the warming used to be drawn from the cell's MEAN, which the flame never refilled, so
+            # the pool's mean fell to -100 C under a 20 kW flame; the writer of that negative E)
+            L_eff = L_g + c_oil * (ign - AMBIENT)
+            boil = np.minimum((Tsur[o] - ign) * Cnode[o] / L_eff, self.fvol[o] * dens)
             want = np.minimum(boil, rate * area * dt * f)
             dg = ration(o, O2_RATIO_OIL, want, area, health)
             # and a liquid cannot pass its boiling point: what the heat boils
@@ -2303,17 +2574,17 @@ class HeatMixin:
             fb = np.minimum(q_fl * area * dt * f, (1.0 - CHI_R) * rel)
             to_skin = fb - (dg + vap) * L_g
             # what leaves, burned or not, takes the warmth it had as liquid at
-            # the point it boils at; it is the pool's liquid that grows less,
-            # so that warmth comes out of the whole cell, not its skin
+            # the point it boils at; it left from the skin, so that warmth comes
+            # out of the skin node with the latent heat (see `boil`)
             sens = (dg + vap) * c_oil * (ign - AMBIENT)
             if dg.any():
                 tm = float(flame_temp(heat, O2_RATIO_OIL, float((health * dg).sum() / dg.sum())))
                 t_flame = tm if t_flame is None else max(t_flame, tm)
             burnt[o] = (dg * heat).astype(np.float32)
-            self.fvol[o] -= ((dg + vap) / dens).astype(np.float32)
+            self.fvol[o] -= (dg + vap) / dens
             self.E[o] += (to_skin - sens).astype(np.float32)
-            skin[o] += np.where(has[o], to_skin * (1.0 / Cnode[o] - 1.0 / C[o])
-                                + sens / C[o], 0.0).astype(np.float32)
+            skin[o] += np.where(has[o], (to_skin - sens) * (1.0 / Cnode[o] - 1.0 / C[o]),
+                                0.0).astype(np.float32)
             gas_heat[o] += (1.0 - CHI_R) * rel - fb + sens + vap * L_g
             self.smoke[o] += vap
             radiated += float((CHI_R * rel).sum())
@@ -2547,7 +2818,7 @@ class HeatMixin:
         T, C = self.T(), self.heat_capacity()
         # pressure raises the boiling point (the pressure-cooker effect, stolen as
         # DESIGN from the sandbox lineage): a sealed hot room boils water later
-        boil_at = BOIL + (1.0 * np.clip(self._upcell(self.pcell), 0.0, 18.0)
+        boil_at = BOIL + (boil_shift(self._upcell(self.pcell), self.gas_flow)
                           if self.pcell is not None else 0.0)
         w = (self.fl == WATER) & (self.fvol > 0) & (T > boil_at)
         if ok is not None:
@@ -2555,15 +2826,14 @@ class HeatMixin:
         if w.any():
             boil_g = np.minimum(self.fvol[w], (T[w] - boil_at[w] if self.pcell is not None
                                                else T[w] - BOIL) * C[w] / LATENT)
-            self.fvol[w] -= boil_g
-            self.E[w] -= boil_g * LATENT
+            _MC.matter_change(self, w, fvol=self.fvol[w] - boil_g,       # the water that boils away
+                              extra_J=-boil_g * LATENT, cause="boils")   # takes its latent heat
             self.p_add[w] += boil_g * 0.1                # steam pushes (gently — an
                                                          # open puddle is no boiler)
             dry = (self.fl == WATER) & (self.fvol <= 0.01)
             if ok is not None:
                 dry &= ok
-            self.fl[dry] = NOFLUID
-            self.fvol[dry] = 0.0
+            _MC.matter_change(self, dry, fl=NOFLUID, fvol=0.0, cause="boils dry")
             self.fpot[dry] = 0.0
 
     def _law_melt(self):
@@ -2597,10 +2867,9 @@ class HeatMixin:
                 w &= ok
             if w.any():
                 dm = np.minimum(self.smass[w], (T[w] - mt) * C[w] / lat)
-                self.smass[w] -= dm
-                self.E[w] -= dm * lat
-                self.fl[w] = fl_id
-                self.fvol[w] += dm / FLUID[fl_id][0]
+                _MC.matter_change(self, w, smass=self.smass[w] - dm, fl=fl_id,        # the melt stays in the cell
+                                  fvol=self.fvol[w] + dm / FLUID[fl_id][0],           # at the cell's temperature;
+                                  extra_J=-dm * lat, cause="melts")                   # the latent heat is spent
                 gone = (self.mat == m) & (self.smass <= 0.01)
                 if ok is not None:
                     gone &= ok
@@ -2619,14 +2888,12 @@ class HeatMixin:
             if w.any():
                 g = np.minimum(self.fvol[w] * FLUID[fl_id][0],
                                (mt - 2.0 - T[w]) * C[w] / lat)
-                self.fvol[w] -= g / FLUID[fl_id][0]
-                self.E[w] += g * lat
-                self.mat[w] = m
-                self.smass[w] += g
+                _MC.matter_change(self, w, mat=m, smass=self.smass[w] + g,          # the solid sets where it lies,
+                                  fvol=self.fvol[w] - g / FLUID[fl_id][0],        # at the cell's temperature,
+                                  extra_J=g * lat, cause="sets")                  # and gives its latent heat back
                 dry = (self.fl == fl_id) & (self.fvol <= 0.01)
                 if ok is not None:
                     dry &= ok
-                self.fl[dry] = NOFLUID
-                self.fvol[dry] = 0.0
+                _MC.matter_change(self, dry, fl=NOFLUID, fvol=0.0, cause="sets dry")
                 self._defer("sets", target=("mat", int(m)),
                           data=(("cells", int(w.sum())),), text="")

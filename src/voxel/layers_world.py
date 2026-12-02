@@ -114,10 +114,15 @@ class LayersMixin:
         dx = 0.1 * self.scale
         conc = smoke_c * (1000.0 / self.vox_l)               # smoke units per m3
         E, C = self.E, self.heat_capacity()           # T = AMBIENT + E/C, read where needed
+        skin = self._skin_field()
         def temp(x, y, z):
-            # clipped to where the film-temperature viscosity law is defined (a cell left
-            # with a stray negative E would otherwise give a NaN speed and a NaN smoke field)
-            return np.clip(AMBIENT + E[x, y, z].astype(np.float64) / C[x, y, z], -150.0, 5000.0)
+            # The temperature a face law reads is the SURFACE temperature: the cell's mean plus the skin
+            # node's excess (heat._skin_field). No clip (audit F3, lane 3h; was the crutch layers.temp_clip).
+            # The clip hid a negative mean E in the oil pool that boils under a flame (the latent heat is
+            # drawn from the cell mean while the flame's heat lands in the skin: heat._burn_cells, reported
+            # in the lane 3h report); the wall that the soot meets there is at its skin temperature, not at
+            # -100 C. A cell below absolute zero is a writer's bug and is left to show.
+            return AMBIENT + E[x, y, z].astype(np.float64) / C[x, y, z] + skin[x, y, z]
         Tg = temp(cx, cy, cz)
         v_s = LL.stokes_velocity(D_SOOT, RHO_SOOT)
         hosts, faces, owner, vds = [], [], [], []

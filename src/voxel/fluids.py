@@ -5,6 +5,7 @@ import weakref
 import numpy as np
 from .kernels import HAVE_NUMBA, njit
 from .woodwater import WoodWaterMixin
+from . import matterchange as _MC
 from .materials import (ACID, AIR, AMBIENT, BLOOD, BOIL, CHAR, FLUID, GRAVITY, MIRON, MLEAD, MTIN, NMAT, NMAT_PAD,
                         NOFLUID, OIL, REACTIONS, ROPE, SOLID, TICK_S, WATER, WEAK_ACID, WOOD, _CSOLID_ARR, _FDENS_ARR,
                         _FLIDS, _MIXHEAT, _RATE_PTS, _REACTIVE, _SKIN_DEPTH_ARR, MISCIBLE)
@@ -28,6 +29,12 @@ from .materials import (ACID, AIR, AMBIENT, BLOOD, BOIL, CHAR, FLUID, GRAVITY, M
 #     changed before it, so a world where none can act at the start is a world
 #     where none acts at all.
 #
+# THE TYPE OF MASS AND FLUID (owner EA6 extension, wave 15 follow-up F4). smass and fvol are float64, so
+# every cast below that used to round to float32 now keeps the whole number (`_F`). The float32 rounding
+# booked as "f32" before is gone; what is still booked is the rounding of float64 itself (~1e-16 relative).
+_F = np.float64
+
+
 # EXACT, NOT NEAR. The numbers must come out as numpy's scalar arithmetic gives
 # them, which is not always what a compiled loop would give by default: a
 # float32 cell times a Python float stays float32 (NumPy 2), a float32 and a
@@ -125,7 +132,7 @@ def _tables():
         has[f], mhn[f] = True, len(p_at)
         mhp[f, :len(p_at)], mhq[f, :len(q_at)] = p_at, q_at
     return (mixt, fd, fc, fv, sch, has, mhp, mhq, mhn,
-            np.asarray(_FDENS_ARR, np.float32))
+            np.asarray(_FDENS_ARR, np.float64))
 
 
 @njit(cache=True)
@@ -156,6 +163,31 @@ def _interp(x, xp, fp, n):
     return r
 
 
+def _addE(E, i, d, rounded):
+    """E[i] += d, the way numpy does it for E's own dtype (the compiled kernels below call this). A float32
+    E takes `E[i] + float32(d)`, as the kernels always did (the Python path's `E[i] += d` rounds the same way for
+    the cases the tests hold); a float64 E (the owner's EA6) takes the whole `d`, as `E[i] += d` does. Only
+    compiled code calls it. `rounded`: the Python amount was a numpy float32 (the flow law's float32 amount
+    makes the share, and so the heat that moves with it, a float32), so a float64 E is given float32(d)."""
+    raise NotImplementedError
+
+
+if HAVE_NUMBA:
+    from numba import types as _nbt
+    from numba.extending import overload as _overload
+
+    @_overload(_addE)
+    def _addE_ol(E, i, d, rounded):
+        if E.dtype == _nbt.float64:
+            def impl(E, i, d, rounded):
+                E[i] = E[i] + d             # fluid amounts are float64 now: nothing to round
+        else:
+            def impl(E, i, d, rounded):
+                E[i] = E[i] + np.float32(d)
+        return impl
+
+
+
 @njit(cache=True)
 def _move(src, dst, ml, ml32, fl, fvol, fpot, E, smass, mat, cap32, cab32, tb):
     """`FluidsMixin._move_fluid` on flat arrays. `ml32` says the amount was a
@@ -168,50 +200,53 @@ def _move(src, dst, ml, ml32, fl, fvol, fpot, E, smass, mat, cap32, cab32, tb):
         return
     # A source left with only dust (0.01 ml or less) sends that too, when the
     # destination has the room: dust is not thrown away (the ledger is exact).
-    rest = fvol[src] - np.float32(ml)
-    if rest > 0 and rest <= np.float32(0.01) and cap32 - fvol[dst] - np.float32(ml) >= rest:
+    rest = fvol[src] - _F(ml)
+    if rest > 0 and rest <= _F(0.01) and cap32 - fvol[dst] - _F(ml) >= rest:
         ml = np.float64(fvol[src])
     dens, c_f = fd[f], fc[f]
-    m32 = np.float32(ml)
+    m32 = _F(ml)
     # c_src: float32 all the way (a float32 times a Python float is float32)
-    c_src = (np.float32(smass[src]) * np.float32(sch[mat[src]])
-             + fvol[src] * np.float32(dens) * np.float32(c_f) + cab32)
+    c_src = (_F(smass[src]) * _F(sch[mat[src]])
+             + fvol[src] * _F(dens) * _F(c_f) + cab32)
     mx = np.float64(c_src)
     if 1e-6 > mx:
         mx = 1e-6
     if ml32:
-        sh = np.float64((m32 * np.float32(dens) * np.float32(c_f)) / np.float32(mx))
+        sh = np.float64((m32 * _F(dens) * _F(c_f)) / _F(mx))
     else:
         sh = (ml * dens * c_f) / mx
     if 1.0 < sh:
         sh = 1.0
-    dE = np.float64(E[src]) * sh
+    if ml32:             # numpy: float(E) * a float32 share is a float32 product of float32(E) and the share
+        dE = np.float64(_F(E[src]) * _F(sh))
+    else:
+        dE = np.float64(E[src]) * sh
     old = np.float64(fvol[dst])
     p_dst, p_src = np.float64(fpot[dst]), np.float64(fpot[src])
-    t1 = fpot[dst] * np.float32(old)
+    t1 = fpot[dst] * _F(old)
     if ml32:
-        fpot[dst] = (t1 + np.float32(p_src) * m32) / (np.float32(old) + m32)
+        fpot[dst] = (t1 + _F(p_src) * m32) / (_F(old) + m32)
     else:
-        fpot[dst] = (t1 + np.float32(p_src * ml)) / np.float32(old + ml)
+        fpot[dst] = (t1 + _F(p_src * ml)) / _F(old + ml)
     if has[fo] and old > 0.0 and p_src != p_dst:
         # `_dilution_heat(fo, old, p_dst, ml, p_src, p)`; its (v1 + v2) is a
         # float32 when ml was one
-        s12 = np.float64(np.float32(old) + m32) if ml32 else old + ml
+        s12 = np.float64(_F(old) + m32) if ml32 else old + ml
         p = np.float64(fpot[dst])
         n = mhn[fo]
         h = (s12 * _interp(p, mhp[fo], mhq[fo], n)
              - old * _interp(p_dst, mhp[fo], mhq[fo], n)
              - ml * _interp(p_src, mhp[fo], mhq[fo], n))
-        E[dst] = E[dst] + np.float32(h)
-    fvol[src] = fvol[src] - np.float32(ml)
-    E[src] = E[src] - np.float32(dE)
+        _addE(E, dst, h, False)
+    fvol[src] = fvol[src] - _F(ml)
+    _addE(E, src, -dE, ml32)
     if fvol[src] <= 0:
         fvol[src] = 0.0
         fl[src] = NOFLUID
         fpot[src] = 0.0
     fl[dst] = fo
-    fvol[dst] = fvol[dst] + np.float32(ml)
-    E[dst] = E[dst] + np.float32(dE)
+    fvol[dst] = fvol[dst] + _F(ml)
+    _addE(E, dst, dE, ml32)
 
 
 @njit(cache=True, inline="always")
@@ -234,11 +269,11 @@ def _fall_ml(i, x, y, z, nx, ny, nz, mat, fl, fvol, ret, film, kdr, room):
     if z + 1 < nz and mat[i + 1] != AIR:
         n += 1
     fv = fvol[i]
-    if fvol[i - 1] >= np.float32(film[fl[i]]):                 # it falls into a puddle:
+    if fvol[i - 1] >= _F(film[fl[i]]):                 # it falls into a puddle:
         n = 0                                                  # no coat is left on a wall
-    r = np.float32(ret[fl[i]]) * np.float32(n)
-    over = fv - r if fv > r else np.float32(0.0)               # what is more than the coat
-    allowed = over + (fv if fv < r else r) * np.float32(kdr)   # and the coat's own share
+    r = _F(ret[fl[i]]) * _F(n)
+    over = fv - r if fv > r else _F(0.0)               # what is more than the coat
+    allowed = over + (fv if fv < r else r) * _F(kdr)   # and the coat's own share
     return room if room < allowed else allowed
 
 
@@ -255,7 +290,7 @@ def _acts(i, x, y, z, nx, ny, nz, mat, fl, fvol, cap32, rest, film, ret, kdr, to
                 return True
     if not (z == 0 or mat[i - 1] != AIR or fvol[i - 1] >= rest):
         return False
-    fm = np.float32(film[fl[i]]) if (z == 0 or mat[i - 1] != AIR) else np.float32(0.0)
+    fm = _F(film[fl[i]]) if (z == 0 or mat[i - 1] != AIR) else _F(0.0)
     for k in range(4):
         dx = 1 if k == 0 else (-1 if k == 1 else 0)
         dy = 1 if k == 2 else (-1 if k == 3 else 0)
@@ -264,7 +299,7 @@ def _acts(i, x, y, z, nx, ny, nz, mat, fl, fvol, cap32, rest, film, ret, kdr, to
         p = i + dx * ny * nz + dy * nz
         if mat[p] != AIR or mixt[fl[i], fl[p]] < 0:
             continue
-        if fvol[i] - fvol[p] > np.float32(tol) and fvol[i] - fm > 0:
+        if fvol[i] - fvol[p] > _F(tol) and fvol[i] - fm > 0:
             return True
     return False
 
@@ -273,8 +308,8 @@ def _acts(i, x, y, z, nx, ny, nz, mat, fl, fvol, cap32, rest, film, ret, kdr, to
 def _flow_quiet(cells, nx, ny, nz, mat, fl, fvol, cap, film, ret, kdr, tol, tb):
     """True when the layer swap has nothing to swap and no wet cell would move
     any fluid: the whole of `_law_flow` would change nothing."""
-    cap32 = np.float32(cap)
-    rest = np.float32(cap - 0.01)
+    cap32 = _F(cap)
+    rest = _F(cap - 0.01)
     fdens = tb[9]
     for k in range(len(cells)):
         x, y, z = cells[k, 0], cells[k, 1], cells[k, 2]
@@ -285,6 +320,20 @@ def _flow_quiet(cells, nx, ny, nz, mat, fl, fvol, cap, film, ret, kdr, tol, tb):
                 and mat[i - 1] == AIR and fdens[fl[i]] > fdens[fl[i - 1]]):
             return False
     return True
+
+
+@njit(cache=True)
+def _swap_cells(arr, los):
+    """Swap arr[los[j]] and arr[los[j] + 1] for every j, through temporaries of arr's own dtype."""
+    n = len(los)
+    ta = np.empty(n, arr.dtype)
+    tb_ = np.empty(n, arr.dtype)
+    for j in range(n):
+        ta[j], tb_[j] = arr[los[j]], arr[los[j] + 1]
+    for j in range(n):
+        arr[los[j] + 1] = ta[j]
+    for j in range(n):
+        arr[los[j]] = tb_[j]
 
 
 @njit(cache=True)
@@ -323,13 +372,9 @@ def _swap_layers(nx, ny, nz, mat, fl, fvol, fpot, E, tb):
         fl[los[j] + 1] = np.uint8(ta[j])
     for j in range(n):
         fl[los[j]] = np.uint8(tb_[j])
-    for arr in (fvol, E, fpot):
-        for j in range(n):
-            ta[j], tb_[j] = arr[los[j]], arr[los[j] + 1]
-        for j in range(n):
-            arr[los[j] + 1] = ta[j]
-        for j in range(n):
-            arr[los[j]] = tb_[j]
+    _swap_cells(fvol, los)                              # (E may be float64: each array swaps in its own type)
+    _swap_cells(E, los)
+    _swap_cells(fpot, los)
 
 
 @njit(cache=True)
@@ -338,10 +383,10 @@ def _sweep(cells, nx, ny, nz, mat, fl, fvol, fpot, E, smass, cap, cab32, film, r
     spread by level difference, never below the film a liquid rests at on a
     solid floor."""
     mixt, _fd, _fc, fv = tb[0], tb[1], tb[2], tb[3]
-    cap32 = np.float32(cap)
-    rest = np.float32(cap - 0.01)
-    four = np.float32(4.0)
-    tol32 = np.float32(tol)
+    cap32 = _F(cap)
+    rest = _F(cap - 0.01)
+    four = _F(4.0)
+    tol32 = _F(tol)
     for k in range(len(cells)):
         x, y, z = cells[k, 0], cells[k, 1], cells[k, 2]
         i = (x * ny + y) * nz + z
@@ -361,8 +406,8 @@ def _sweep(cells, nx, ny, nz, mat, fl, fvol, fpot, E, smass, cap, cab32, film, r
         floor = z == 0 or mat[i - 1] != AIR
         if not (floor or fvol[i - 1] >= rest):
             continue
-        visc = np.float32(fv[fl[i]])                         # 1b: spread by level
-        fm = np.float32(film[fl[i]]) if floor else np.float32(0.0)
+        visc = _F(fv[fl[i]])                         # 1b: spread by level
+        fm = _F(film[fl[i]]) if floor else _F(0.0)
         for k2 in range(4):
             dx = 1 if k2 == 0 else (-1 if k2 == 1 else 0)
             dy = 1 if k2 == 2 else (-1 if k2 == 3 else 0)
@@ -402,10 +447,10 @@ def _sweep_stop(cells, start, nx, ny, nz, mat, fl, fvol, fpot, E, smass, fcomp, 
     cells around it moves exactly what `_sweep` moves, so the twin is the plain path bit
     for bit. Returns len(cells) when the sweep is done."""
     mixt, _fd, _fc, fv = tb[0], tb[1], tb[2], tb[3]
-    cap32 = np.float32(cap)
-    rest = np.float32(cap - 0.01)
-    four = np.float32(4.0)
-    tol32 = np.float32(tol)
+    cap32 = _F(cap)
+    rest = _F(cap - 0.01)
+    four = _F(4.0)
+    tol32 = _F(tol)
     for k in range(start, len(cells)):
         x, y, z = cells[k, 0], cells[k, 1], cells[k, 2]
         i = (x * ny + y) * nz + z
@@ -431,8 +476,8 @@ def _sweep_stop(cells, start, nx, ny, nz, mat, fl, fvol, fpot, E, smass, fcomp, 
         floor = z == 0 or mat[i - 1] != AIR
         if not (floor or fvol[i - 1] >= rest):
             continue
-        visc = np.float32(fv[fl[i]])                         # 1b: spread by level
-        fm = np.float32(film[fl[i]]) if floor else np.float32(0.0)
+        visc = _F(fv[fl[i]])                         # 1b: spread by level
+        fm = _F(film[fl[i]]) if floor else _F(0.0)
         for k2 in range(4):
             dx = 1 if k2 == 0 else (-1 if k2 == 1 else 0)
             dy = 1 if k2 == 2 else (-1 if k2 == 3 else 0)
@@ -469,7 +514,7 @@ def _head(nx, ny, nz, mat, fl, fvol, fpot, E, smass, cap, cab32, ids, idxmap, tb
     everywhere on the way in and on the way out."""
     mixt = tb[0]
     sx, sy = ny * nz, nz
-    cap32_half = np.float32(cap - 0.5)
+    cap32_half = _F(cap - 0.5)
     N = mat.size
     nw = 0
     for i in range(N):
@@ -609,7 +654,7 @@ def _head(nx, ny, nz, mat, fl, fvol, fpot, E, smass, cap, cab32, ids, idxmap, tb
                         amount = a3
                     if amount > 0.5:
                         _move(gi, ti, amount, False, fl, fvol, fpot, E, smass, mat,
-                              np.float32(cap), cab32, tb)
+                              _F(cap), cab32, tb)
             for s in range(nc):
                 colslot[cx[s] * ny + cy[s]] = -1
         for j in range(m):
@@ -752,13 +797,13 @@ class FluidsMixin(WoodWaterMixin):
         self.wood_sp[m] = sid
         self.wood_grain[m] = {None: 0, "x": 1, "y": 2, "z": 3}[grain]
         if density and sid:
-            r = np.float32(wd.rho(species) / SOLID[WOOD][0])
-            self.smass[m] *= r
-            self.E[m] *= r
+            r = _F(wd.rho(species) / SOLID[WOOD][0])
+            _MC.matter_change(self, m, smass=self.smass[m] * r, book_mass=False,    # the cell keeps its temperature:
+                              cause="takes a species' density")                       # E scales with the mass
         if pools and sid:
             if self.wood_bound is None:
-                self.wood_bound = np.zeros(self.shape, np.float32)
-            self.wood_bound[m] = (np.float32(moisture) * self.smass[m]).astype(np.float32)
+                self.wood_bound = np.zeros(self.shape, np.float64)
+            self.wood_bound[m] = (_F(moisture) * self.smass[m]).astype(np.float64)
         return int(m.sum())
 
     def _wood_rows(self, b, ax):
@@ -773,7 +818,9 @@ class FluidsMixin(WoodWaterMixin):
         S = np.where(along, _WOOD[0][sp], _WOOD[1][sp])
         return named, S, _WOOD[2][sp]
 
-    _KINDS = ("uint8", "uint8", "float32", "float32", "float32", "float32")
+    # (mat, fl, fvol, fpot, E, smass). E is float64 since the owner's EA6 (wave 15 batch 3); the kernels are typed by
+    # numba from the arrays they get, so both dtypes of E run compiled, each bit-equal to the Python path.
+    _KINDS = ("uint8", "uint8", "float64", "float32", ("float32", "float64"), "float64")
 
     def _compiled_fluids(self):
         """Run the compiled sweeps (`_sweep`, `_head`)? Only with numba, with
@@ -791,7 +838,7 @@ class FluidsMixin(WoodWaterMixin):
             # speedup: see the lane report.)
             return False
         a = (self.mat, self.fl, self.fvol, self.fpot, self.E, self.smass)
-        return all(x.flags.c_contiguous and x.dtype.name == k
+        return all(x.flags.c_contiguous and x.dtype.name in ((k,) if isinstance(k, str) else k)
                    for x, k in zip(a, self._KINDS))
 
     def _compiled_mixed(self):
@@ -804,7 +851,7 @@ class FluidsMixin(WoodWaterMixin):
         if getattr(self, "mix_compiled", True) is False:         # (a switch for the test that
             return False                                         # compares the two paths)
         a = (self.mat, self.fl, self.fvol, self.fpot, self.E, self.smass, self.fcomp)
-        return all(x.flags.c_contiguous and x.dtype.name == k
+        return all(x.flags.c_contiguous and x.dtype.name in ((k,) if isinstance(k, str) else k)
                    for x, k in zip(a, self._KINDS + ("uint32",)))
 
     # ── the four laws ────────────────────────────────────────────────────────
@@ -817,6 +864,7 @@ class FluidsMixin(WoodWaterMixin):
         A move that involves a MIX (T1: either cell has an `fcomp`) is the
         mass-exact blend instead (`_move_mixed`); a pure move into a pure cell
         is the code below, bit for bit."""
+        ml = float(ml)                    # F4: the amount is a float64 (a float32 amount used to round the shares)
         if self.mixes_live and (self._frow(src) or self._frow(dst)):
             return self._move_mixed(src, dst, ml)
         f = self.fl[src]
@@ -825,9 +873,9 @@ class FluidsMixin(WoodWaterMixin):
             return
         # A source left with only dust (0.01 ml or less) sends that too, when the
         # destination has the room: dust is not thrown away (the ledger is exact).
-        rest = self.fvol[src] - np.float32(ml)
-        if 0 < rest <= np.float32(0.01) and np.float32(self.cap) - self.fvol[dst] - np.float32(ml) >= rest:
-            ml = type(ml)(self.fvol[src])
+        rest = self.fvol[src] - _F(ml)
+        if 0 < rest <= _F(0.01) and _F(self.cap) - self.fvol[dst] - _F(ml) >= rest:
+            ml = _F(self.fvol[src])
         dens, c_f = FLUID[f][0], FLUID[f][1]
         ms = int(self.mat[src])
         cs = SOLID[ms][1] if ms in SOLID else float(_CSOLID_ARR[ms])  # ids past the old twelve: the padded table
@@ -837,7 +885,7 @@ class FluidsMixin(WoodWaterMixin):
         dE = float(self.E[src]) * min(share, 1.0)
         old = float(self.fvol[dst])
         p_dst, p_src = float(self.fpot[dst]), float(self.fpot[src])
-        self.fpot[dst] = (self.fpot[dst] * old + float(self.fpot[src]) * ml) / (old + ml)
+        self.fpot[dst] = (float(self.fpot[dst]) * old + float(self.fpot[src]) * ml) / (old + ml)   # float64 arithmetic (F4)
         if f_out in _MIXHEAT and old > 0.0 and p_src != p_dst:
             self.E[dst] += self._dilution_heat(f_out, old, p_dst, ml, p_src,
                                                float(self.fpot[dst]))
@@ -866,15 +914,15 @@ class FluidsMixin(WoodWaterMixin):
         old_s = float(self.fvol[src])
         if old_s <= 0:
             return
-        rest = self.fvol[src] - np.float32(ml)
-        if 0 < rest <= np.float32(0.01) and np.float32(self.cap) - self.fvol[dst] - np.float32(ml) >= rest:
-            ml = type(ml)(self.fvol[src])         # dust goes with it (as the pure move)
+        rest = self.fvol[src] - _F(ml)
+        if 0 < rest <= _F(0.01) and _F(self.cap) - self.fvol[dst] - _F(ml) >= rest:
+            ml = _F(self.fvol[src])         # dust goes with it (as the pure move)
         r_src = self._fluid_row(src)
         src_mixed = self._frow(src) > 0
         plan = None
         ml_try = float(ml)
         for _ in range(2):                         # the second pass only if the cell was too full
-            new_s = np.float32(old_s) - np.float32(ml_try)
+            new_s = _F(old_s) - _F(ml_try)
             got = old_s - float(new_s) if new_s > 0 else old_s
             plan = self._fluid_plan(dst, r_src, got)
             if plan is None:
@@ -897,7 +945,7 @@ class FluidsMixin(WoodWaterMixin):
             self.fpot[src] = 0.0
             self.fcomp[src] = 0
         else:
-            v = np.float32(old_s - got)
+            v = _F(old_s - got)
             self.fvol[src] = v
             if src_mixed:                          # what float32 could not keep of the source
                 ent = T.entries(np.array([r_src]))
@@ -1031,7 +1079,7 @@ class FluidsMixin(WoodWaterMixin):
             mat, fl, fvol, fpot, E, smass = (a.reshape(-1) for a in (
                 self.mat, self.fl, self.fvol, self.fpot, self.E, self.smass))
             _head(nx, ny, nz, mat, fl, fvol, fpot, E, smass, self.cap,
-                  np.float32(self.c_airbase), ids, idxmap, _tb())
+                  _F(self.c_airbase), ids, idxmap, _tb())
             return
         wet = flv = None
         if self._sleeps():
@@ -1114,7 +1162,7 @@ class FluidsMixin(WoodWaterMixin):
             fpot, E, smass = (a.reshape(-1) for a in (self.fpot, self.E, self.smass))
             _swap_layers(nx, ny, nz, mat, fl, fvol, fpot, E, tb)
             _sweep(cells, nx, ny, nz, mat, fl, fvol, fpot, E, smass, self.cap,
-                   np.float32(self.c_airbase), film, ret, kdr, tol, tb)
+                   _F(self.c_airbase), film, ret, kdr, tol, tb)
         self._law_soak(cells)
 
     def _law_flow(self):
@@ -1153,8 +1201,8 @@ class FluidsMixin(WoodWaterMixin):
             active = np.argwhere(self.fvol > 0)
         order = np.argsort(active[:, 2])                    # settle lowest first
         film, ret, tol = _wet_tab(self.scale)
-        kdr = np.float32(TICK_S / DRAIN_S)
-        tol32 = np.float32(tol)
+        kdr = _F(TICK_S / DRAIN_S)
+        tol32 = _F(tol)
         cells = active[order]
         if self._compiled_mixed():
             self._sweep_mixed(cells, nx, ny, film, ret, tol32, kdr, tol)
@@ -1186,10 +1234,10 @@ class FluidsMixin(WoodWaterMixin):
                             if 0 <= x + d[0] < nx and 0 <= y + d[1] < ny
                             and z + d[2] < nz and self.mat[x + d[0], y + d[1], z + d[2]] != AIR)
                     fv = self.fvol[x, y, z]
-                    if self.fvol[below] >= np.float32(film[self.fl[x, y, z]]):
+                    if self.fvol[below] >= _F(film[self.fl[x, y, z]]):
                         n = 0                       # into a puddle: no coat on a wall
-                    r = np.float32(ret[self.fl[x, y, z]]) * np.float32(n)
-                    over = fv - r if fv > r else np.float32(0.0)
+                    r = _F(ret[self.fl[x, y, z]]) * _F(n)
+                    over = fv - r if fv > r else _F(0.0)
                     ml = min(over + (fv if fv < r else r) * kdr, room)
                     if ml > 0:
                         self._move_fluid((x, y, z), below, ml)
@@ -1200,7 +1248,7 @@ class FluidsMixin(WoodWaterMixin):
             return
         visc = FLUID[self.fl[x, y, z]][2]               # 1b: spread by level difference
         # ...never below the film this liquid rests at on a solid floor
-        fm = np.float32(film[self.fl[x, y, z]]) if floor else np.float32(0.0)
+        fm = _F(film[self.fl[x, y, z]]) if floor else _F(0.0)
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             p = (x + dx, y + dy, z)
             if not (0 <= p[0] < nx and 0 <= p[1] < ny) or self.mat[p] != AIR:
@@ -1222,7 +1270,7 @@ class FluidsMixin(WoodWaterMixin):
         tb = _tb()
         mat, fl, fvol, fpot, E, smass, fcomp = (a.reshape(-1) for a in (
             self.mat, self.fl, self.fvol, self.fpot, self.E, self.smass, self.fcomp))
-        cab32 = np.float32(self.c_airbase)
+        cab32 = _F(self.c_airbase)
         n, k = len(cells), 0
         while k < n:
             k = _sweep_stop(cells, k, nx, ny, nz, mat, fl, fvol, fpot, E, smass, fcomp, self.cap,
@@ -1315,13 +1363,13 @@ class FluidsMixin(WoodWaterMixin):
             if not go.any():
                 continue
             a, b, f, ml, dens = a[go], b[go], f[go], ml[go], dens[go]
-            ml32 = ml.astype(np.float32)
-            c_src = (smass[a] * sch[mat[a]].astype(np.float32)
-                     + fvol[a] * dens.astype(np.float32) * c_t[f].astype(np.float32)
-                     + np.float32(self.c_airbase))
-            share = ml32 * dens.astype(np.float32) * c_t[f].astype(np.float32) \
-                / np.maximum(c_src, np.float32(1e-6))
-            dE = E[a] * np.minimum(share, np.float32(1.0))
+            ml32 = ml.astype(np.float64)
+            c_src = (smass[a] * sch[mat[a]].astype(np.float64)
+                     + fvol[a] * dens.astype(np.float64) * c_t[f].astype(np.float64)
+                     + _F(self.c_airbase))
+            share = ml32 * dens.astype(np.float64) * c_t[f].astype(np.float64) \
+                / np.maximum(c_src, _F(1e-6))
+            dE = E[a] * np.minimum(share, _F(1.0))
             old = fvol[b].copy()
             fpot[b] = (fpot[b] * old + fpot[a] * ml32) / (old + ml32)
             fvol[a] -= ml32
@@ -1340,7 +1388,7 @@ class FluidsMixin(WoodWaterMixin):
         while the water lasts. Zero where the cell soaks nothing."""
         sw, _wick = _SORB
         S = sw[0][self.mat] > 0
-        out = np.zeros(self.shape, np.float32)
+        out = np.zeros(self.shape, np.float64)
         if not S.any():
             return out
         air = self.mat == AIR
@@ -1354,7 +1402,7 @@ class FluidsMixin(WoodWaterMixin):
         dx = 0.1 * self.scale
         share = np.clip(n_out * _SKIN_DEPTH_ARR[self.mat] / dx, 0.0, 1.0)
         dens = (self._fdens_grid() if self.mixes_live
-                else np.asarray(_FDENS_ARR, np.float32)[self.fl])
+                else np.asarray(_FDENS_ARR, np.float64)[self.fl])
         wm = sw[1][self.mat]
         if self.wood_sp is not None:
             wm = np.where((self.wood_sp > 0) & (self.mat == WOOD), _WOOD[2][self.wood_sp], wm)
@@ -1362,10 +1410,10 @@ class FluidsMixin(WoodWaterMixin):
         have = self.fvol
         if self.wood_bound is not None:                  # lane R3: bound water in the skin also
             dryb = (dens <= 0) & (self.wood_bound > 0)   # a cell with no liquid reads water's density
-            dens = np.where(dryb, np.float32(1.0), dens)
+            dens = np.where(dryb, _F(1.0), dens)
             held = np.where(dens > 0, wm * self.smass * share / np.maximum(dens, 1e-9), 0.0)
             have = have + self.wood_bound * share / np.maximum(dens, 1e-9)
-        return np.where(S, np.minimum(have, held), 0.0).astype(np.float32)
+        return np.where(S, np.minimum(have, held), 0.0).astype(np.float64)
 
     def _law_stir(self):
         """Potency evens out WITHIN a standing pool — reaction heat and density
@@ -1467,7 +1515,7 @@ class FluidsMixin(WoodWaterMixin):
                 if rf != f:
                     continue
                 bite = float(_RATE_PTS[(rf, rm)][1].max()) * per_h
-                step = float(np.spacing(np.float32(SOLID[rm][0] * self.vox_l)))
+                step = float(np.spacing(_F(SOLID[rm][0] * self.vox_l)))
                 n = max(1, int(np.ceil(16.0 * step / bite)))
                 if (self.tick + 1) % n == 0:         # pays for the n ticks just gone
                     rows[rm] = (n, row)
@@ -1504,9 +1552,13 @@ class FluidsMixin(WoodWaterMixin):
                     active_ml = self.fpot[s_][m] * self.fvol[s_][m]
                     dm = np.minimum(dm, active_ml / np.maximum(spend[mats], 1e-6))
                     old = self.smass[d_][m]
-                    new = (old - dm).astype(np.float32)
+                    new = (old - dm).astype(np.float64)
                     dm = old - new                           # what float32 really took
-                    self.smass[d_][m] = new
+                    at = np.zeros(self.shape, bool)
+                    at[d_][m] = True
+                    fluid_side = self.E[s_]                  # the acid takes the heat of what it eats
+                    _MC.matter_change(self, at, smass=new, book_mass=False, cause="dissolves",
+                                      to=lambda j, fs=fluid_side, mm=m: fs.__setitem__(mm, fs[mm] + j))
                     # SPENT reagent stays in the pool as inert volume: potency
                     # falls, the liquid itself remains (and pales, on camera)
                     self.fpot[s_][m] = np.maximum(

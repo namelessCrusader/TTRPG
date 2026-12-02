@@ -32,7 +32,8 @@ from . import mixtures as MX
 from . import mixvle as VLE
 from . import mixwater as W
 from . import species as SP
-from .materials import BLOOD, MTIN
+from .materials import AMBIENT, BLOOD, MTIN, boil_shift
+from .matterdata import CV, L0
 from .species_seed import BOUND, CRYSTAL, DISSOLVED
 
 __all__ = ["boil_rise", "CRUTCHES", "crutch_laws", "boil_mixed", "melt_mixed"]
@@ -184,20 +185,17 @@ def _pressure_add(w, idx):
     """The pure law's pressure term for the boiling point (K) at the cells `idx`; 0 without pcell."""
     if w.pcell is None:
         return 0.0
-    return np.clip(w._upcell(w.pcell), 0.0, 18.0)[idx]
+    return boil_shift(w._upcell(w.pcell), w.gas_flow)[idx]
 
 
 def _store_fvol(w, cells, rows, grams):
-    """fvol of `cells` from the lump mass `grams` of mix `rows`; the float32 rounding is booked
-    (`f32`), the way fields._fluid_commit books it."""
+    """fvol of `cells` from the lump mass `grams` of mix `rows`; fvol is float64 (F4), so
+    nothing is left over for the `f32` ledger."""
     mx = w.mixes
     rho = np.asarray(mx.prop("rho", rows), np.float64) / 1000.0
     rho = np.where(np.isfinite(rho) & (rho > 0), rho, 1.0)
     vol = np.asarray(grams, np.float64) / rho
-    v32 = vol.astype(np.float32)
-    ent = mx.entries(rows)
-    mx.book("f32", ent.species, ent.frac * ((vol - v32.astype(np.float64)) * rho)[ent.cell])
-    w.fvol[cells] = v32
+    w.fvol[cells] = vol.astype(w.fvol.dtype)         # float64 since F4: no rounding left to book (`f32`)
 
 
 def _clear_fluid(w, cells):
@@ -276,11 +274,32 @@ def boil_mixed(w, T, C, boil=100.0):
     taken = np.zeros_like(steam)
     taken[ci, sp] = took
     boiled = taken @ lv                                        # joules the steam took, per cell
-    mx.book("gone", pid, took)
-    w.E[h] += (-boiled + cry_J).astype(np.float32)             # the latent heat leaves; the crystals' heat stays
+    # THE WATER OF THE STEAM STAYS IN THE WATER CYCLE (audit F3, lane 3h; was the crutch mix.steam_to_gone).
+    # In a wet world that keeps its steam the pure law puts a boiled gram in the vapour store with its latent
+    # heat (L0) and its sensible heat in the gas; a mixed boil does the same, so a salt pan's steam can
+    # condense, rain, or leave through the top as booked vapour. The cell pays the pure law's enthalpy of
+    # that steam (L0 + CV (T - 20) per gram), not the table's Lv: the store and the gas hold exactly that.
+    # Without a wet store the steam goes to `gone` as before.
+    wet = getattr(w, "wet", None)
+    keep = wet is not None and getattr(wet, "keep_steam", False) and hasattr(w, "_deposit") and wet.store.has("H2O")
+    if keep:
+        g_w = taken[:, iw]
+        sens_w = CV * (Th - AMBIENT)
+        boiled = boiled - g_w * lv[iw] + g_w * (L0 + sens_w)   # the water part costs the store's enthalpy
+        gone_taken = took.copy()
+        gone_taken[sp == iw] = 0.0                              # the water is not lost: the store has it
+        mx.book("gone", pid, gone_taken)
+        boiled_gone = boiled.sum() - float((g_w * (L0 + sens_w)).sum())
+    else:
+        mx.book("gone", pid, took)
+        boiled_gone = boiled.sum()
+    w.E[h] += (-boiled + cry_J).astype(w.E.dtype)              # the latent heat leaves; the crystals' heat stays
     w.p_add[h] += (taken[:, iw] * 0.1).astype(w.p_add.dtype)   # steam pushes, as in the pure law
-    MX.book_boiled(w, boiled.sum())
+    MX.book_boiled(w, boiled_gone)
     MX.book_dissolved(w, -cry_J.sum())
+    if keep and (g_w > 0.0).any():
+        src_ = g_w > 0.0
+        w._deposit(tuple(a[src_] for a in h), g_w[src_], (g_w * sens_w)[src_])
     # --- write the cells back
     dis_left = _dense(mx, ids2, m2, (DISSOLVED,))[0][:, iw]
     dry = dis_left <= 0.0

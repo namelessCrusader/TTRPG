@@ -294,18 +294,33 @@ def _patched(config):
 
 # ── the cases: small, fast, and between them every law and every limb ───────
 
+RUN_SCALE = 1.0          # tools/converge.py: run n * RUN_SCALE ticks (the same time at a finer tick); 1.0 is the golden
+
+
+def _n(ticks):
+    return int(round(ticks * RUN_SCALE))
+
+
+def _scalable(fn):
+    """Mark a case runner whose tick count follows RUN_SCALE (the convergence harness runs only these at dt/2)."""
+    fn.scalable = True
+    return fn
+
+
 def _scene(name, ticks, **config):
+    @_scalable
     def run():
         with tempfile.TemporaryDirectory() as d, _patched(config):
-            scenes.SCENARIOS[name](d, ticks=ticks, every=10 ** 9)
+            scenes.SCENARIOS[name](d, ticks=_n(ticks), every=10 ** 9)
         return None
     return run
 
 
 def _harvest(seed, ticks=90):
+    @_scalable
     def run():
         with _patched({}):
-            rows = harvest.run(seed, ticks=ticks)    # seam.row text included
+            rows = harvest.run(seed, ticks=_n(ticks))    # seam.row text included
         return rows
     return run
 
@@ -543,7 +558,7 @@ class _Noted:
 
     def step(self):
         super().step()
-        if REC is not None and self.tick % self._note_every == 0:
+        if REC is not None and (self.tick % self._note_every == 0 or getattr(REC, "all_ticks", False)):
             REC.note(self)
 
 
@@ -561,6 +576,7 @@ def _need(*mods):
 def _proof(mods, build, ticks, every=10, drive=None):
     """build() -> a world, or a tuple whose first item is the world. The scene's
     own class keeps its identity; a subclass reports itself after each step."""
+    @_scalable
     def run():
         _need(*mods)
         with _patched({}):
@@ -569,7 +585,7 @@ def _proof(mods, build, ticks, every=10, drive=None):
             w.__class__ = type("Noted" + type(w).__name__, (_Noted, type(w)), {})
             w._note_every = every
             REC.note(w)
-            for t in range(ticks):
+            for t in range(_n(ticks)):
                 if drive is not None:
                     drive(w, got, t)
                 w.step()
@@ -669,6 +685,85 @@ def _b_fall():
     return w
 
 
+# wave 15 batch 3, lane 3f: THE DOOR CASES. tests/test_mech_menu.py's _flee_world and _mind_world, copied here so
+# that an edit to the test cannot move them (the same rule as _Duel). A person south of a stone wall, a door in the
+# wall, the way out north of it.
+_DOOR_NX, _DOOR_NY, _DOOR_NZ, _DOOR_WALL_Y = 50, 60, 50, 25
+
+
+def _door_world(lock=False, second_exit=False):
+    from src.voxel.materials import STONE
+    from src.voxel import scenes as S
+    from src.voxel.policy import TablePolicy
+
+    class _Stay(TablePolicy):
+        def pick(self, situation, menu):
+            return 0
+
+    hx = 2 if second_exit else 10
+    extra = [(30, 44)] if second_exit else []
+    w = sim.World(_DOOR_NX, _DOOR_NY, _DOOR_NZ, voxel_cm=5)
+    w.fill(0, _DOOR_NX, 0, _DOOR_NY, 0, 1, STONE)
+    x = 0
+    for a, b in sorted([(hx - 1, hx + 1 + 20)] + extra) + [(_DOOR_NX, _DOOR_NX)]:
+        if a > x:
+            w.fill(x, a, _DOOR_WALL_Y, _DOOR_WALL_Y + 1, 1, 45, STONE)
+        x = max(x, b)
+    mid = w.add_door((hx, _DOOR_WALL_Y), 20, 40, swing=1, along=(1, 0), corner=(-1, 1),
+                     deadbolt=lock, flaw=False)
+    w.policy = _Stay()
+    w.exits = [(hx + 4, 37)] + ([(38, 37)] if second_exit else [])
+    S._person(w, hx + 10, 6)
+    w.step()
+    p = w.persons[-1]
+    p["known"][:] = True
+    return w, mid, p
+
+
+def _b_door_menu():
+    w, mid, p = _door_world()
+    near = None
+    from src.voxel import scenes as S
+    S._person(w, 20, 20)
+    w.step()
+    near = w.persons[-1]
+    near["known"][:] = True
+    for limb in ("hands", "legs"):          # the rows are the same whether the door gives or not
+        rows = w._menu(near, w._person_cells_of(near), None, limb, {}, cap=10 ** 6)
+        REC.tap(w, "door_rows:" + limb, [r["verb"] for r in rows])
+    return w, mid, near
+
+
+def _d_door_menu(w, got, t):
+    if t == 5:
+        w.operate(got[2], got[1], "open")
+
+
+def _b_door_mind(second_exit=False, lock=False, seed=0):
+    from src.mind.choosers import Rules
+    from src.mind.loop import Mind, MindConfig
+    from src.voxel import mindlink
+    w, mid, p = _door_world(lock=lock, second_exit=second_exit)
+    pol = mindlink.link(w, mind=Mind(MindConfig(seed=seed, menu="flat")))
+    pol.mind.npc = Rules(seed, argmax=True)
+    pol.backend.fears = lambda q: True              # a fire somewhere: safety
+    return w, mid, p, pol, pol.backend
+
+
+def _d_door_mind(w, got, t):
+    p, b = got[2], got[4]
+    p["free"] = p["fz"] = None                      # the doorway is seen as it is now
+    REC.tap(w, "door_jobs", [(e.verb, e.phase, getattr(e, "reason", None)) for e in b.job_events])
+
+
+def _b_door_flee():
+    return _b_door_mind()
+
+
+def _b_door_jam():
+    return _b_door_mind(lock=True)
+
+
 
 CASES = {
     # matter
@@ -709,6 +804,10 @@ CASES = {
     "w13_brine_pot":    _proof(("scenes_mixtures", "heatmix"), _b_brine, 300, 30, _d_brine),
     "w13_body_heat":    _proof(("bodyworld", "scenes_bodyheat"), _b_bodyheat, 200, 40),
     "w13_fall_6m":      _proof(("injury",), _b_fall, 240, 20),
+    # wave 15 batch 3 (3f): the three door cases of lane 2a
+    "door_menu":        _proof(("mechlaw",), _b_door_menu, 150, 10, _d_door_menu),
+    "door_jam_learn":   _proof(("mechlaw", "mindlink"), _b_door_jam, 260, 20, _d_door_mind),
+    "door_flee":        _proof(("mechlaw", "mindlink"), _b_door_flee, 200, 20, _d_door_mind),
 }
 # Heavier, run before the full suite rather than after every batch.
 SLOW = {
@@ -760,6 +859,243 @@ def compare(base, now):
     if base["returned"] != now["returned"]:
         return "returned rows differ"
     return None
+
+
+
+# ── FACT GOLDENS (wave 15 batch 3, lane 3f; owner EA6) ───────────────────────
+# The bit goldens above say "nothing changed". When bits MUST change (float64 energy, a new heat law, a thin-plate
+# area) they say only "something changed". A FACT golden says what a case is ABOUT and must still be true: when it
+# ignited, how tall the flame stood, how hot the hottest cell got, whether a person lived, how long to an event,
+# and whether the books closed. Each fact has a tolerance, and the tolerance is the measured spread of that fact
+# when the same case is run at half the tick (tools/converge.py -> tools/golden_spread.json): a change inside the
+# numerical noise of the model is not a change in the facts. Recorded on base26 (tools/golden_facts.json).
+#
+#     python3 tools/golden.py facts record  tools/golden_facts.json [--only A,B] [--spread tools/golden_spread.json]
+#     python3 tools/golden.py facts check   tools/golden_facts.json [--only A,B]
+#     python3 tools/golden.py facts show    NAME                 # the facts of one case, now
+#
+# Marks: (d) design choice, (u) unverified.
+
+FACT_FLOORS = {          # per kind: (absolute floor, relative share), tolerance = max(abs, rel*|v|, SPREAD_K*spread)
+    "time_s":  (0.10, 0.05),     # (d) four ticks of 0.025 s, 5 percent
+    "temp_C":  (3.0, 0.03),      # (d) 3 K or 3 percent: the lattice reads 5 cm cells
+    "len_m":   (0.05, 0.10),     # (d) one 5 cm cell, 10 percent
+    "frac":    (0.03, 0.0),      # (d) a share of a body (burn, wound, blood O2)
+    "count":   (0.0, 0.0),       # persons alive: exact unless the spread shows otherwise
+    "close":   (1e-4, 0.05),     # (d) a dimensionless closure error |dM|/M or |dE|/scale; 5 percent of itself
+}
+SPREAD_K = 1.5                   # (d) tolerance covers 1.5 times the measured half-tick movement
+
+
+def fact_kind(name):
+    if name.startswith("ev_first."):
+        return "time_s"
+    return {"peak_T_C": "temp_C", "core_T_min_C": "temp_C", "t_peak_s": "time_s", "t_ignite_s": "time_s",
+            "t_death_s": "time_s", "t_half_cool_s": "time_s", "flame_h_m": "len_m", "burn_max": "frac", "hurt_max": "frac",
+            "blood_o2_min": "frac", "persons": "count", "alive_end": "count", "burn_cells_max": "count",
+            "mass_drift_rel": "close", "fluid_drift_rel": "close", "energy_drift_rel": "close",
+            }.get(name, "count")
+
+
+def fact_tolerance(name, value, spread=0.0):
+    a, r = FACT_FLOORS[fact_kind(name)]
+    v = abs(value) if isinstance(value, (int, float)) else 0.0
+    return max(a, r * v, SPREAD_K * float(spread or 0.0))
+
+
+class _FactRec(_Recorder):
+    """A recorder that reads the PHYSICAL FACTS of the first world noted, every tick, and keeps no hashes."""
+    all_ticks = True
+
+    def __init__(self):
+        super().__init__(1)
+        self.st = None
+
+    def render(self, w, t):
+        pass
+
+    def tap(self, w, name, value):
+        pass
+
+    def note(self, w):
+        n = self.worlds.setdefault(id(w), len(self.worlds))
+        if n != 0:
+            return
+        st = self.st
+        tick = int(w.tick)
+        if st is None:
+            st = self.st = {"w": w, "last": None, "peak": -1e9, "t_peak": 0, "t_ign": None, "flame": 0.0,
+                            "bcells": 0, "ev_id": -1, "ev": {}, "t_death": None, "core": None, "burn": 0.0,
+                            "hurt": 0.0, "o2": 1.0, "n0": len(w.persons), "t0": tick, "series": []}
+            st["m0"], st["f0"], st["e0"], st["escale"] = _totals(w)
+        if tick == st["last"]:
+            return
+        st["last"] = tick
+        try:
+            T = w.T()
+            tm = float(T.max())
+            st["series"].append((tick, tm))
+            if tm > st["peak"]:
+                st["peak"], st["t_peak"] = tm, tick
+        except Exception:
+            pass
+        try:
+            b = w.burning()
+            if b.any():
+                if st["t_ign"] is None:
+                    st["t_ign"] = tick
+                zs = np.nonzero(b.any(axis=(0, 1)))[0]
+                st["flame"] = max(st["flame"], float((zs.max() - zs.min() + 1) * 0.1 * w.scale))
+                st["bcells"] = max(st["bcells"], int(b.sum()))
+        except Exception:
+            pass
+        for p in w.persons:
+            if not p["alive"] and st["t_death"] is None:
+                st["t_death"] = tick
+            h = p.get("heat")
+            if h is not None and "T_pool" in h:
+                c = float(h["T_pool"])
+                st["core"] = c if st["core"] is None else min(st["core"], c)
+            st["burn"] = max(st["burn"], float(p.get("burn", 0.0)))
+            st["hurt"] = max(st["hurt"], float(p.get("hurt", 0.0)))
+            st["o2"] = min(st["o2"], float(p.get("blood_o2", 1.0)))
+        ev = getattr(w, "events", None)
+        if ev is not None:
+            for e in ev.rows:
+                if e.id > st["ev_id"]:
+                    st["ev_id"] = e.id
+                    st["ev"].setdefault(e.verb, int(e.tick))
+
+    def facts(self):
+        st = self.st
+        if st is None:
+            return {}
+        import src.voxel.materials as _mat
+        dt = _mat.TICK_S
+        w = st["w"]
+        sec = lambda t: None if t is None else round(t * dt, 6)
+        out = {"persons": st["n0"], "alive_end": sum(1 for p in w.persons if p["alive"]),
+               "peak_T_C": round(st["peak"], 4), "t_ignite_s": sec(st["t_ign"]),
+               "flame_h_m": round(st["flame"], 4), "burn_cells_max": st["bcells"],
+               "t_death_s": sec(st["t_death"]),
+               "core_T_min_C": None if st["core"] is None else round(st["core"], 4),
+               "burn_max": round(st["burn"], 4), "hurt_max": round(st["hurt"], 4),
+               "blood_o2_min": round(st["o2"], 4)}
+        amb = _mat.AMBIENT
+        if st["peak"] - amb >= 10.0:                  # the time the hottest cell takes to fall half way to ambient
+            half = amb + 0.5 * (st["peak"] - amb)
+            after = [t for t, v in st["series"] if t >= st["t_peak"] and v <= half]
+            out["t_half_cool_s"] = sec(after[0]) if after else None
+        m1, f1, e1, esc1 = _totals(w)
+        if st["m0"] is not None and m1 is not None:
+            out["mass_drift_rel"] = abs(m1 - st["m0"]) / max(st["m0"], 1.0)
+        if st["f0"] is not None and f1 is not None:
+            out["fluid_drift_rel"] = abs(f1 - st["f0"]) / max(st["f0"], 1.0)
+        if st["e0"] is not None and e1 is not None:
+            out["energy_drift_rel"] = abs(e1 - st["e0"]) / max(st["escale"], esc1, 1e4)
+        for verb, t in sorted(st["ev"].items()):
+            out["ev_first." + verb] = sec(t)
+        return out
+
+
+def _totals(w):
+    """(solid grams of the four legacy materials, ml of water+oil+blood, total energy J, sum |E| J), None where
+    this world cannot say."""
+    try:
+        m = sum(w.total_mass(k) for k in (sim.WOOD, sim.STONE, sim.IRON, sim.FLESH))
+    except Exception:
+        m = None
+    try:
+        f = sum(w.total_fluid(k) for k in (sim.WATER, sim.OIL, sim.BLOOD))
+    except Exception:
+        f = None
+    try:
+        e = float(w.total_energy())
+        sc = float(np.abs(w.E[~w.moving]).sum())
+    except Exception:
+        e, sc = None, 0.0
+    return m, f, e, sc
+
+
+def facts_case(name):
+    """Run one case and return its physical facts (see FACT GOLDENS)."""
+    global REC, KNOWN
+    REC, KNOWN = _FactRec(), None
+    NAMES.clear()
+    NEW.clear()
+    try:
+        ALL[name]()
+        return REC.facts()
+    finally:
+        REC, KNOWN = None, None
+
+
+def _facts_main(argv):
+    mode = argv[0]
+    if mode == "show":
+        for k, v in facts_case(argv[1]).items():
+            print(f"  {k:26s} {v}")
+        return 0
+    path = argv[1]
+    names = _cases(argv, "--only") or list(ALL)
+    if mode == "record":
+        spread = {}
+        if "--spread" in argv:
+            sp = argv[argv.index("--spread") + 1]
+            spread = json.load(open(sp)) if os.path.exists(sp) else {}
+        out = json.load(open(path)) if os.path.exists(path) else {}
+        for k in names:
+            try:
+                got = facts_case(k)
+            except Absent as e:
+                print(f"  {k:16s} left out: no {e}", flush=True)
+                continue
+            sp = spread.get(k, {})
+            for f in [f for f in got if f in sp and sp[f] is None]:     # an event in only one of the two runs:
+                del got[f]                                              # not a stable fact, not a golden
+                print(f"      {f}: left out (it happens in only one of the base and half-tick runs)")
+            out[k] = {f: {"value": v, "tol": (None if v is None else fact_tolerance(f, v, sp.get(f, 0.0))),
+                          "spread": sp.get(f)} for f, v in got.items()}
+            print(f"  {k:16s} {len(got)} facts", flush=True)
+        out["__meta__"] = {"recorded_on": REPO, "spread_k": SPREAD_K, "floors": FACT_FLOORS,
+                           "numba": bool(sim.HAVE_NUMBA), "hashseed": os.environ["PYTHONHASHSEED"]}
+        tmp = path + ".part"
+        json.dump(out, open(tmp, "w"), indent=1, sort_keys=True)
+        os.replace(tmp, path)
+        return 0
+    if mode == "check":
+        base = json.load(open(path))
+        bad_cases = 0
+        for k in names:
+            if k not in base:
+                print(f"  {k:16s} NOT RECORDED")
+                bad_cases += 1
+                continue
+            try:
+                got = facts_case(k)
+            except Absent as e:
+                print(f"  {k:16s} NOT IN THIS TREE ({e})")
+                continue
+            bad = []
+            for f, rec in base[k].items():
+                v, tol = rec["value"], rec["tol"]
+                g = got.get(f)
+                if v is None or g is None:
+                    ok = v is None and g is None
+                else:
+                    ok = abs(g - v) <= tol
+                if not ok:
+                    bad.append(f"{f}: base {v} now {g} (tol {tol})")
+            extra = sorted(set(got) - set(base[k]))
+            print(f"  {k:16s} {'FACTS HOLD' if not bad else 'FACTS MOVED'}"
+                  + (f"  (new facts: {', '.join(extra)})" if extra else ""), flush=True)
+            for line in bad:
+                print(f"      {line}")
+            bad_cases += bool(bad)
+        print("ALL FACTS HOLD" if not bad_cases else f"{bad_cases} CASE(S) MOVED A FACT")
+        return 1 if bad_cases else 0
+    print(__doc__)
+    return 2
 
 
 # ── what a recording was made from ───────────────────────────────────────────
@@ -864,6 +1200,8 @@ def main(argv):
         print(f"{len(missed)} World methods never called by {len(names)} cases:")
         print("  " + "\n  ".join(missed))
         return 0
+    if argv and argv[0] == "facts":
+        return _facts_main(argv[1:])
     if not argv or argv[0] == "list":
         for k in ALL:
             print(k, "(slow)" if k in SLOW else "")

@@ -5,6 +5,7 @@ import numpy as np
 from .kernels import HAVE_NUMBA, _diff4
 from .window import box_volume
 from . import lazyaudit as _audit
+from . import matterchange as _MC
 from . import lazymemo as _memo
 from .lazykernels import any_nz, nz_box, same4
 from .materials import (AIR, AIR_C, AMBIENT, FLUID, MISCIBLE, NOFLUID, OIL, SOLID, _CSOLID_ARR, _DENS_ARR, _FC_ARR, _FDENS_ARR, _REACTIVE)
@@ -84,7 +85,8 @@ class FieldsMixin:
                 fdens[sel] = self.mixes.prop("rho", fcomp[sel]) / 1000.0     # g/ml
                 c_fluid[sel] = self.mixes.prop("c", fcomp[sel])
         fmass = fvol * fdens
-        return smass * c_solid + fmass * c_fluid + self.c_airbase
+        # a DERIVED field: float32 as it always was (owner EA6; F4 made mass and fluid float64, not this)
+        return (smass * c_solid + fmass * c_fluid + self.c_airbase).astype(np.float32, copy=False)
 
     def _por_of(self, mat, smass, fvol, scomp=None):
         """Porosity (`porosity`) of the cells given, cell by cell like
@@ -99,7 +101,7 @@ class FieldsMixin:
         packed = smass / np.maximum(dens * self.vox_l, 1e-9)
         void = np.clip(1.0 - packed, 0.0, 1.0)
         drowned = fvol > 0.5 * self.cap          # a flooded gap does not breathe
-        return np.where(drowned, np.minimum(void, 0.02), void)
+        return np.where(drowned, np.minimum(void, 0.02), void).astype(np.float32, copy=False)   # derived: float32
 
     def _mix_args(self):
         """(scomp, fcomp) for `_cap_of` and `_por_of`: both None (the old path)
@@ -284,23 +286,34 @@ class FieldsMixin:
         whole = (slice(None), slice(None), slice(None))
         cap = self.heat_capacity()
         if not self._windows_on():
-            return AMBIENT + self.E / cap, whole
+            return self._T_of(self.E, cap), whole
         box = self._unsettled(0)[0]
         if box is None:
             if not fill:
                 return None, None
             return np.full(self.shape, AMBIENT, self._T_dtype()), None
         if box_volume(box) * 2 > self.E.size:
-            return AMBIENT + self.E / cap, whole
+            return self._T_of(self.E, cap), whole
         t = np.full(self.shape, AMBIENT, self._T_dtype())
-        t[box] = AMBIENT + self.E[box] / cap[box]
+        t[box] = self._T_of(self.E[box], cap[box])
         return t, box
 
+    def _T_of(self, E, cap):
+        """`AMBIENT + E / heat_capacity`, the temperature as the derived field it is: the division is made in
+        the dtype of E (float64 since the owner's EA6, so a small drain is not rounded away first) and the
+        result is rounded ONCE to the dtype float32 gave it before (`_T_dtype`), so every law that reads the
+        temperature, compiled or numpy, sees the same type."""
+        t = AMBIENT + E / cap
+        return t if t.dtype == self._T_dtype() else t.astype(self._T_dtype())
+
     def _T_dtype(self):
-        """The type `AMBIENT + E / heat_capacity` comes out as."""
-        cap = np.result_type(self.smass.dtype, _CSOLID_ARR.dtype,
-                             self.fvol.dtype, _FDENS_ARR.dtype, _FC_ARR.dtype)
-        return (np.zeros(1, self.E.dtype) / np.ones(1, cap) + AMBIENT).dtype
+        """The type of a temperature field: what `AMBIENT + float32 E / heat_capacity` comes out as. A
+        derived field stays float32 (owner EA6), whatever E is."""
+        cap = np.float32                  # F4: smass and fvol are float64, the derived field is not
+        # a world with warm bodies (BodyWorld.body_heat, D4) has always read its temperature in the dtype of
+        # E, so its flesh voxel steps of 5e-4 J are seen; it keeps doing so
+        e = self.E.dtype if getattr(self, "body_heat", False) else np.float32
+        return (np.zeros(1, e) / np.ones(1, cap) + AMBIENT).dtype
 
     def porosity(self):
         """How freely gas crosses a voxel: THE SPACE THAT IS LEFT IN IT.
@@ -398,13 +411,21 @@ class FieldsMixin:
             row = self._as_row(mix)
             if material is None:
                 material = int(self.mixes.mat_view(np.array([row]))[0])
-            self.mat[sl] = material
+            self.scomp[sl] = 0                       # (the gate refuses a cell that still holds a mix)
+            _MC.matter_change(self, sl, mat=material, t_in=AMBIENT, book_mass=False, cause="fills",
+                              smass=float(self.mixes.prop("rho", np.array([row]))[0]) * frac * self.vox_l)
             self.set_solid(sl, row)
-            self.smass[sl] = float(self.mixes.prop("rho", np.array([row]))[0]) * frac * self.vox_l
         else:
-            self.set_mat(sl, material)
             rho = SOLID[material][0] if material in SOLID else float(_DENS_ARR[material])   # ids past the old twelve (ICE, ground) read the padded table
-            self.smass[sl] = rho * frac * self.vox_l
+            if self.mixes_live:
+                self.set_mat(sl, material)           # the grams a mix held there are booked to `recast`
+                material_to = None
+            else:
+                material_to = material
+            # the new matter comes at 20 C (a fill is a build, not a heat source) and what it replaces
+            # takes its heat with it (matterchange); the mass is the scene's own to count
+            _MC.matter_change(self, sl, mat=material_to, t_in=AMBIENT, book_mass=False, cause="fills",
+                              smass=rho * frac * self.vox_l)
         self.edge[sl] = edge
         self._things_moved(self.eid[sl])
         self.eid[sl] = self._stamping if material != AIR else 0
@@ -426,8 +447,10 @@ class FieldsMixin:
                 if add <= 0:
                     return
                 self.fpot[x, y, z] = (self.fpot[x, y, z] * old + pot * add) / (old + add)
-                self.fl[x, y, z] = self._mix(fluid, self.fl[x, y, z])
-                self.fvol[x, y, z] = old + add
+                # the fluid comes at 20 C and joins what is there (the cell cools or warms by mixing)
+                _MC.matter_change(self, (np.array([x]), np.array([y]), np.array([z])),
+                                  fl=self._mix(fluid, self.fl[x, y, z]), fvol=old + add,
+                                  t_in=AMBIENT, book_mass=False, cause="pours")
             return
         row = self._as_row(mix) if mix is not None else 64 + int(fluid)
         if fluid is None:
@@ -465,7 +488,7 @@ class FieldsMixin:
         mix held there are booked to `recast` (old negative, new positive), so
         the species totals stay exact up to that one named ledger."""
         if not self.mixes_live:
-            self.mat[idx] = new_mat
+            _MC.matter_change(self, idx, mat=new_mat, book_mass=False, cause="changes kind")
             return
         self.mixes.set_mat(self.mat, self.scomp, self.smass, idx, new_mat)
 
@@ -640,10 +663,9 @@ class FieldsMixin:
         What float32 cannot hold, and the clamp, are booked (`f32`, `squeeze`)."""
         T = self.mixes
         ml, row, vol, sq = plan
-        v32 = np.float32(vol)
+        v32 = self.fvol.dtype.type(vol)               # float64 since F4: the old `f32` rounding is gone
         rho = float(T.prop("rho", np.array([row]))[0]) / 1000.0
         ent = T.entries(np.array([row]))
-        T.book("f32", ent.species, ent.frac * (vol - float(v32)) * rho)
         if sq:
             T.book("squeeze", ent.species, ent.frac * sq)
         if 64 <= row < 128:                     # a pure fluid row: back to the old path
@@ -740,9 +762,9 @@ class FieldsMixin:
     # cleanly and golden does not see them). The `ensure_*` methods make one,
     # once; `lazy_bytes` says what is held.
     LAZY_ARRAYS = (("scomp", np.uint32), ("fcomp", np.uint32), ("dmg", np.float32),
-                   ("bzone", np.uint16), ("ice_g", np.float32),
+                   ("bzone", np.uint16), ("ice_g", np.float64),
                    ("wood_sp", np.uint8), ("wood_grain", np.uint8),
-                   ("wood_bound", np.float32))
+                   ("wood_bound", np.float64))
 
     def _ensure_array(self, name):
         a = getattr(self, name)

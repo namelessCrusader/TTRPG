@@ -14,6 +14,7 @@ did: every eid is 0, and every name is the text it always was (3.3).
 import numpy as np
 
 from .label import label
+from . import matterchange as _MC
 from .records_world import RecordsMixin
 from .materials import (ACID, AIR, AMBIENT, ASH, BLOOD, BODY, CHAR, FLESH,
                         FLUID, GRAVITY, MATNAME, MIRON, MLEAD, MTIN, OIL,
@@ -698,11 +699,11 @@ class ThingsMixin(RecordsMixin):
         if self.mixes_live:                      # T1: a mix is warmed by its own heat capacity
             cap = self._cap_of(mat, self.smass[idx], fl, self.fvol[idx],
                                self.scomp[idx], self.fcomp[idx])
-            return AMBIENT + self.E[idx] / self._cap_plus(idx, cap)
+            return self._T_of(self.E[idx], self._cap_plus(idx, cap))
         fmass = self.fvol[idx] * _FDENS_ARR[fl]
-        cap = self.smass[idx] * _CSOLID_ARR[mat] + fmass * _FC_ARR[fl] \
-            + self.c_airbase
-        return AMBIENT + self.E[idx] / self._cap_plus(idx, cap)
+        cap = (self.smass[idx] * _CSOLID_ARR[mat] + fmass * _FC_ARR[fl]
+               + self.c_airbase).astype(np.float32, copy=False)        # derived: float32 as `_cap_of` (F4)
+        return self._T_of(self.E[idx], self._cap_plus(idx, cap))
 
     def _cap_plus(self, idx, cap):
         """`cap` (a cell list's own heat capacity) plus what a capability adds that is
@@ -738,10 +739,13 @@ class ThingsMixin(RecordsMixin):
         if self.mixes_live:
             self._vanish_mix(mask)
         rest = self._rest_pre(mask)             # cold (T8 4.3): None with no climate
-        self.mat[mask] = AIR
-        self.smass[mask] = 0.0
-        if rest is not None:
-            self._rest_post(mask, rest)
+        if rest is None:
+            # the matter that leaves takes its heat with it (matterchange; audit F3, lane 3h): a hot
+            # cell that is dissolved does not leave its heat on far lighter air. A mixed cell's grams were
+            # booked by _vanish_mix above; a pure cell's are booked here.
+            _MC.matter_change(self, mask, mat=AIR, smass=0.0, cause=cause, book_mass=not self.mixes_live)
+        else:                                   # a climate world: the rest rule of T8 (outside.matter_change)
+            self._unmake_at_rest(mask, rest)
         self.edge[mask] = 0.0
         # `_rub_gen` is not bumped: rubble in a cell of air never reaches the
         # support field (`_relax_slack` clears it before it reads it), and
@@ -753,6 +757,14 @@ class ThingsMixin(RecordsMixin):
                 self._id_losses.append((int(k), cause))
         self._things_moved(e)
         self.eid[mask] = 0
+
+    def _unmake_at_rest(self, mask, rest):
+        """The climate world's way of emptying cells: the matter goes at a fixed E and `_rest_post` moves
+        the rest part of E with the capacity and books it (outside_booked['ref_shift'] and gone['E']): the
+        T8 rest rule, which keeps hot heat in the cell and sends cold away. Its own books close it."""
+        self.mat[mask] = AIR
+        self.smass[mask] = 0.0
+        self._rest_post(mask, rest)
 
     def _rest_pre(self, mask):
         """THE SEAM for the matter rule (T8 4.3): called just before matter

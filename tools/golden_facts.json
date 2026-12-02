@@ -1,0 +1,4615 @@
+{
+ "__meta__": {
+  "floors": {
+   "close": [
+    0.0001,
+    0.05
+   ],
+   "count": [
+    0.0,
+    0.0
+   ],
+   "frac": [
+    0.03,
+    0.0
+   ],
+   "len_m": [
+    0.05,
+    0.1
+   ],
+   "temp_C": [
+    3.0,
+    0.03
+   ],
+   "time_s": [
+    0.1,
+    0.05
+   ]
+  },
+  "hashseed": "0",
+  "numba": true,
+  "recorded_on": "/home/nisargparikh/Desktop/Fun Stuff/Mark_1",
+  "spread_k": 1.5
+ },
+ "acid_bath": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 1.0
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.025824061891076125,
+   "tol": 0.03873609283661419,
+   "value": 0.015317020206947614
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 5.0794673539518896e-06,
+   "tol": 0.0001,
+   "value": 2.8028350515463916e-06
+  },
+  "peak_T_C": {
+   "spread": 0.001200000000000756,
+   "tol": 3.0,
+   "value": 20.0048
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "arms": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 3
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.97
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "ev_first.decides": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.takes": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.wakes": {
+   "spread": 1.3625,
+   "tol": 2.04375,
+   "value": 2.725
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0,
+   "tol": 3.0,
+   "value": 20.0
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 3
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "arrow_trap": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 4
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.97
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "ev_first.breaks": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.decides": {
+   "spread": 0.012499999999999997,
+   "tol": 0.1,
+   "value": 0.075
+  },
+  "ev_first.hits": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.lands": {
+   "spread": 0.0125,
+   "tol": 0.1,
+   "value": 0.025
+  },
+  "ev_first.looks": {
+   "spread": 0.012499999999999997,
+   "tol": 0.1,
+   "value": 0.075
+  },
+  "ev_first.stays": {
+   "spread": 0.012500000000000011,
+   "tol": 0.1,
+   "value": 0.425
+  },
+  "ev_first.wounds": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0299
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0,
+   "tol": 3.0,
+   "value": 20.0
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 4
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "crouch": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.97
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "ev_first.decides": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0,
+   "tol": 3.0,
+   "value": 20.0
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "door_flee": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.97
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 4.98151346561837e-10,
+   "tol": 0.0016226215963895084,
+   "value": 0.03245243192779017
+  },
+  "ev_first.arrives": {
+   "spread": 0.012500000000000178,
+   "tol": 0.1,
+   "value": 1.85
+  },
+  "ev_first.decides": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.goes": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.25
+  },
+  "ev_first.opens": {
+   "spread": 0.012499999999999956,
+   "tol": 0.1,
+   "value": 1.325
+  },
+  "ev_first.steps": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.25
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0,
+   "tol": 3.0,
+   "value": 20.2141
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "door_jam_learn": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.97
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 4.475135928494467e-09,
+   "tol": 0.012049897976513312,
+   "value": 0.24099795953026623
+  },
+  "ev_first.decides": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.goes": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.25
+  },
+  "ev_first.jams": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.75
+  },
+  "ev_first.kicks": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 1.0
+  },
+  "ev_first.steps": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.25
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 9.999999999976694e-05,
+   "tol": 3.0,
+   "value": 21.42
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "door_menu": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 2
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.97
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 2.491234045443047e-09,
+   "tol": 0.0016226214346168853,
+   "value": 0.032452428692337706
+  },
+  "ev_first.decides": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.opens": {
+   "spread": 0.08750000000000002,
+   "tol": 0.13125000000000003,
+   "value": 0.725
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0,
+   "tol": 3.0,
+   "value": 20.2141
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 2
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "drop_test": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 1.0
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 1.926866843859902e-12,
+   "tol": 0.0001,
+   "value": 3.989989636465907e-11
+  },
+  "ev_first.breaks": {
+   "spread": 0.012500000000000011,
+   "tol": 0.1,
+   "value": 0.375
+  },
+  "ev_first.lands": {
+   "spread": 0.012500000000000011,
+   "tol": 0.1,
+   "value": 0.375
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 2.5634782835852733e-06,
+   "tol": 0.0001,
+   "value": 2.5634782835852733e-06
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0,
+   "tol": 3.0,
+   "value": 20.0
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "duel": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 2
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.97
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.00023500979633999958,
+   "tol": 0.0003525146945099994,
+   "value": 0.004446061217955048
+  },
+  "ev_first.decides": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.hits": {
+   "spread": 0.012500000000000011,
+   "tol": 0.1,
+   "value": 0.425
+  },
+  "ev_first.swings": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.25
+  },
+  "ev_first.takes": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.wounds": {
+   "spread": 0.012500000000000011,
+   "tol": 0.1,
+   "value": 0.425
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 1.9756257188419113e-05,
+   "tol": 153.5624999588273,
+   "value": 3071.2499991765458
+  },
+  "hurt_max": {
+   "spread": 0.0010000000000000009,
+   "tol": 0.03,
+   "value": 0.0168
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.006300000000003081,
+   "tol": 3.0,
+   "value": 20.1195
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 2
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "duel150": {
+  "alive_end": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 2
+  },
+  "blood_o2_min": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 0.97
+  },
+  "burn_cells_max": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": null,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": null,
+   "tol": 0.003112242610008791,
+   "value": 0.06224485220017582
+  },
+  "ev_first.decides": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.hits": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.425
+  },
+  "ev_first.swings": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.25
+  },
+  "ev_first.takes": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.wounds": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.425
+  },
+  "flame_h_m": {
+   "spread": null,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": null,
+   "tol": 153.5625000252665,
+   "value": 3071.25000050533
+  },
+  "hurt_max": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 0.2355
+  },
+  "mass_drift_rel": {
+   "spread": null,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": null,
+   "tol": 3.0,
+   "value": 21.6719
+  },
+  "persons": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 2
+  },
+  "t_death_s": {
+   "spread": null,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": null,
+   "tol": null,
+   "value": null
+  }
+ },
+ "fire_alarm": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 2
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.97
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 3
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.17776563026649117,
+   "tol": 0.26664844539973676,
+   "value": 0.9861920460233746
+  },
+  "ev_first.decides": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.goes": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.ignites": {
+   "spread": 0.6000000000000001,
+   "tol": 0.9000000000000001,
+   "value": 2.65
+  },
+  "ev_first.looks": {
+   "spread": 0.024999999999999994,
+   "tol": 0.1,
+   "value": 0.25
+  },
+  "ev_first.steps": {
+   "spread": 0.012500000000000004,
+   "tol": 0.1,
+   "value": 0.05
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.05
+  },
+  "fluid_drift_rel": {
+   "spread": 0.00448211669921875,
+   "tol": 0.006723175048828125,
+   "value": 0.00207244873046875
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.6152999999999906,
+   "tol": 3.95943,
+   "value": 131.981
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 2
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_half_cool_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.6124999999999998,
+   "tol": 0.9187499999999997,
+   "value": 2.675
+  }
+ },
+ "flee": {
+  "alive_end": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 1
+  },
+  "blood_o2_min": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 0.97
+  },
+  "burn_cells_max": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 1
+  },
+  "burn_max": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": null,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": null,
+   "tol": 0.048458896197512945,
+   "value": 0.9691779239502588
+  },
+  "ev_first.burns_out": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.75
+  },
+  "ev_first.decides": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.goes": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.ignites": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.15
+  },
+  "ev_first.steps": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.05
+  },
+  "ev_first.touches": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 1.0
+  },
+  "flame_h_m": {
+   "spread": null,
+   "tol": 0.05,
+   "value": 0.05
+  },
+  "fluid_drift_rel": {
+   "spread": null,
+   "tol": 0.01169219207763672,
+   "value": 0.23384384155273438
+  },
+  "hurt_max": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": null,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": null,
+   "tol": 35.776905,
+   "value": 1192.5635
+  },
+  "persons": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 1
+  },
+  "t_death_s": {
+   "spread": null,
+   "tol": null,
+   "value": null
+  },
+  "t_half_cool_s": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.575
+  },
+  "t_ignite_s": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.175
+  }
+ },
+ "forge": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 1.0
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1568
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 6.926843587456641e-05,
+   "tol": 0.0003392805586454117,
+   "value": 0.006785611172908233
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.25
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.025100000000065847,
+   "tol": 21.13263,
+   "value": 704.421
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_half_cool_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0125,
+   "tol": 0.1,
+   "value": 0.025
+  }
+ },
+ "harvest_0": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 2
+  },
+  "blood_o2_min": {
+   "spread": 9.999999999998899e-05,
+   "tol": 0.03,
+   "value": 0.8781
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.0011110349542810581,
+   "tol": 0.0016665524314215872,
+   "value": 0.002189042772440007
+  },
+  "ev_first.decides": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.falls": {
+   "spread": 0.012499999999999956,
+   "tol": 0.1,
+   "value": 0.35
+  },
+  "ev_first.goes": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.hits": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.holds": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.jumps": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.25
+  },
+  "ev_first.lands": {
+   "spread": 0.012499999999999956,
+   "tol": 0.1,
+   "value": 0.35
+  },
+  "ev_first.leans": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.looks": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.reaches": {
+   "spread": 1.25,
+   "tol": 1.875,
+   "value": 1.725
+  },
+  "ev_first.releases": {
+   "spread": 0.20000000000000007,
+   "tol": 0.3000000000000001,
+   "value": 0.575
+  },
+  "ev_first.rolls": {
+   "spread": 0.012500000000000011,
+   "tol": 0.1,
+   "value": 0.275
+  },
+  "ev_first.says": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.steps": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.swings": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.25
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.121
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0032999999999994145,
+   "tol": 3.0,
+   "value": 20.0099
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 2
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "harvest_1": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "blood_o2_min": {
+   "spread": 9.999999999998899e-05,
+   "tol": 0.03,
+   "value": 0.7342
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.0032152963778265993,
+   "tol": 0.004822944566739899,
+   "value": 0.013975640848316834
+  },
+  "ev_first.decides": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.falls": {
+   "spread": 0.012500000000000011,
+   "tol": 0.1,
+   "value": 0.1
+  },
+  "ev_first.goes": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.325
+  },
+  "ev_first.jumps": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.lands": {
+   "spread": 0.012500000000000011,
+   "tol": 0.1,
+   "value": 0.1
+  },
+  "ev_first.leans": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.looks": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.reaches": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.575
+  },
+  "ev_first.rolls": {
+   "spread": 0.0125,
+   "tol": 0.1,
+   "value": 0.025
+  },
+  "ev_first.says": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.steps": {
+   "spread": 0.012500000000000011,
+   "tol": 0.1,
+   "value": 0.375
+  },
+  "ev_first.swings": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.166
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0,
+   "tol": 3.0,
+   "value": 20.0332
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "harvest_2": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "blood_o2_min": {
+   "spread": 9.999999999998899e-05,
+   "tol": 0.03,
+   "value": 0.6352
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.00013398891566321217,
+   "tol": 0.00020098337349481825,
+   "value": 0.0032152461597463114
+  },
+  "ev_first.decides": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.goes": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.jumps": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.5
+  },
+  "ev_first.lands": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 1.175
+  },
+  "ev_first.leans": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.looks": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.pulls_in": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.5
+  },
+  "ev_first.reaches": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.25
+  },
+  "ev_first.rolls": {
+   "spread": 0.012500000000000067,
+   "tol": 0.1,
+   "value": 0.525
+  },
+  "ev_first.says": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.steps": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.swings": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.146
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 9.999999999976694e-05,
+   "tol": 3.0,
+   "value": 20.0016
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "harvest_3": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 2
+  },
+  "blood_o2_min": {
+   "spread": 9.999999999998899e-05,
+   "tol": 0.03,
+   "value": 0.7442
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "ev_first.decides": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.falls": {
+   "spread": 0.32499999999999996,
+   "tol": 0.48749999999999993,
+   "value": 0.6
+  },
+  "ev_first.goes": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.25
+  },
+  "ev_first.jumps": {
+   "spread": 0.5125,
+   "tol": 0.7687499999999999,
+   "value": 0.5
+  },
+  "ev_first.lands": {
+   "spread": 0.5125000000000001,
+   "tol": 0.76875,
+   "value": 0.6
+  },
+  "ev_first.leans": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.looks": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.reaches": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.25
+  },
+  "ev_first.rolls": {
+   "spread": 0.25,
+   "tol": 0.375,
+   "value": 0.525
+  },
+  "ev_first.says": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.stands": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.25
+  },
+  "ev_first.steps": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.25
+  },
+  "ev_first.takes": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.148
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0,
+   "tol": 3.0,
+   "value": 20.0
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 2
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "harvest_4": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.956
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.00013401004897896232,
+   "tol": 0.00020101507346844349,
+   "value": 0.003215218714857474
+  },
+  "ev_first.decides": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.falls": {
+   "spread": 0.024999999999999994,
+   "tol": 0.1,
+   "value": 0.125
+  },
+  "ev_first.goes": {
+   "spread": 0.012499999999999956,
+   "tol": 0.1,
+   "value": 0.35
+  },
+  "ev_first.jumps": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.lands": {
+   "spread": 0.024999999999999994,
+   "tol": 0.1,
+   "value": 0.125
+  },
+  "ev_first.leans": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.looks": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.reaches": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.rolls": {
+   "spread": 0.0125,
+   "tol": 0.1,
+   "value": 0.025
+  },
+  "ev_first.says": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.steps": {
+   "spread": 0.012499999999999956,
+   "tol": 0.1,
+   "value": 0.35
+  },
+  "ev_first.swings": {
+   "spread": 0.012499999999999956,
+   "tol": 0.1,
+   "value": 0.35
+  },
+  "ev_first.wakes": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.109
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 9.999999999976694e-05,
+   "tol": 3.0,
+   "value": 20.0016
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "harvest_5": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "blood_o2_min": {
+   "spread": 0.00019999999999997797,
+   "tol": 0.03,
+   "value": 0.5703
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "ev_first.topples": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.225
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.082
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0,
+   "tol": 3.0,
+   "value": 20.0
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "harvest_6": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "blood_o2_min": {
+   "spread": 9.999999999998899e-05,
+   "tol": 0.03,
+   "value": 0.6052
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.0027983470104401926,
+   "tol": 0.0041975205156602885,
+   "value": 0.008960895758820697
+  },
+  "ev_first.decides": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.falls": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 1.325
+  },
+  "ev_first.goes": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.675
+  },
+  "ev_first.jumps": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.25
+  },
+  "ev_first.lands": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.675
+  },
+  "ev_first.leans": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.looks": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.reaches": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.925
+  },
+  "ev_first.rolls": {
+   "spread": 0.012500000000000011,
+   "tol": 0.1,
+   "value": 0.275
+  },
+  "ev_first.says": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.steps": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.675
+  },
+  "ev_first.swings": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.136
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.00140000000000029,
+   "tol": 3.0,
+   "value": 20.0045
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "harvest_7": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 2
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.7611
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.0032631033600016963,
+   "tol": 0.004894655040002544,
+   "value": 0.0032631033600016963
+  },
+  "ev_first.decides": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.falls": {
+   "spread": 0.525,
+   "tol": 0.7875000000000001,
+   "value": 1.125
+  },
+  "ev_first.goes": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.jumps": {
+   "spread": 0.5249999999999999,
+   "tol": 0.7874999999999999,
+   "value": 1.025
+  },
+  "ev_first.lands": {
+   "spread": 0.525,
+   "tol": 0.7875000000000001,
+   "value": 1.125
+  },
+  "ev_first.leans": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.looks": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.reaches": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.rolls": {
+   "spread": 0.5375000000000001,
+   "tol": 0.8062500000000001,
+   "value": 1.05
+  },
+  "ev_first.says": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.swings": {
+   "spread": 1.0,
+   "tol": 1.5,
+   "value": 1.025
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.159
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.010000000000001563,
+   "tol": 3.0,
+   "value": 20.01
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 2
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "jumper": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.97
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "ev_first.decides": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.jumps": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.lands": {
+   "spread": 0.012500000000000067,
+   "tol": 0.1,
+   "value": 0.675
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0,
+   "tol": 3.0,
+   "value": 20.0
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "leap": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.97
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "ev_first.decides": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0,
+   "tol": 3.0,
+   "value": 20.0
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "ledge": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 4
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.97
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 5.291486450051397e-08,
+   "tol": 0.0005541690669635137,
+   "value": 0.011083381339270273
+  },
+  "ev_first.decides": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.falls": {
+   "spread": 0.012500000000000011,
+   "tol": 0.1,
+   "value": 0.275
+  },
+  "ev_first.goes": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.hits": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.holds": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.lands": {
+   "spread": 0.012499999999999956,
+   "tol": 0.1,
+   "value": 0.7
+  },
+  "ev_first.stands": {
+   "spread": 0.012499999999999983,
+   "tol": 0.1,
+   "value": 0.175
+  },
+  "ev_first.stays": {
+   "spread": 0.5625,
+   "tol": 0.84375,
+   "value": 1.575
+  },
+  "ev_first.steps": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0084
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0,
+   "tol": 3.0,
+   "value": 22.0054
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 4
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "parachute": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 1.0
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "ev_first.lands": {
+   "spread": 0.012499999999999956,
+   "tol": 0.1,
+   "value": 1.1
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0,
+   "tol": 3.0,
+   "value": 20.0
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "pendulum": {
+  "alive_end": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 1
+  },
+  "blood_o2_min": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 0.97
+  },
+  "burn_cells_max": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": null,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": null,
+   "tol": 0.0001,
+   "value": 7.09909235441133e-05
+  },
+  "ev_first.decides": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.goes": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "flame_h_m": {
+   "spread": null,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": null,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": null,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": null,
+   "tol": 3.0,
+   "value": 20.0
+  },
+  "persons": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 1
+  },
+  "t_death_s": {
+   "spread": null,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": null,
+   "tol": null,
+   "value": null
+  }
+ },
+ "pole_mpm": {
+  "alive_end": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 0
+  },
+  "blood_o2_min": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 1.0
+  },
+  "burn_cells_max": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": null,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": null,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "ev_first.strikes": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.1
+  },
+  "flame_h_m": {
+   "spread": null,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": null,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": null,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": null,
+   "tol": 3.0,
+   "value": 20.0
+  },
+  "persons": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 0
+  },
+  "t_death_s": {
+   "spread": null,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": null,
+   "tol": null,
+   "value": null
+  }
+ },
+ "pond": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 1.0
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 2.2450734013546027e-08,
+   "tol": 0.0001,
+   "value": 7.227520109154284e-09
+  },
+  "ev_first.lands": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.425
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 2.0833333333333333e-07,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0,
+   "tol": 3.0,
+   "value": 20.0
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "recall_hall": {
+  "alive_end": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 4
+  },
+  "blood_o2_min": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 0.97
+  },
+  "burn_cells_max": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 1
+  },
+  "burn_max": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": null,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": null,
+   "tol": 0.0001,
+   "value": 0.001149282604167237
+  },
+  "ev_first.decides": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.goes": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.ignites": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.looks": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.25
+  },
+  "ev_first.steps": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "flame_h_m": {
+   "spread": null,
+   "tol": 0.05,
+   "value": 0.05
+  },
+  "fluid_drift_rel": {
+   "spread": null,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": null,
+   "tol": 0.0001,
+   "value": 8.579479894150085e-09
+  },
+  "peak_T_C": {
+   "spread": null,
+   "tol": 243.477318,
+   "value": 8115.9106
+  },
+  "persons": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 4
+  },
+  "t_death_s": {
+   "spread": null,
+   "tol": null,
+   "value": null
+  },
+  "t_half_cool_s": {
+   "spread": null,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.025
+  }
+ },
+ "rescue": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 3
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.97
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 3.069952363133309e-08,
+   "tol": 0.0001,
+   "value": 0.0014566320538375293
+  },
+  "ev_first.catches": {
+   "spread": 0.025000000000000022,
+   "tol": 0.1,
+   "value": 0.525
+  },
+  "ev_first.decides": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.falls": {
+   "spread": 0.012499999999999983,
+   "tol": 0.1,
+   "value": 0.175
+  },
+  "ev_first.goes": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.hits": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.holds": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.lands": {
+   "spread": 0.125,
+   "tol": 0.1875,
+   "value": 1.55
+  },
+  "ev_first.leans": {
+   "spread": 0.012500000000000011,
+   "tol": 0.1,
+   "value": 0.275
+  },
+  "ev_first.releases": {
+   "spread": 0.1875,
+   "tol": 0.28125,
+   "value": 1.275
+  },
+  "ev_first.stays": {
+   "spread": 0.025000000000000022,
+   "tol": 0.1,
+   "value": 0.525
+  },
+  "ev_first.steps": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.takes": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.topples": {
+   "spread": 0.012499999999999983,
+   "tol": 0.1,
+   "value": 0.175
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.009899999999999999,
+   "tol": 0.03,
+   "value": 0.0462
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0,
+   "tol": 3.0,
+   "value": 21.5342
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 3
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "rewind": {
+  "alive_end": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 2
+  },
+  "blood_o2_min": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 0.7442
+  },
+  "burn_cells_max": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": null,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": null,
+   "tol": 0.0001,
+   "value": 6.628733687102795e-05
+  },
+  "ev_first.decides": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.falls": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.6
+  },
+  "ev_first.goes": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.25
+  },
+  "ev_first.jumps": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.5
+  },
+  "ev_first.lands": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.6
+  },
+  "ev_first.leans": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.looks": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.reaches": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.25
+  },
+  "ev_first.rolls": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.525
+  },
+  "ev_first.says": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.stands": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.25
+  },
+  "ev_first.steps": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.25
+  },
+  "ev_first.swings": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.5
+  },
+  "ev_first.takes": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "flame_h_m": {
+   "spread": null,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": null,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 0.148
+  },
+  "mass_drift_rel": {
+   "spread": null,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": null,
+   "tol": 3.0,
+   "value": 20.0001
+  },
+  "persons": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 2
+  },
+  "t_death_s": {
+   "spread": null,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": null,
+   "tol": null,
+   "value": null
+  }
+ },
+ "seam_fall": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 1.0
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 1.5923881324653167e-12,
+   "tol": 0.0001,
+   "value": 3.0362521830085145e-12
+  },
+  "ev_first.strikes": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.375
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0,
+   "tol": 3.0,
+   "value": 20.0
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "swing": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 2
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.97
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.004483479588224145,
+   "tol": 0.0067252193823362175,
+   "value": 0.01599704001150385
+  },
+  "ev_first.breaks": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.1
+  },
+  "ev_first.decides": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.lands": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.2
+  },
+  "ev_first.swings": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.02050000000000196,
+   "tol": 3.0,
+   "value": 20.2412
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 2
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "throw": {
+  "alive_end": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 1
+  },
+  "blood_o2_min": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 0.97
+  },
+  "burn_cells_max": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": null,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": null,
+   "tol": 0.0005342461597919464,
+   "value": 0.010684923195838927
+  },
+  "ev_first.breaks": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 1.175
+  },
+  "ev_first.decides": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.lands": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 1.3
+  },
+  "ev_first.releases": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.875
+  },
+  "ev_first.swings": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.75
+  },
+  "ev_first.takes": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "flame_h_m": {
+   "spread": null,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": null,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": null,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": null,
+   "tol": 3.0,
+   "value": 20.0053
+  },
+  "persons": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 1
+  },
+  "t_death_s": {
+   "spread": null,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": null,
+   "tol": null,
+   "value": null
+  }
+ },
+ "torch_pillar": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 1.0
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.004999982090978294,
+   "tol": 0.03949999638017384,
+   "value": 0.7899999276034767
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0020000000000095497,
+   "tol": 3.0,
+   "value": 82.3291
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_half_cool_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "torch_plain": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 1.0
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.004999982070195252,
+   "tol": 0.019500000000948786,
+   "value": 0.3900000000189757
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0007999999999981355,
+   "tol": 3.0,
+   "value": 51.2384
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_half_cool_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "vessels": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 1.0
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 3.823125939561578e-09,
+   "tol": 0.0001,
+   "value": 1.4107954484643414e-09
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 1.4467592592592592e-07
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0,
+   "tol": 3.0,
+   "value": 20.0
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "w13_body_heat": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.97
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.003400000000006287,
+   "tol": 3.0,
+   "value": 36.651
+  },
+  "energy_drift_rel": {
+   "spread": 2.477619533400293e-14,
+   "tol": 0.0001,
+   "value": 7.433102957242199e-14
+  },
+  "ev_first.decides": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 9.999999999621423e-05,
+   "tol": 3.0,
+   "value": 36.7034
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_half_cool_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "w13_brine_pot": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 1.0
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.005729217127788511,
+   "tol": 0.05031581559388129,
+   "value": 1.0063163118776257
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.3496027374267578,
+   "tol": 0.5244041061401367,
+   "value": 0.05519760131835937
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 4.0702,
+   "tol": 6.1053,
+   "value": 105.1184
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_half_cool_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "w13_cold_yard": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 1.0
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0,
+   "tol": 3.0,
+   "value": -12.0
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "w13_fall_6m": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.97
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "ev_first.decides": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.faints": {
+   "spread": 0.012500000000000178,
+   "tol": 0.24875,
+   "value": 4.975
+  },
+  "ev_first.falls": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.goes": {
+   "spread": 0.012499999999999956,
+   "tol": 0.1,
+   "value": 1.1
+  },
+  "ev_first.lands": {
+   "spread": 0.012499999999999956,
+   "tol": 0.1,
+   "value": 1.1
+  },
+  "ev_first.steps": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 1.15
+  },
+  "ev_first.topples": {
+   "spread": 0.012500000000000178,
+   "tol": 0.26,
+   "value": 5.2
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.02290000000000003,
+   "tol": 0.03435000000000005,
+   "value": 0.8699
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0,
+   "tol": 3.0,
+   "value": 20.0
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "w13_mud_chalk": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.97
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "ev_first.decides": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.goes": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.steps": {
+   "spread": 0.012500000000000004,
+   "tol": 0.1,
+   "value": 0.05
+  },
+  "ev_first.touches": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.225
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0,
+   "tol": 3.0,
+   "value": 20.0
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "w13_quench": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 1.0
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 1.6506495608038692e-07,
+   "tol": 0.0001,
+   "value": 1.4448704990592395e-12
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 1.1488970588235293e-07,
+   "tol": 0.0001,
+   "value": 1.3786764705882354e-06
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0,
+   "tol": 25.5,
+   "value": 850.0
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_half_cool_s": {
+   "spread": 0.0,
+   "tol": 0.19,
+   "value": 3.8
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "w13_sooty_room": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 1.0
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.0013878936247841978,
+   "tol": 0.054278323593745625,
+   "value": 1.0855664718749125
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.1
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 1.1939146647106237e-09,
+   "tol": 0.0001,
+   "value": 9.941329441489904e-07
+  },
+  "peak_T_C": {
+   "spread": 0.08029999999999404,
+   "tol": 5.429124,
+   "value": 180.9708
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_half_cool_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.012499999999999956,
+   "tol": 0.1,
+   "value": 1.875
+  }
+ },
+ "w13_stairs": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.97
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "ev_first.decides": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.goes": {
+   "spread": 0.0,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.steps": {
+   "spread": 0.012500000000000004,
+   "tol": 0.1,
+   "value": 0.05
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0,
+   "tol": 3.0,
+   "value": 20.0
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 1
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "w13_wet_kettle": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 1.0
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 4.4081622721807485e-07,
+   "tol": 0.0001,
+   "value": 7.93250660855719e-07
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 0.0019700520833333336,
+   "tol": 0.0029550781250000007,
+   "value": 0.0022216796875
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 108.5506,
+   "tol": 162.8259,
+   "value": 297.9393
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_half_cool_s": {
+   "spread": 0.7374999999999998,
+   "tol": 1.1062499999999997,
+   "value": 3.125
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "w13_wet_pond": {
+  "alive_end": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "blood_o2_min": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 1.0
+  },
+  "burn_cells_max": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": 7.922898701403852e-07,
+   "tol": 0.0001,
+   "value": 4.595311308936522e-07
+  },
+  "flame_h_m": {
+   "spread": 0.0,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": 9.895833333332937e-05,
+   "tol": 0.003147591145833333,
+   "value": 0.06295182291666666
+  },
+  "hurt_max": {
+   "spread": 0.0,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "mass_drift_rel": {
+   "spread": 0.0,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": 0.0,
+   "tol": 3.0,
+   "value": 20.0
+  },
+  "persons": {
+   "spread": 0,
+   "tol": 0.0,
+   "value": 0
+  },
+  "t_death_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": 0.0,
+   "tol": null,
+   "value": null
+  }
+ },
+ "wounded": {
+  "alive_end": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 1
+  },
+  "blood_o2_min": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 0.97
+  },
+  "burn_cells_max": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 0
+  },
+  "burn_max": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 0.0
+  },
+  "core_T_min_C": {
+   "spread": null,
+   "tol": null,
+   "value": null
+  },
+  "energy_drift_rel": {
+   "spread": null,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "ev_first.decides": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.goes": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.0
+  },
+  "ev_first.steps": {
+   "spread": null,
+   "tol": 0.1,
+   "value": 0.05
+  },
+  "flame_h_m": {
+   "spread": null,
+   "tol": 0.05,
+   "value": 0.0
+  },
+  "fluid_drift_rel": {
+   "spread": null,
+   "tol": 0.0001,
+   "value": 2.1750108639478052e-10
+  },
+  "hurt_max": {
+   "spread": null,
+   "tol": 0.03,
+   "value": 0.023
+  },
+  "mass_drift_rel": {
+   "spread": null,
+   "tol": 0.0001,
+   "value": 0.0
+  },
+  "peak_T_C": {
+   "spread": null,
+   "tol": 3.0,
+   "value": 20.0
+  },
+  "persons": {
+   "spread": null,
+   "tol": 0.0,
+   "value": 1
+  },
+  "t_death_s": {
+   "spread": null,
+   "tol": null,
+   "value": null
+  },
+  "t_ignite_s": {
+   "spread": null,
+   "tol": null,
+   "value": null
+  }
+ }
+}

@@ -55,6 +55,9 @@ _ROWS = {
     "CaO":      ({"Ca": 1, "O": 1}, "s", 0.75, -635.1, None),
     "Ca(OH)2":  ({"Ca": 1, "O": 2, "H": 2}, "s", 1.19, -985.2, None),
     "CO2":      ({"C": 1, "O": 2}, "g", 0.84, -393.51, None),
+    # the same CO2, read in the pore AIR of a porous solid (wave 15 batch 3): one more name for
+    # rxn's per-name tables, the numbers are CO2's
+    "CO2_pore": ({"C": 1, "O": 2}, "g", 0.84, -393.51, None),
     "CO":       ({"C": 1, "O": 1}, "g", 1.04, -110.53, None),
     "O2":       ({"O": 2}, "g", 0.92, 0.0, None),
     "Fe":       ({"Fe": 1}, "s", 0.45, 0.0, None),
@@ -64,6 +67,19 @@ _ROWS = {
     # Hess check on purpose; their heat is measured data)
     "NaCl_aq":  ({"Na": 1, "Cl": 1}, "l", 3.3, None, None),
     "sucrose_aq": ({"C": 12, "H": 22, "O": 11}, "l", 2.8, None, None),
+    # wave 15 batch 3 (fermentation). Heats of formation IN WATER, from the pure-phase value
+    # plus the heat of solution (CRC Handbook, NBS tables (k)): glucose dissolves with +10.8
+    # kJ/mol (takes heat), ethanol mixes with -10.3 kJ/mol at infinite dilution; the tabulated
+    # aqueous values (-1262.2 and -288.3) are within 0.1 percent of these sums. A must is
+    # aqueous, so the ferment row is checked on THIS basis (not the solid and liquid basis).
+    "glucose_aq": ({"C": 6, "H": 12, "O": 6}, "l", 2.8, -1273.3 + 10.8, None),
+    "ethanol_aq": ({"C": 2, "H": 6, "O": 1}, "l", 4.0, -277.6 - 10.3, None),
+    # Yeast dry biomass, written as the sugar it is made from (C6H12O6 equivalent, per 180.156 g)
+    # with the DISSOLVED sugar's heat of formation (glucose_aq): making biomass from sugar is taken as heat-neutral
+    # (u). The check: the measured heat of a growing anaerobic yeast culture is about -100 kJ per
+    # mol of glucose (the critic's search, -101), and the Hess value of the ferment alone is
+    # -101 kJ/mol, so the growth share is within the scatter.
+    "yeast":    ({"C": 6, "H": 12, "O": 6}, "s", 1.6, -1273.3 + 10.8, None),   # = glucose_aq
     "ash":      ({}, "s", 0.8, None, None),
     "wood":     ({}, "s", 1.7, None, None),
     "flesh":    ({}, "s", 3.5, None, None),

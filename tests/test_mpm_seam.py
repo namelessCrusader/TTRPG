@@ -827,6 +827,7 @@ def test_the_LEDGERS_ARE_EXACT_ACROSS_SLEEP_AND_WAKE():
     drifts in both: the lattice's own drift, design 3.2.)"""
     a, b = _warm_cup(True), _warm_cup(False)
     g0, f0 = a.total_mass(GLASS), a.total_fluid(WATER)
+    wat0 = a.total_water()
     slept, heat = [], []
     for t in range(70):
         if t == 35:
@@ -837,7 +838,11 @@ def test_the_LEDGERS_ARE_EXACT_ACROSS_SLEEP_AND_WAKE():
         slept.append(bool(a.matter.asleep().all()))
         heat.append(a.matter.energy())
         assert a.total_mass(GLASS) == g0, t
-        assert a.total_fluid(WATER) == f0, t
+        # F4 (fluid is float64): the wet law's tiny exchange with the vapour store (4.6e-5 ml of 800 in
+        # the first tick, 9e-5 by tick 70) used to round away in float32 (ulp 1.9e-6 at 20 ml). It is
+        # booked exactly: liquid plus the wet store's water (`total_water`) is the same number.
+        assert abs(a.total_fluid(WATER) - f0) < 1e-6 * f0, t
+        assert abs(a.total_water() - wat0) < 1e-9, t
         assert a.total_energy() == b.total_energy(), t
     assert not any(b.matter.asleep())
     assert slept[34] and not slept[35], "the throw did not wake it"

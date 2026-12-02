@@ -229,11 +229,18 @@ class RecordsMixin:
         nx, ny, nz = self.shape
         x, y, z = np.unravel_index(at, self.shape)
         wet_T, air_T = [], []
+        geo = self._surface_geometry()
+        afd = (geo.afx, geo.afy, geo.afz)       # the area factor of a face of each axis (shapeclass)
+        dx = 0.1 * self.scale
+        a_lat = 0.0                              # m2: what the lattice really exposes of this thing
         for d in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)):
             a, b, c = x + d[0], y + d[1], z + d[2]
             ok = (a >= 0) & (a < nx) & (b >= 0) & (b < ny) & (c >= 0) & (c < nz)
             a, b, c = a[ok], b[ok], c[ok]
             free = (self.eid[a, b, c] != eid) & ((self.mat[a, b, c] == AIR) | (self.fvol[a, b, c] > 0.0))
+            if free.any():
+                src = (x[ok][free], y[ok][free], z[ok][free])
+                a_lat += float(afd[0 if d[0] else (1 if d[1] else 2)][src].sum(dtype=np.float64)) * dx * dx
             a, b, c = a[free], b[free], c[free]
             if not len(a):
                 continue
@@ -251,7 +258,14 @@ class RecordsMixin:
             faces.append((len(wet_T), float(wet_T.mean()), True))
         if len(air_T):
             faces.append((len(air_T), float(air_T.mean()), False))
-        return SH.port_of(Ts, faces, Lc, int(self.mat[x[0], y[0], z[0]]))
+        port = SH.port_of(Ts, faces, Lc, int(self.mat[x[0], y[0], z[0]]))
+        if port is None:
+            return None
+        # The record counts `area x 2` of broad face (both ports); the lattice sheds from `a_lat`, the area it
+        # really exposes (a blade lying on stone shows one broad face and its edges). The port's h is scaled so
+        # that the record loses what its host loses (3d open problem 3, applied by 3r): h x area x 2 = h_port x a_lat.
+        area_rec = max(float(p.a["area"][row]), 1e-12)
+        return port[0] * a_lat / (2.0 * area_rec), port[1]
 
     # ------------------------------------------------------------------ with the host
     def _records_split(self, e, born, masses):

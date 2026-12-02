@@ -221,7 +221,7 @@ def step(world, p, T, flesh, sl):
     faces = rec.setdefault("skin", {})
     T_core = float(p["heat"]["T_pool"]) if p.get("heat") and "T_pool" in p["heat"] else SB.T_ARTERIAL
     f = max(p["blood_ml"] / p["blood0_ml"], 0.0) if "blood0_ml" in p else 1.0
-    keys, exps, act = [], [], []
+    keys, exps, act, nbcs = [], [], [], []
     for key, (c, d) in todo.items():
         v = wd[d]
         nbc = (c[0] + v[0], c[1] + v[1], c[2] + v[2])
@@ -240,10 +240,15 @@ def step(world, p, T, flesh, sl):
         keys.append(key)
         exps.append(e)
         act.append(active)
+        nbcs.append(nbc)
     if not keys:
         return
     fcs = [faces[k] for k in keys]
+    q_was = np.array([fc["q_in"] for fc in fcs])
+    ts_was = np.array([fc["T"][0] for fc in fcs])
     SB.step(fcs, TICK_S * stride, exps, f=f, T_core=T_core)
+    _book_heat(world, rec, nbcs, (np.array([fc["q_in"] for fc in fcs]) - q_was) * (0.1 * world.scale) ** 2,
+               ts_was, T)
     Tb = np.array([fc["T"] for fc in fcs])
     om = np.array([fc["omega"] for fc in fcs])
     deg = np.where(om[:, SB.DERMIS_BASE] >= 1.0, 3, np.where(om[:, SB.BASAL] >= 1.0, 2, 0))
@@ -267,6 +272,30 @@ def step(world, p, T, flesh, sl):
     for k in drop:
         del faces[k]
     _readouts(world, p, rec, counts, float(pain.sum()))
+
+
+def _book_heat(world, rec, nbcs, J, ts, T):
+    """THE SKIN FACE IS ENERGY-OPEN NO MORE (wave 15 batch 3, lane 3d; the batch 2 verifier). The heat a
+    face took through its surface (J, negative if it gave heat back) leaves the cell it came from, the gas,
+    liquid or solid beside it, and goes to the book `gone["E"]`: the skin's profile is a readout outside
+    the lattice, so what it holds is heat that left the lattice. A cell cannot give more than it holds above
+    the skin's own surface temperature `ts` (nor take more than it lacks): the rest is counted in
+    rec["skin_open_J"], so the part the books still miss is a number, not a silence."""
+    nb = np.asarray(nbcs, np.int64)
+    flat = np.ravel_multi_index((nb[:, 0], nb[:, 1], nb[:, 2]), world.shape)
+    cells, inv = np.unique(flat, return_inverse=True)
+    n = len(cells)
+    j = np.bincount(inv, weights=J, minlength=n)                       # joules each cell is asked for
+    t0 = np.bincount(inv, weights=ts, minlength=n) / np.bincount(inv, minlength=n)
+    C = world.heat_capacity().reshape(-1)[cells].astype(np.float64)
+    cx, cy, cz = np.unravel_index(cells, world.shape)
+    Tn = np.asarray(T[cx, cy, cz]).astype(np.float64)               # T may be a lazy view (physiology._TView)
+    room = C * (Tn - t0)                                               # J the cell holds above the skin (< 0: it lacks)
+    take = np.where(j > 0.0, np.minimum(j, np.maximum(room, 0.0)), np.maximum(j, -np.maximum(-room, 0.0)))
+    world.E.reshape(-1)[cells] -= take
+    taken = float(take.sum())
+    world.gone["E"] = world.gone.get("E", 0.0) + taken
+    rec["skin_open_J"] = rec.get("skin_open_J", 0.0) + (float(J.sum()) - taken)
 
 
 def _readouts(world, p, rec, counts, pain_faces):

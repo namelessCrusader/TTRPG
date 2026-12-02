@@ -42,7 +42,7 @@ from . import heatmix as _heatmix
 from . import icephase as IP
 from . import psychro
 from .gasstore import GasStore, gas_volume
-from .materials import (AIR, AMBIENT, BOIL, H_CONV, ICE, NOFLUID, TICK_S, WATER,
+from .materials import (AIR, AMBIENT, BOIL, BOIL_PER_PA, boil_shift, H_CONV, ICE, NOFLUID, TICK_S, WATER,
                         FLUID, WOOD)
 from .matterdata import CI, CV, CW, L0, L_CONV20, P_ATM, R, M_WATER
 
@@ -272,7 +272,7 @@ class WetMixin:
         if not cand.any():
             return
         T, C = self.T(), self.heat_capacity()
-        boil_at = BOIL + (1.0 * np.clip(self._upcell(self.pcell), 0.0, 18.0)
+        boil_at = BOIL + (boil_shift(self._upcell(self.pcell), self.gas_flow)
                           if self.pcell is not None else 0.0)
         hot = cand & (T > boil_at)
         if not hot.any():
@@ -506,6 +506,8 @@ class WetMixin:
                                       psychro.stefan_factor(x_g), 0.0, dt)      # negative
             room = (self.cap - self.fvol[g_].astype(np.float64)) * D_WATER
             plain = (self.fl[g_] == NOFLUID) | (self.fl[g_] == WATER)
+            if self.mixes_live:                 # a mixed liquid (brine) views as WATER: pure condensate is not
+                plain &= self.fcomp[g_] == 0    # blended into it (the steam of a mixed boil can now come back)
             gm = np.where(plain, -np.minimum(-gm, np.maximum(room, 0.0)), 0.0)
             applied = st.add("H2O", g_, gm)                # removes vapour (negative)
             cond = -applied                                  # grams that became liquid
@@ -544,6 +546,13 @@ class WetMixin:
         e = a[box].astype(np.float64)
         air = self._gas_cells()[box]
         d = np.zeros_like(e)
+        # THE HEAT GOES WITH THE VAPOUR (audit F3, lane 3h; was the crutch wet.seep_no_heat). A gram of
+        # vapour above the background is part of its cell's heat capacity (CV per gram), so a gram that
+        # seeps from cell a to cell b takes CV * (T_a - 20) joules with it: the same flux, subtracted from
+        # a and added to b, so the sum of E is exact and the total of the books does not move.
+        Tb = (AMBIENT + self.E[box].astype(np.float64) / self.heat_capacity()[box]) if e.any() else None
+        dq = np.zeros_like(e)
+        pos = np.maximum(e, 0.0)
         for ax in range(3):
             lo = [slice(None)] * 3
             hi = [slice(None)] * 3
@@ -554,7 +563,15 @@ class WetMixin:
             f = np.where(open_, SEEP_K * (e[lo] - e[hi]), 0.0)
             d[lo] -= f
             d[hi] += f
+            if Tb is not None:
+                # only vapour ABOVE the background has heat capacity (_wet_cap_add): a deficit carries none
+                fp = np.where(open_, SEEP_K * (pos[lo] - pos[hi]), 0.0)
+                q = CV * fp * (np.where(fp > 0.0, Tb[lo], Tb[hi]) - AMBIENT)
+                dq[lo] -= q
+                dq[hi] += q
         a[box] = (e + d).astype(a.dtype)
+        if Tb is not None:
+            self.E[box] += dq.astype(self.E.dtype)
         self.wet.store.generation += 1
 
     def _wet_edges(self):
