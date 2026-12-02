@@ -929,3 +929,28 @@ Do not run the 67-minute loop check against the superseded baseline. Run seeds i
 - float64 is accepted, with no float32 path.
 
 **Process:** pytest-xdist and test tiers, so a full suite takes about 5-10 minutes, not 72; small commits per lane.
+
+## 18. The constitution change: Level 1 is the constitution (2026-12-02)
+
+The owner adopted this after discussion with the reviewer (references/mark_1_reply_11.md). Full text: docs/magic-science.md, "CONSTITUTION CHANGE"; record CONST2.
+
+**The rule.** An engine failure is fixed in the Level 1 effective theory (its energy functional, its dissipation operator, its couplings), never by a patch in src/voxel. Level 0 is a postulated UV consistency ontology, not a derivation gate. The standalone photon run (L1 Part B) and L6 are parked. The anti-hack discipline is unchanged.
+
+**The constants come in three buckets:**
+- **A, world-scale dials,** windowed between human-scale use and A2 / G4. The main session's note: take the geometric middle of the window for dials spanning orders of magnitude; an empty window is a structural conflict found before any code.
+- **B, real-world inputs.**
+- **C, emergent dimensionless ratios** from mesoscopic boxes.
+
+**The magic lab, refocused:**
+- **M-Lab 1:** the Level 1 sheet and the window solver.
+- **M-Lab 2:** the GENERIC toy box with the G2 exploit tests.
+- **M-Lab 3:** the chiral knot box (decides D12) and the charge-2 border box.
+- **M-Lab 4:** the two-branch quantum check, last.
+
+**The execution order:**
+1. The engine repair, then base27.
+2. M-Lab 1 and the build map.
+3. Then in parallel:
+   - magic: M-Lab 2 and 3;
+   - mind: the B3 bug fixes and re-run, then the MVP-1 transfer plan;
+   - engine: the performance and seams lane, with the four magic ports locked by M-Lab 1, then gas flow → D7 → MVP-1 → contact-only M1.

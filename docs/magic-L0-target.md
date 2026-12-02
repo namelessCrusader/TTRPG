@@ -1,5 +1,7 @@
 # Level 0 target: the minimal target universe (lab step L0, 2026-12-01)
 
+> **2026-12-02 (CONST2, references/mark_1_reply_11.md):** Level 0 is now the POSTULATED UV consistency ontology, not a derivation gate; Level 1 is the constitution. Items 1, 6, 7 and 8 are postulated from the literature (no standalone runs); items 2-5 and 9 are checked only where they export a Level 1 constant (M-Lab 3 and 4). PASS_RULE_L1 Part B is not run.
+
 One page. Level 0 is one microscopic energy rule on a fixed 3D lattice (the rotor / string-net family of Levin and Wen 2006). This page lists what that rule must produce, how each item is measured in a small box, and the relation it must satisfy. Numbers marked [N] are bosonic and can be simulated (L1-L4); [A] are analytic or small-cluster-exact only, because fermions carry a sign problem (reviewer 1) and gravity and surgery are not 3D quantum simulations (reviewer 1, Q10).
 
 | # | Ingredient | Emergent quantity | Measured in a small box by | Target relation | Mode |

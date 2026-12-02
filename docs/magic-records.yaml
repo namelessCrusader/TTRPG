@@ -1228,6 +1228,7 @@ records:
   would_reopen_if: Level 0 cannot reproduce stable atoms, a massless photon, A2 cancellation and the magic branch together
   rederived_under_FQ1: 'yes'
   history:
+  - '2026-12-02: its Level 0 verification loop is superseded by CONST2 (Level 1 is the constitution); Choice A revised: Level 0 postulated'
   - '2026-11-29: owner direction with the expert (references/reply_to_decision_1.md)'
   label:
   - A1
@@ -1819,6 +1820,84 @@ records:
   - D3
   - D4
   - D5
+  - FQ1
+  - H1
+  - H2
+  - H4
+  - LAB-R2.1
+  - LIB-emergent-media
+  - LIB-frameworks
+  - LIB-principles
+  - LIB-science
+  - METHOD-CHANGE
+  - MS1
+  - MS2
+  - MS3
+  - Q0
+  - Q1.0
+  - Q1.1
+  - Q1.2
+  - Q10
+  - Q2.1
+  - Q2.2
+  - Q2.4
+  - Q3.1
+  - Q3.3
+  - Q4.1
+  - Q4.2
+  - Q5.1
+  - Q5.2
+  - Q5.5
+  - Q6
+  - QSG
+  - R0
+  - RQ1
+  - RQ2
+  - RQ3
+  - RQ4
+  - TOWER
+
+- id: CONST2
+  statement: 'Level 1 is the constitution: engine failures are fixed in the Level 1 effective theory (E, M, couplings), never by patches in src/voxel; Level 0 is a postulated UV consistency ontology, not
+    a derivation gate. Constants in buckets A (world dials by windowing between human use and A2/G4), B (real inputs), C (emergent ratios from mesoscopic boxes). Magic lab refocused: M-Lab 1 sheet and windows,
+    2 GENERIC toy, 3 knot and border boxes, 4 two-branch UV check.'
+  rests_on:
+  - TOWER
+  - A2
+  - D1
+  - D2
+  - D3
+  - D4
+  - D5
+  - D6
+  - D12
+  - D13
+  status: settled
+  entrenchment: 5
+  decides: []
+  discriminates: deriving everything from Level 0 blocks the engine on research-scale lattice physics (standalone L1, L6) whose results export no engine constant
+  cost: Level 0 claims become postulates; windows must be checked non-empty
+  would_reopen_if: a window comes out empty, or a postulated UV property is shown inconsistent
+  rederived_under_FQ1: 'yes'
+  history:
+  - '2026-12-02: owner after discussion with the reviewer (references/mark_1_reply_11.md); supersedes the TOWER record''s Level 0 loop and revises Choice A'
+  label:
+  - A1
+  - A2
+  - A3
+  - A4
+  - A5
+  - A6
+  - A7
+  - A8
+  - D1
+  - D12
+  - D13
+  - D2
+  - D3
+  - D4
+  - D5
+  - D6
   - FQ1
   - H1
   - H2
