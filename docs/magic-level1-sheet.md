@@ -1,4 +1,4 @@
-> v1.5 FROZEN 2026-12-02 (reply 12). The laws are frozen; further checks are executable, in M-Lab 2 (lab/magicL/l1_toy.py). Owner picks O1-O4 settled; O5-O7 pending.
+> v1.5 FROZEN 2026-12-02 (reply 12). The laws are frozen; further checks are executable, in M-Lab 2 (lab/magicL/l1_toy.py). Owner picks O1-O5 settled; O6-O7 pending.
 
 # Magic Level 1 target sheet v1.5 (2026-12-02)
 
@@ -8,7 +8,7 @@ Under CONST2 this sheet is the one authority for what `src/voxel` must step; an 
 
 **Grid.** dx = 0.05 m, dt = 0.025 s; an explicit wave update is stable only below 1.155 m/s (N6, G7).
 
-**Units (ASSUMED, OQ1).** SI analogue: eps_M0 = eps0, mu_M0 = 1/(eps_M0 c^2); g_M = q_M/e (A1); eps_x = k_x g_M. Magic carriers carry no ordinary charge (ASSUMED, O5).
+**Units (ASSUMED, OQ1).** SI analogue: eps_M0 = eps0, mu_M0 = 1/(eps_M0 c^2); g_M = q_M/e (A1); eps_x = k_x g_M. Magic carriers carry no ordinary charge (owner, O5).
 
 ## 1. State by sector
 
@@ -106,17 +106,17 @@ Reaction rows carry `magic_dip` (J per V_M/m, None). No living flag: helicity = 
 
 ## 7. Constants
 
-Lower edge = dial at least, upper = dial at most. Kind: [use] a case needs it, [A2] quietness, [G4] extreme environment. OPEN = no edge yet (notes 5). Picks are hand computed; solver run 4 (M-Lab 1) puts each inside its window. "Pending owner" = moves with an owner choice. Settled: O1, O2, O3, O4. ADD = beyond reply 11's list.
+Lower edge = dial at least, upper = dial at most. Kind: [use] a case needs it, [A2] quietness, [G4] extreme environment. OPEN = no edge yet (notes 5). Picks are hand computed; solver run 4 (M-Lab 1) puts each inside its window. "Pending owner" = moves with an owner choice. Settled: O1, O2, O3, O4, O5. ADD = beyond reply 11's list.
 
 ### Bucket A (every number (u))
 
-**A1 g_M.** Lower [use]: ring-up 0.2-1 s (ASSUMED; C183, C169), OPEN (OQ15). Upper [A2]: leak k_x^2 g_M^4/16 pi^2 <= 1e-3 (ASSUMED, C189 scale), i.e. g_M <= 0.63/sqrt(k_x): 115, 63, 36 at the O5 picks (3e-5, 1e-4, 3e-4); [G4] pump g_M <= sqrt(E_allow/E_bolt)/k_x (C146), OPEN (O5). UNBOUNDED by default (no edge gives one number: the lower is OPEN, the upper two read the k_x pick); pick none.
+**A1 g_M.** Lower [use]: ring-up 0.2-1 s (ASSUMED; C183, C169), OPEN (OQ15). Upper [A2]: leak k_x^2 g_M^4/16 pi^2 <= 1e-3 (ASSUMED, C189 scale), i.e. g_M <= 0.63/sqrt(k_x) = 63 at the k_x pick 1e-4; [G4] pump g_M <= sqrt(E_allow/E_bolt)/k_x = 100 (C146, O5: E_allow = 100 kJ). ONE-SIDED: upper 63; pick none until OQ15.
 **A2 e_1 and r = e_cap/e_1, ONE-SIDED (owner O1, settled).** Lower edges only: e_1 >= 1e4 J/kg [use] (1 kJ spark, 0.1 kg gem, ASM); r >= 2 [use, G6]. **Pick e_1 = 4e5 J/kg, r = 4, e_cap = 1.6e6 J/kg** (margins 40 and 2; assumes O5(b)). No product edge, no cap on ore deposits. C146 is met by (i) no runaway: a crack releases at most the energy pumped in, as heat (P1) and fragment motion (P3), and pumps no neighbour store beyond that neighbour's own input; (ii) natural accumulation: bolt pump 100 kJ (O5(b)) x about 5 strikes a year on a peak (u) x retention 7-150 years (Neel-Arrhenius, 40-43 kT, tau_0 about 1e-9 s (u)) is at most 4-75 MJ, against e_cap M of a deposit (notes 5). Anchor: lodestones are lightning-magnetised magnetite (Wasilewski and Kletetschka 1999); random grains keep half their remanence (Stoner and Wohlfarth 1948). Information, not an edge: a 0.1 kg gem holds 40 kJ, 1.3 Q12 bursts.
 **A3 eta_b.** Lower [use]: a 30 kJ burst within 60 s (Q12, O3): 0.2. Upper [A2]: no fireball from a body (C26): 0.9987. Pick 0.45 (owner, O3; margin 2.2).
 **A4 omega_0,air/omega_bot = x**, omega_bot the lowest casting frequency (1 MHz, O6(a)). Lower [use]: hum stays near field, x >= f_hum/f_bot = 1e-4 (ASSUMED 100 Hz; C188). Upper [use]: light-like, x <= 0.14 (ASSUMED v_g >= 0.99 c; C185). In Hz: [100, 1.41e5]. Log-middle pick 3.8 kHz, x = 3.8e-3 (margins 38 and 37), pending owner (O6).
 **A5 f_max.** Lower [use]: casting band top 1 GHz (ASSUMED, O6) with the G6 factor 2, counted once here: 2e9 Hz; brain 30 Hz (Q2.4). Upper [A2]: k_B T_cold/h = 5.7e12 Hz (C166, N20; 275 K (u)). Log-middle pick 1e11 Hz, pending owner (O6).
 **A6 W_th.** Lower [A2, G4]: above W_nat (CR12), OPEN (OQ33). Upper [use]: sqrt(2 L E_src)/Phi_0M = 1.34e13 (g_M = 1, 10 cm ring, 1 kJ; C177, C175); two more upper edges OPEN: surgery energy E_surg (CR8) and the wire's critical current (B9). Pick none.
-**A7 k_x** (ADD: Q5.1). Lower [use]: compass twitches (C110, C183): 1.13e-6 (u). Upper [G4]: k_x g_M <= sqrt(E_allow/1 GJ), 1e-2 at 100 kJ (O5); [A2] leak 0.40. Pick 1e-4 (middle, O5(b)).
+**A7 k_x** (ADD: Q5.1). Lower [use]: compass twitches (C110, C183): 1.13e-6 (u). Upper [G4]: k_x g_M <= sqrt(E_allow/1 GJ), 1e-2 at 100 kJ (owner, O5); [A2] leak 0.40. Pick 1e-4 (owner, O5; margin about 90 each side).
 **A8 g_chi, g_Q** (ADD: D4.2). Lower [use]: lodestone, meditator above hiss (C161, C166); upper [A2]: sleeping bear faint (C174); both OPEN (W8). Pick none.
 **A9 K p** (ADD: D1b, D12). Lower [use]: 40 k_B T/c_ret (C151; CR1, CR2), OPEN (W9). Upper [A2]: OPEN (OQ34). Pick none.
 **A10 T_pair, lambda_L** (ADD: D2). Lower [use]: dead zones form where wanted (R0 T10), OPEN (W10, W10b). Upper [A2]: T_pair < 275 K (u); lambda_L <= dx. Pick none.

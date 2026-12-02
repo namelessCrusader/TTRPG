@@ -2019,6 +2019,28 @@ records:
   label:
   - A12
   - C150
+- id: O5
+  statement: 'Magic carriers carry no ordinary electric charge; a 1 GJ bolt pumps at most 100 kJ into the magic field (k_x g_M <= 1e-2); pick k_x = 1e-4 at g_M = 1, window [1.1e-6, 1e-2].'
+  rests_on:
+  - Q5.1
+  - D4
+  - C29
+  - C110
+  - O1
+  - CONST2
+  status: settled
+  entrenchment: 3
+  decides: []
+  discriminates: 'charged carriers pin k_x at 1e-2 to 1e-1 x g_M (R6.1) and force a 10 MJ pump per strike, reopening O1 and straining A2; neutral carriers leave k_x free in a wide window'
+  cost: 'magic and electricity are only weakly linked; no ordinary current is a strong magic source'
+  would_reopen_if: 'a case needs electric machines to be strong magic sources, or the compass-twitch edge is carded far above 1e-6'
+  rederived_under_FQ1: 'n/a'
+  history:
+  - '2026-12-02: owner chose neutral carriers; the pump level (b) is the one O1 already rests on'
+  label:
+  - A1
+  - A7
+  - C29
 # ---------------------------------------------------------------- NOGOODS
 
 nogoods:

@@ -1,17 +1,17 @@
-# M-Lab 1 report: Bucket A windows (Level 1 target sheet v1.5 frozen, run 5)
+# M-Lab 1 report: Bucket A windows (Level 1 target sheet v1.5 frozen, run 6)
 
-Produced by `lab/magicL/l1_windows.py` (tests: `test_l1_windows.py`).  Every window below is arithmetic on the inputs listed at the end; nothing is fitted and no window is opened by choosing a number.  Method: reply 11 section 2 and sheet section 7.  Run 4 applies owner decision O1: A2 is one-sided (lower edges only) and the tonne-ore edge is replaced by a natural-accumulation table.  Run 5 applies the owner decisions O2, O3, O4: A3 has the settled window [0.2, 0.9987] with the pick 0.45, and the dial A12 is deleted.  Runs 1 to 4 are kept as history in sections 0.1 to 0.4.
+Produced by `lab/magicL/l1_windows.py` (tests: `test_l1_windows.py`).  Every window below is arithmetic on the inputs listed at the end; nothing is fitted and no window is opened by choosing a number.  Method: reply 11 section 2 and sheet section 7.  Run 4 applies owner decision O1: A2 is one-sided (lower edges only) and the tonne-ore edge is replaced by a natural-accumulation table.  Run 5 applies the owner decisions O2, O3, O4: A3 has the settled window [0.2, 0.9987] with the pick 0.45, and the dial A12 is deleted.  Run 6 applies O5: E_allow = 100 kJ is an input, A7 is [1.13e-6, 1e-2] with the pick 1e-4, and A1's upper edge is read at that pick.  Runs 1 to 5 are kept as history in sections 0.1 to 0.5.
 
 **How to read it.**  A bound is a lower or an upper edge on the dial, an inequality in physical units.  Its status is the weakest status of the inputs it reads (an edge it reads from another dial counts): SRC (every input cited), ASM (the sheet declared an input ASSUMED, or an owner option supplied it), U (an input marked unverified), or OPEN (the bound needs a decision or a lab number; it carries a question and never enters a window).  The window is [largest lower edge, smallest upper edge].  The pick is the geometric middle.  G6 verdict: OK is a factor of 10 or more, NARROW 2 to 10, KNIFE under 2, EMPTY means the edges cross, ONE-SIDED means an edge is OPEN so no pick exists.  The sheet's edge kinds are shown as [use], [A2], [G4].
 
-**Defaults.**  The default run uses the sheet's own ASSUMED defaults: the O1 owner pick (settled, so no options), O6(a) band.  O1 to O4 are settled (no options; the picks are inputs).  O5 has no default (OPEN); its windows appear only under an option.  Section 3 shows each open owner item under every option (* marks the sheet's recommendation).
+**Defaults.**  The default run uses the sheet's own ASSUMED defaults: the O1 owner pick (settled, so no options), O6(a) band.  O1 to O5 are settled (no options; the picks and E_allow are inputs).  Only O6 keeps options.  Section 3 shows each open owner item under every option (* marks the sheet's recommendation).
 
 ## 0. Headline
 
 - **A2 is ONE-SIDED (owner O1).**  Lower edges only: e_1 >= 1e+04 J/kg, r >= 2.  Owner pick e_1 = 4e+05 J/kg, r = 4, e_cap = 1.6e+06 J/kg: margins 40 over the e_1 edge and 2 over the r edge.  Information, not an edge: a 0.1 kg gem holds 4e+04 J at s = 1, that is 1.3 Q12 bursts (30 kJ), and cracks at 1.6e+05 J.  Natural accumulation (section 2): at most 3.73e+06 to 7.49e+07 J, so only a deposit under 2.3 to 47 kg can ever crack from lightning; a tonne needs 21 times the best case.
 - **A3 is settled (owner O3, option (c)).**  A 30 kJ burst from the body alone may take about 60 s, so eta_b is in [0.2, 0.9987] (NARROW, factor 4.993); owner pick 0.45 (geometric middle 0.4469); margins 2.25 / 2.22 (low / high).  A12 is deleted (owner O4): a crack dumps the whole store energy as heat.  O2 is settled (a): no dial changes.
 - **Store law (IR5 v1.4) holds:** |s_*| <= 1 over a sweep of fields and temperatures, odd in B (residual 0.0e+00), zero at T_c.  Lava stays safe.
-- **Windows by dial (default):** A1 [none, none] UNBOUNDED; A2e [1e+04, none] ONE-SIDED; A2r [2, none] ONE-SIDED; A3 [0.2, 0.9987] NARROW; A4 [0.0001, 0.1411] OK; A4p [5.56e-16, 5.45e-14] OK; A5 [2e+09, 5.73e+12] OK; A6 [none, 1.34e+13] ONE-SIDED; A7 [1.13e-06, 0.3974] OK; A8 [none, none] UNBOUNDED; A9 [none, none] UNBOUNDED; A10T [none, 275] ONE-SIDED; A10L [none, 0.05] ONE-SIDED; A11 [1, none] ONE-SIDED.
+- **Windows by dial (default):** A1 [none, 63.04] ONE-SIDED; A2e [1e+04, none] ONE-SIDED; A2r [2, none] ONE-SIDED; A3 [0.2, 0.9987] NARROW; A4 [0.0001, 0.1411] OK; A4p [5.56e-16, 5.45e-14] OK; A5 [2e+09, 5.73e+12] OK; A6 [none, 1.34e+13] ONE-SIDED; A7 [1.13e-06, 0.01] OK; A8 [none, none] UNBOUNDED; A9 [none, none] UNBOUNDED; A10T [none, 275] ONE-SIDED; A10L [none, 0.05] ONE-SIDED; A11 [1, none] ONE-SIDED.
 
 ## 0.1 Run 1 to run 2
 
@@ -53,11 +53,20 @@ Run 5 applies three owner decisions of 2026-12-02 (sheet and notes already updat
 3. **O2 settled (a): no solver dial changes.**  Slow bolts come from the ring-up tell, slow ordinary payloads and carried knots.  A4p (the slow-air pack check) stays as a recorded G6-knife reference and is labelled as retired by O2.
 4. **Other windows:** none changed (the run 4 windows for every other dial are reproduced).
 
+## 0.5 Run 5 to run 6
+
+Run 6 applies owner decision O5 of 2026-12-02 (option (b) with neutral carriers; sheet and notes already updated).  Nothing is tuned.
+
+1. **O5 settled (b), neutral carriers.**  A 1 GJ bolt may pump at most 100 kJ into the magic field, so k_x g_M <= sqrt(1e5/1e9) = 1e-2.  Magic carriers carry no ordinary electric charge, so the R6.1 pin (k_x of 1e-2 to 1e-1 x g_M, charged carriers only) does not apply and k_x is free inside its window.  E_allow = 1e5 J is now a settled input (ASM, source 'owner O5'), as t_burst is for O3.  The O5 options (a), (b), (c) are removed from the option table, the item list and the item titles.  Only O6 keeps options.
+2. **A7 [1.13e-06, 0.01]** (was [1.13e-6, 0.397] with the pump OPEN): the pump edge at g_M = 1 binds below the leak edge 0.397.  Sheet pick 0.0001 (k_x at g_M = 1), geometric middle 0.000106, margins 88.4 / 100 (low / high).
+3. **A1 is ONE-SIDED, upper edge 63.04** (was UNBOUNDED).  Both upper edges are read at the k_x pick 0.0001: the leak g_M <= 0.63/sqrt(k_x) gives 63.04 and the pump g_M <= 1e-2/k_x gives 100, so the leak binds.  The lower edge stays OPEN (OQ15).  The edges move with the k_x pick (sensitivity table under A1.U1).
+4. **Other windows:** none changed (see the solver output; every other dial reproduces run 5).
+
 ## 1. Windows
 
 | Dial | min | max | max/min | pick (middle; A2: owner pick) | G6 verdict | binding lower | binding upper | sheet pick | sheet pick margins (low / high) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A1 g_M = q_M/e (alpha_M = alpha_EM g_M^2) | none | none | none | none | UNBOUNDED | - | - | none | - |
+| A1 g_M = q_M/e (alpha_M = alpha_EM g_M^2) | none | 63.04 | none | none | ONE-SIDED | - | A1.U1 | none | - |
 | A2e e_1 (J/kg), store energy per kg at s = 1 | 1e+04 | none | none | 4e+05 | ONE-SIDED | A2e.L1 | - | 4e+05 | 40 / no upper edge |
 | A2r r = e_cap / e_1 (cracking ratio) | 2 | none | none | 4 | ONE-SIDED | A2r.L1 | - | 4 | 2 / no upper edge |
 | A3 eta_b (field watts per fuel watt at sigma = 1) | 0.2 | 0.9987 | 4.993 | 0.4469 | NARROW | A3.L1 | A3.U1 | 0.45 | 2.25 / 2.22 |
@@ -65,14 +74,14 @@ Run 5 applies three owner decisions of 2026-12-02 (sheet and notes already updat
 | A4p delta = 1 - omega_0/omega of a slow-air pack pulse (O2 knife check, not a sheet dial) | 5.56e-16 | 5.45e-14 | 98.01 | 5.51e-15 | OK (route is a G6 knife in spectral width (F9); retired by O2) | A4p.L1 | A4p.U1 | none | - |
 | A5 f_max (Hz), bandwidth of the low-pass on sources | 2e+09 | 5.73e+12 | 2865 | 1.07e+11 | OK | A5.L3 | A5.U1 | 1e+11 | 50 / 57.3 |
 | A6 W_th (flux quanta of a doorway ring) | none | 1.34e+13 | none | none | ONE-SIDED | - | A6.U1 | none | - |
-| A7 k_x (eps_x = k_x g_M) | 1.13e-06 | 0.3974 | 3.51e+05 | 0.000671 | OK | A7.L1 | A7.U2 | 0.0001 | 88.4 / 3.97e+03 |
+| A7 k_x (eps_x = k_x g_M) | 1.13e-06 | 0.01 | 8838 | 0.000106 | OK | A7.L1 | A7.U1 | 0.0001 | 88.4 / 100 |
 | A8 g_chi (J s), g_Q (J/m^3) | none | none | none | none | UNBOUNDED | - | - | none | - |
 | A9 K p (J), chiral stiffness times pitch | none | none | none | none | UNBOUNDED | - | - | none | - |
 | A10T T_pair (K), condensate pairing temperature | none | 275 | none | none | ONE-SIDED | - | A10T.U1 | none | - |
 | A10L lambda_L (m), London screening length | none | 0.05 | none | none | ONE-SIDED | - | A10L.U1 | none | - |
 | A11 tau_relax = 1/Gamma (s) of Gamma_psi, gamma_1, sigma_n | 1 | none | none | none | ONE-SIDED | A11.L1 | - | none | - |
 
-Units: A1: 1; A2e: J/kg; A2r: 1; A3: 1; A4: 1; A4p: 1; A5: Hz; A6: 1; A7: 1; A8: J s; A9: J; A10T: K; A10L: m; A11: s.  A7's sheet pick 1e-4 is the O5(b) pick, so under the default (E_allow OPEN) its margin is read against the leak edge.  A2 rows are ONE-SIDED by decision (O1): the pick is the owner's and its margins are over the lower edges only.  A3's sheet pick 0.45 is the owner pick of O3 (c).  A4p is not a sheet dial: its wide window is a knife in spectral width (F9), kept as a recorded reference and retired by O2.
+Units: A1: 1; A2e: J/kg; A2r: 1; A3: 1; A4: 1; A4p: 1; A5: Hz; A6: 1; A7: 1; A8: J s; A9: J; A10T: K; A10L: m; A11: s.  A7's sheet pick 1e-4 is the k_x pick (g_M = 1); its margins are read against the settled O5 pump edge 1e-2.  A1's upper edges are read at that k_x pick; its lower edge is OPEN.  A2 rows are ONE-SIDED by decision (O1): the pick is the owner's and its margins are over the lower edges only.  A3's sheet pick 0.45 is the owner pick of O3 (c).  A4p is not a sheet dial: its wide window is a knife in spectral width (F9), kept as a recorded reference and retired by O2.
 
 ### 1.1 Strict windows (only fully sourced bounds, status SRC)
 
@@ -99,9 +108,6 @@ Only A2r (r >= 2, G6) and A5 (brain 30 Hz, Q2.4) have a fully sourced edge.  Eve
 
 | Option | Dial | sheet pick | solver pick | min | max | inside? |
 | --- | --- | --- | --- | --- | --- | --- |
-| O5(a) | A7 | 3e-05 | 3.36e-05 | 1.13e-06 | 0.001 | yes; solver pick differs by 10.8 % |
-| O5(b) | A7 | 0.0001 | 0.000106 | 1.13e-06 | 0.01 | yes; solver pick differs by 6.0 % |
-| O5(c) | A7 | 0.0003 | 0.000336 | 1.13e-06 | 0.1 | yes; solver pick differs by 10.8 % |
 | O6(a) | A4 | 0.0038 | 0.003756 | 0.0001 | 0.1411 | yes; solver pick differs by 1.2 % |
 | O6(a) | A5 | 1e+11 | 1.07e+11 | 2e+09 | 5.73e+12 | yes; solver pick differs by 6.6 % |
 | O6(b) | A4 | 0.21 | 0.2088 | 0.1 | 0.4359 | yes; solver pick differs by 0.6 % |
@@ -151,17 +157,9 @@ A2 has lower edges only (owner decision O1, settled 2026-12-02).  Each edge is r
 
 ## 3. Owner items: windows under each option
 
-O1 (section 2), O2, O3 and O4 are settled, so they have no options here.  O3 (c): t_burst = 60 s is an input (ASM, owner); A3 is [0.2, 0.9987], pick 0.45.  O2 (a) and O4 (d) change no solver dial; A12 is deleted.
+O1 (section 2), O2, O3, O4 and O5 are settled, so they have no options here.  O3 (c): t_burst = 60 s is an input (ASM, owner); A3 is [0.2, 0.9987], pick 0.45.  O2 (a) and O4 (d) change no solver dial; A12 is deleted.  O5 (b), neutral carriers: E_allow = 100 kJ is an input, A7 is [1.13e-06, 0.01], pick 0.0001; A1 upper edge 63.04.
 
 Columns: option (* = sheet recommendation), dial, min, max, max/min, verdict, geometric middle, the sheet's own pick for that option (none when the sheet gives none), whether the sheet's pick is inside, and the margins of the sheet's pick (or, with none, of the middle) from the lower and the upper edge.
-
-**O5: lightning pump (A7, A1)**
-
-| Option | Dial | min | max | max/min | G6 verdict | pick | sheet pick | inside? | margins |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| O5(a) | A7 | 1.13e-06 | 0.001 | 883.8 | OK | 3.36e-05 | 3e-05 | yes | 26.5 / 33.3 |
-| O5(b) * | A7 | 1.13e-06 | 0.01 | 8838 | OK | 0.000106 | 0.0001 | yes | 88.4 / 100 |
-| O5(c) | A7 | 1.13e-06 | 0.1 | 8.838e+04 | OK | 0.000336 | 0.0003 | yes | 265 / 333 |
 
 **O6: casting band, hum, light-like speed (A4, A5)**
 
@@ -176,7 +174,7 @@ Columns: option (* = sheet recommendation), dial, min, max, max/min, verdict, ge
 
 A3 reading (O3 settled (c)): at the 2.5 kW peak, 60 s needs eta_b >= 0.2, below the 0.9987 no-fireball ceiling: [0.2, 0.9987], factor 5, pick 0.45, margins 2.25 and 2.22.  P_peak is (u) (B2), so the window is U.  The earlier readings are history: 10 s needed eta_b >= 1.2 (EMPTY) and 30 s gave [0.4, 0.9987], factor 2.5.
 
-O5 reading: the picks 3.3e-5, 1.1e-4 and 3.3e-4 the solver finds match the sheet's 3e-5, 1e-4, 3e-4.  The pump bounds k_x g_M, not g_M: for A1 it matters only through the k_x pick (table under A1.U2 in section 5).  If carriers carried ordinary charge (R6.1) k_x would be pinned to 1e-2 to 1e-1 x g_M, which needs (c); the sheet assumes they do not.
+O5 reading (settled (b), neutral carriers): the pump bounds k_x g_M <= 1e-2, not g_M: for A1 it matters only through the k_x pick (table under A1.U2 in section 5).  Magic carriers are neutral, so the R6.1 pin (k_x of 1e-2 to 1e-1 x g_M, charged carriers only) does not apply.  The sheet pick 1e-4 is inside A7 with the margins in section 1.
 
 O6 reading: the solver's middles for A4 and A5 match the sheet's hand picks under all three options (section 1.2).  The band-bottom reading (run 2 F3) is now the sheet's own.
 
@@ -198,13 +196,13 @@ O6(b) (kilometre wavelengths) is NARROW, a factor 4.4.  O6(a) and O6(c) stay wid
 
 **F4. The old A6 window [9.1e9, 1.3e13] is gone, honestly.**  Its lower edge was the raw flux of a bolt, which the organisation gate (i) makes irrelevant: every G4 environment fails gate (i) at T_pair < 275 K (section 6.2).  The true lower edge W_nat (CR12) is OPEN until M-Lab 3b.  Two upper edges the sheet's A6 row does not list follow from T7: surgery (A6.U2, CR8) and the wire's critical current (A6.U3, B9).  The human-ring edge 1.34e+13 is an upper bound that the surgery cost only lowers.
 
-**F5. A1's leak edge is g_M <= 0.63/sqrt(k_x), reported at each O5 pick (sheet v1.5).**  At k_x = 3e-5, 1e-4, 3e-4 it is 115, 63, 36.4; the pump edge under the matching option is 33.3, 100, 333 (g_M <= sqrt(E_allow/E_bolt)/k_x), so the pump binds at (a) and (b) and the leak at (c) is 36 against 333.  The default A1 window has no numeric upper edge (it depends on the k_x pick) and its lower edge needs p_ref (OQ15), so the solver reads it UNBOUNDED, and the sheet says UNBOUNDED too (run 4).
+**F5. A1's upper edges are read at the k_x pick (sheet v1.5, O5 settled).**  At the pick k_x = 1e-4 the leak edge g_M <= 0.63/sqrt(k_x) is 63 and the pump edge g_M <= sqrt(E_allow/E_bolt)/k_x is 100, so the leak binds and A1 is ONE-SIDED with upper edge 63.04.  At k_x = 3e-5 the pair is 115 and 333, at 3e-4 it is 36.4 and 33.3 (table under A1.U1).  The lower edge needs p_ref (OQ15) and stays OPEN.
 
 **F6. Quoted ambient-charge numbers are T near 0 values.**  The sheet's s = 1.5e-7 (65 microtesla) and 8e-4 (0.35 T) for a gem class are the target at T = 0.  Over temperature the unlimited target peaks near T_c at 8.9e-05 and 0.0065; the passive limiter (independent of T) holds s to 2.7e-08 and 0.00015.  Still harmless: at most 8.506 J in 1e3 kg of gem-class ore.  The sheet should say 'at T well below T_c' or quote the limiter value.
 
 **F7. Lava is safe with margin even without the limiter.**  Magnetite at s = 1 over a 5e7 kg flow holds 1.3e+08 J, 7.7 times under one bolt; with the saturating law and the limiter in the planetary field (65 microtesla) it holds 33.16 J.  (Flow mass is (u); in a 0.35 T region magnetite saturates, s = 1, and the first number applies.)
 
-**F8. Windows that stay OPEN after the sheet's updates:** A1 lower (OQ15), A7 upper until O5 is chosen, A6 lower (CR12) and both new upper edges, A8 (W8), A9 (W9, OQ34), A10 T_pair lower (W10) and lambda_L lower (W10b), A11 upper (W11).  None is tuned; each names its question.
+**F8. Windows that stay OPEN after the sheet's updates:** A1 lower (OQ15), A6 lower (CR12) and both new upper edges, A8 (W8), A9 (W9, OQ34), A10 T_pair lower (W10) and lambda_L lower (W10b), A11 upper (W11).  None is tuned; each names its question.
 
 **F9. O2 knife confirmed.**  The slow-air cutoff pack needs omega_0/omega held to a width of 5.4e-14 (486 double-precision units); a spectrum that narrow is a pulse of 2.95e+09 s at 1000 Hz; 2.95e+06 s at 1e+06 Hz; 2.95e+03 s at 1e+09 Hz (49 minutes at 1 GHz).  G6 rules it out, as the sheet says; owner O2 (a) retires the route and A4p stays only as a recorded reference.
 
@@ -214,27 +212,23 @@ O6(b) (kilometre wavelengths) is NARROW, a factor 4.4.  O6(a) and O6(c) stay wid
 
 ### A1  g_M = q_M/e (alpha_M = alpha_EM g_M^2)
 
-Sheet row: A1: ring-up 0.2-1 s [use]; leak [A2]; pump [G4]; pick none.  Window (default): [none, none] 1; verdict UNBOUNDED.
+Sheet row: A1: ring-up 0.2-1 s [use]; leak [A2]; pump [G4]; pick none.  Window (default): [none, 63.04] 1; verdict ONE-SIDED.
 
 | Bound | Side | Kind | Inequality | Value (1) | Status | Case or rule | Source | Inputs read |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | A1.L1 | lower | [use] | ring-up time = stored energy / source power in [0.2, 1] s; R_rad(g_M) needs p_ref and the casting band | OPEN | OPEN | C183, C169 (ring-up 0.2-1 s) | sheet A1, P2, IR7 | - |
-| A1.U1 | upper | [A2] | k_x^2 g_M^4 / (16 pi^2) <= leak_max: g_M <= 0.63 / sqrt(k_x); a number only at a k_x pick (O5: 115, 63, 36) | OPEN | OPEN | C189 scale, D6 (the light leak) | sheet A1 (v1.5: 0.63/sqrt(k_x) at each O5 pick), T3; leak threshold ASSUMED (C189 scale) | - |
-| A1.U2 | upper | [G4] | the pump k_x^2 g_M^2 E_bolt <= E_allow bounds the product eps_x = k_x g_M, so it reaches g_M only through the k_x pick: g_M <= sqrt(E_allow/E_bolt) / k_x (table) | OPEN | OPEN | C146, G4: no runaway in a lightning bolt (owner item O5) | sheet A1, A7; O5 | - |
+| A1.U1 | upper | [A2] | k_x^2 g_M^4 / (16 pi^2) <= leak_max: g_M <= 0.63 / sqrt(k_x); read at the k_x pick (sheet A7 pick 1e-4: 63) | 63.04 | ASM | C189 scale, D6 (the light leak) | sheet A1 (v1.5: 0.63/sqrt(k_x) at the k_x pick), T3; leak threshold ASSUMED (C189 scale) | leak_max, k_x_pick |
+| A1.U2 | upper | [G4] | the pump k_x^2 g_M^2 E_bolt <= E_allow bounds the product eps_x = k_x g_M, so it reaches g_M only through the k_x pick: g_M <= sqrt(E_allow/E_bolt) / k_x, read at the k_x pick (table) | 100 | ASM | C146, G4: no runaway in a lightning bolt (owner O5 settled) | sheet A1, A7; O5 settled | E_allow, E_G4_bolt, k_x_pick |
 
 Open question for A1.L1: OQ15: the brain's source normalisation p_ref (Q2.1 gives the order only); the casting band is now the ASSUMED default of O6 but p_ref is still open.
 
-Open question for A1.U1: A7/O5: the edge reads the k_x pick; the sheet reports it as g_M <= 0.63/sqrt(k_x) at 3e-5, 1e-4, 3e-4 (115, 63, 36), not at one k_x (sensitivity table).
-
-Open question for A1.U2: O5: what energy may a 1 GJ bolt pump into the magic field?  The bound is on k_x g_M; on g_M alone it depends on the k_x pick (sensitivity table).
-
 Sensitivity for A1.U1 (a table, not a bound):
 
-| k_x | value | g_M <= leak edge | g_M <= pump edge, O5(a) | O5(b) | O5(c) |
+| k_x | value | g_M <= leak edge | g_M <= pump edge, E_allow 1 kJ | 100 kJ (settled O5) | 10 MJ |
 | --- | --- | --- | --- | --- | --- |
-| O5(a) pick | 3e-05 | 115 | 33.3 | 333 | 3.33e+03 |
-| O5(b) pick | 0.0001 | 63 | 10 | 100 | 1e+03 |
-| O5(c) pick | 0.0003 | 36.4 | 3.33 | 33.3 | 333 |
+| k_x 3e-5 | 3e-05 | 115 | 33.3 | 333 | 3.33e+03 |
+| k_x pick (A7) | 0.0001 | 63 | 10 | 100 | 1e+03 |
+| k_x 3e-4 | 0.0003 | 36.4 | 3.33 | 33.3 | 333 |
 | compass floor | 1.13e-06 | 593 | 885 | 8.85e+03 | 8.85e+04 |
 
 ### A2e  e_1 (J/kg), store energy per kg at s = 1
@@ -331,9 +325,9 @@ Sensitivity for A6.L1 (a table, not a bound):
 
 | k_x | value | flux count of a 30 kA bolt through a 10 cm ring (reference only, not an edge) |
 | --- | --- | --- |
-| O5(a) pick | 3e-05 | 2.73e+07 |
-| O5(b) pick | 0.0001 | 9.12e+07 |
-| O5(c) pick | 0.0003 | 2.73e+08 |
+| k_x 3e-5 | 3e-05 | 2.73e+07 |
+| k_x pick (A7) | 0.0001 | 9.12e+07 |
+| k_x 3e-4 | 0.0003 | 2.73e+08 |
 
 A6 reference: flux count of a 30 kA bolt and of a 1 kJ human ring against g_M, at the k_x pick 1e-4 (W_bolt is a reference, not an edge):
 
@@ -345,23 +339,21 @@ A6 reference: flux count of a 30 kA bolt and of a 1 kJ human ring against g_M, a
 
 ### A7  k_x (eps_x = k_x g_M)
 
-Sheet row: A7: compass twitches [use] / pump [G4] (O5) / leak [A2].  Window (default): [1.13e-06, 0.3974] 1; verdict OK.
+Sheet row: A7: compass twitches [use] / pump [G4] (O5) / leak [A2].  Window (default): [1.13e-06, 0.01] 1; verdict OK.
 
 | Bound | Side | Kind | Inequality | Value (1) | Status | Case or rule | Source | Inputs read |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | A7.L1 | lower | [use] | eps_x B_M >= B_ext_max tan(theta): k_x >= B_ext_max tan(theta) / (g_M B_M), B_M = sqrt(2 mu0 E_cast / V), E_cast = 100 kJ (the top of the spark range) | 1.13e-06 | U | C110, C183: a compass twitches near strong casting | sheet A7 (1.1e-6), T3, B7; reply 11 spark range; field energy density B^2/(2 mu0) | B_ext_max, theta_compass, E_spark_max, V_cast, g_M_ref |
-| A7.U1 | upper | [G4] | the pump k_x^2 g_M^2 E_bolt <= E_allow: k_x <= sqrt(E_allow / E_bolt) / g_M | OPEN | OPEN | C146, G4: no runaway in a lightning bolt (owner item O5) | sheet A7, O5 | - |
+| A7.U1 | upper | [G4] | the pump k_x^2 g_M^2 E_bolt <= E_allow: k_x <= sqrt(E_allow / E_bolt) / g_M | 0.01 | ASM | C146, G4: no runaway in a lightning bolt (owner O5 settled) | sheet A7, O5 settled (neutral carriers: the R6.1 pin does not apply) | E_allow, E_G4_bolt, g_M_ref |
 | A7.U2 | upper | [A2] | k_x^2 g_M^4 / (16 pi^2) <= leak_max: k_x <= 4 pi sqrt(leak_max) / g_M^2 | 0.3974 | ASM | C189 scale: the light leak stays below 1e-3 | sheet A7 (0.40), A1; leak threshold ASSUMED | leak_max, g_M_ref |
-
-Open question for A7.U1: O5: what energy may a 1 GJ bolt pump into the magic field?  No decision gives E_allow.
 
 Sensitivity for A7.U1 (a table, not a bound):
 
-| option | k_x g_M <= sqrt(E_allow / 1 GJ) |
+| E_allow | k_x g_M <= sqrt(E_allow / 1 GJ) |
 | --- | --- |
-| O5(a) 1 kJ | 0.001 |
-| O5(b) 100 kJ | 0.01 |
-| O5(c) 10 MJ | 0.1 |
+| 1 kJ (not chosen) | 0.001 |
+| 100 kJ (settled O5) | 0.01 |
+| 10 MJ (not chosen) | 0.1 |
 
 ### A8  g_chi (J s), g_Q (J/m^3)
 
@@ -475,13 +467,10 @@ Not solved here: the column-consistency check e_1 rho <= B_c0 m_1 n_c / 2 (it ho
 
 ## 7. Open questions (bounds that cannot be written without a decision or a lab number)
 
-- A7/O5: the edge reads the k_x pick; the sheet reports it as g_M <= 0.63/sqrt(k_x) at 3e-5, 1e-4, 3e-4 (115, 63, 36), not at one k_x (sensitivity table).  (bounds: A1.U1)
-- O5: what energy may a 1 GJ bolt pump into the magic field?  The bound is on k_x g_M; on g_M alone it depends on the k_x pick (sensitivity table).  (bounds: A1.U2)
 - OQ15: the brain's source normalisation p_ref (Q2.1 gives the order only); the casting band is now the ASSUMED default of O6 but p_ref is still open.  (bounds: A1.L1)
 - OQ33 / CR12: W_nat, the natural winding of an unorganised ring, is a Bucket C ratio of M-Lab 3b and is not exported yet.  The flux a bolt gives a ring (table) is a reference, not an edge: a bolt cannot make the condensate (gate (i)).  (bounds: A6.L1)
 - CR8: the tube tension per quantum is a Bucket C ratio of M-Lab 3b.  Gate (iii) makes this a second upper edge on W_th, tighter than A6.U1 by the surgery cost; the sheet's A6 row lists only A6.U1.  (bounds: A6.U2)
 - B9: j_c and the wire section are not given numbers; W_max is unknown, so this upper edge cannot be written.  (bounds: A6.U3)
-- O5: what energy may a 1 GJ bolt pump into the magic field?  No decision gives E_allow.  (bounds: A7.U1)
 - W8: tau_w (the chiral twist of the ambient order), the normalisation of S_ij and the source normalisation p_ref are not decided (OQ9, OQ15).  The lodestone case enters through T3 as bound currents (OQ8), not through g_chi.  (bounds: A8.L1)
 - W8: same missing inputs as A8.L1.  (bounds: A8.U1)
 - W9: c_ret is a Bucket C ratio that M-Lab 3a has not exported.  The formula is written; the number waits for the lab.  (bounds: A9.L1)
@@ -490,7 +479,7 @@ Not solved here: the column-consistency check e_1 rho <= B_c0 m_1 n_c / 2 (it ho
 - W10: the means of forming a dead zone is not decided, so the lower edge of T_pair cannot be written.  (bounds: A10T.L1)
 - W10b: no decision says how many cells per screening length the solve needs.  (bounds: A10L.L1)
 - W11: no case gives a settling time for borders, tangles or conduction.  (bounds: A11.U1)
-- O5, O6: owner choices.  Under each option the windows are in section 3; no option is adopted here.  O1 (section 2), O2, O3 and O4 are settled; its natural-accumulation inputs (strike rate, tau_0) are (u).
+- O6: owner choice.  Under each option the windows are in section 3; no option is adopted here.  O1 (section 2), O2, O3, O4 and O5 are settled; its natural-accumulation inputs (strike rate, tau_0) are (u).
 
 ## 8. Inputs and their sources
 
@@ -506,6 +495,7 @@ Not solved here: the column-consistency check e_1 rho <= B_c0 m_1 n_c / 2 (it ho
 | e1_pick | 4e+05 | J/kg | ASM | owner O1 (settled 2026-12-02): e_1 = 4e5 J/kg |
 | r_pick | 4 | 1 | ASM | owner O1: r = e_cap/e_1 = 4 (a store cracks at s = 2) |
 | E_pump_O5b | 1e+05 | J | ASM | O5(b): a 1 GJ bolt pumps at most 100 kJ into the magic field; O1 assumes it |
+| E_allow | 1e+05 | J | ASM | owner O5 (settled 2026-12-02): a 1 GJ bolt may pump at most 100 kJ into the magic field, k_x g_M <= 1e-2; carriers are neutral, so the R6.1 pin does not apply |
 | strike_rate_yr | 5 | 1/yr | U | about 5 strikes a year on a peak (u), main-session figure in magic-science O1 |
 | tau0_s | 1e-09 | s | U | Neel-Arrhenius attempt time about 1e-9 s (u), magic-science O1 |
 | G6_factor | 2 | 1 | SRC | G6: a phenomenon must hold over a factor of 2-10 in its parameters (docs/magic-science.md G6) |
@@ -550,7 +540,7 @@ Not solved here: the column-consistency check e_1 rho <= B_c0 m_1 n_c / 2 (it ho
 | R_ring | 0.1 | m | U | a hand-built ring of 10 cm radius (u) |
 | a_wire | 0.005 | m | U | wire radius 5 mm (u) |
 | I_bolt | 3e+04 | A | U | sheet notes 6: lightning tens of kA (u) |
-| k_x_pick | 0.0001 | 1 | ASM | sheet A7 pick (owner option O5(b)); used only for the W_bolt reference row |
+| k_x_pick | 0.0001 | 1 | ASM | sheet A7 pick (owner O5 settled); the A1 upper edges and the W_bolt reference row read it |
 | ns_gate_frac | 0.5 | 1 | ASM | sheet T7 gate (i): n_s >= n_s0/2 all round; the half is ASSUMED |
 | T_lightning | 3e+04 | K | U | notes 6: lightning channel 3e4 K (u) |
 | T_magma | 1400 | K | U | notes 6: magma 1,400 K (u) |
@@ -561,7 +551,7 @@ Not solved here: the column-consistency check e_1 rho <= B_c0 m_1 n_c / 2 (it ho
 | n_ret_hi | 43 | kT | SRC | case C151, sheet A9 |
 | lambda_cells_max | 1 | cells | ASM | sheet A10: lambda_L <= dx, ASM (R0 T10 asks only for sharp borders) |
 
-Owner-option inputs (all ASM): O5(a): E_allow = 1000; O5(b): E_allow = 1e+05; O5(c): E_allow = 1e+07; O6(a): f_hum = 100, f_band_top = 1e+09, f_band_bot = 1e+06, beta_ll = 0.99; O6(b): f_hum = 100, f_band_top = 1e+06, f_band_bot = 1000, beta_ll = 0.9; O6(c): f_hum = 100, f_band_top = 1e+11, f_band_bot = 1e+09, beta_ll = 0.999.
+Owner-option inputs (all ASM): O6(a): f_hum = 100, f_band_top = 1e+09, f_band_bot = 1e+06, beta_ll = 0.99; O6(b): f_hum = 100, f_band_top = 1e+06, f_band_bot = 1000, beta_ll = 0.9; O6(c): f_hum = 100, f_band_top = 1e+11, f_band_bot = 1e+09, beta_ll = 0.999.
 
 Constants: h, k_B, e, c exact (SI 2019); mu0 and alpha_EM CODATA 2018.  The geometry and material numbers marked U are the list a library card should replace first.
 

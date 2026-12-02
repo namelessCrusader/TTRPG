@@ -21,13 +21,16 @@ Rules kept here (owner rules, 2026-12-02):
   * Nothing is tuned to open a window.  Where an owner item changes a window, the window is shown
     under each option (OPTIONS below); the default is the sheet's own ASSUMED default.
 
-History: the report keeps "Run 1 to run 2", "Run 2 to run 3", "Run 3 to run 4" and "Run 4 to run 5" (sections 0.1 to 0.4).
+History: the report keeps "Run 1 to run 2", "Run 2 to run 3", "Run 3 to run 4", "Run 4 to run 5" and "Run 5 to run 6" (sections 0.1 to 0.5).
 Run 4 (owner decision O1, 2026-12-02): A2 is ONE-SIDED.  The tonne-ore product edge (e_1 r M_ore <= E_bolt)
 is gone as a window edge; C146 is met by "no runaway" and by an informational natural-accumulation check
 (bolt pump x strike rate x retention against e_cap x M).  The owner picks e_1 = 4e5 J/kg, r = 4.
 Run 5 (owner decisions O2, O3, O4, 2026-12-02): O3 settled (c), so t_burst = 60 s is an input and A3 has the window
 [0.2, 0.9987] with the owner pick 0.45; O4 settled (d), so the dial A12 (f_k) is deleted; O2 settled (a), no dial change
 (A4p stays as a recorded G6-knife reference, retired by O2).  Nothing is tuned.
+Run 6 (owner decision O5, 2026-12-02): O5 settled (b) with neutral carriers, so E_allow = 100 kJ is an input, the pump edge
+is k_x g_M <= 1e-2 and the R6.1 charged-carrier pin does not apply; A7 has the window [1.13e-6, 1e-2] with the sheet pick 1e-4,
+and A1's upper edges are read at that k_x pick.  Nothing is tuned.
 
 Run:  python l1_windows.py [--out PATH]   (writes the report; default lab/results/magicL/M1/report.md)
 """
@@ -88,6 +91,8 @@ _inp("E_G4_bolt", 1.0e9, "J", SRC, "reply 11 section 2 ('1 GJ lightning bolt'); 
 _inp("e1_pick", 4.0e5, "J/kg", ASM, "owner O1 (settled 2026-12-02): e_1 = 4e5 J/kg")
 _inp("r_pick", 4.0, "1", ASM, "owner O1: r = e_cap/e_1 = 4 (a store cracks at s = 2)")
 _inp("E_pump_O5b", 1.0e5, "J", ASM, "O5(b): a 1 GJ bolt pumps at most 100 kJ into the magic field; O1 assumes it")
+_inp("E_allow", 1.0e5, "J", ASM, "owner O5 (settled 2026-12-02): a 1 GJ bolt may pump at most 100 kJ into the magic field, "
+     "k_x g_M <= 1e-2; carriers are neutral, so the R6.1 pin does not apply")
 _inp("strike_rate_yr", 5.0, "1/yr", U, "about 5 strikes a year on a peak (u), main-session figure in magic-science O1")
 _inp("tau0_s", 1.0e-9, "s", U, "Neel-Arrhenius attempt time about 1e-9 s (u), magic-science O1")
 _inp("G6_factor", 2.0, "1", SRC, "G6: a phenomenon must hold over a factor of 2-10 in its parameters (docs/magic-science.md G6)")
@@ -138,7 +143,7 @@ _inp("v_pack_hi", 99.0, "m/s", U, "case C187 'tens of m/s' read as 10-99 m/s (O2
 _inp("R_ring", 0.1, "m", U, "a hand-built ring of 10 cm radius (u)")
 _inp("a_wire", 5.0e-3, "m", U, "wire radius 5 mm (u)")
 _inp("I_bolt", 3.0e4, "A", U, "sheet notes 6: lightning tens of kA (u)")
-_inp("k_x_pick", 1.0e-4, "1", ASM, "sheet A7 pick (owner option O5(b)); used only for the W_bolt reference row")
+_inp("k_x_pick", 1.0e-4, "1", ASM, "sheet A7 pick (owner O5 settled); the A1 upper edges and the W_bolt reference row read it")
 _inp("ns_gate_frac", 0.5, "1", ASM, "sheet T7 gate (i): n_s >= n_s0/2 all round; the half is ASSUMED")
 _inp("T_lightning", 3.0e4, "K", U, "notes 6: lightning channel 3e4 K (u)")
 _inp("T_magma", 1.4e3, "K", U, "notes 6: magma 1,400 K (u)")
@@ -171,12 +176,6 @@ class Option:
 
 
 OPTIONS: List[Option] = [
-    Option("O5", "a", "bolt pumps under 1 kJ (k_x g_M <= 1e-3)", (_o("E_allow", 1.0e3, "J", "O5(a)"),),
-           (("A7", 3.0e-5),)),
-    Option("O5", "b", "bolt pumps under 100 kJ (k_x g_M <= 1e-2)", (_o("E_allow", 1.0e5, "J", "O5(b)"),),
-           (("A7", 1.0e-4),), True),
-    Option("O5", "c", "bolt pumps under 10 MJ (k_x g_M <= 0.1)", (_o("E_allow", 1.0e7, "J", "O5(c)"),),
-           (("A7", 3.0e-4),)),
     Option("O6", "a", "band 1 MHz to 1 GHz, hum 100 Hz, light-like 0.99 c",
            (_o("f_hum", 100.0, "Hz", "O6(a)"),
             _o("f_band_top", 1.0e9, "Hz", "O6(a)"), _o("f_band_bot", 1.0e6, "Hz", "O6(a)"),
@@ -194,17 +193,17 @@ OPTIONS: List[Option] = [
            (("A4", 6.7e-5), ("A5", 1.1e12))),
 ]
 # dials each owner item changes
-ITEM_DIALS = {"O5": ["A7"], "O6": ["A4", "A5"]}
-ITEM_TITLE = {"O5": "lightning pump (A7, A1)",
-              "O6": "casting band, hum, light-like speed (A4, A5)"}
+ITEM_DIALS = {"O6": ["A4", "A5"]}
+ITEM_TITLE = {"O6": "casting band, hum, light-like speed (A4, A5)"}
 # settled owner items: no options any more, the pick is an input
 SETTLED = {"O1": "gem energy class: e_1 = 4e5 J/kg, r = 4, no cap on ore deposits (2026-12-02)",
            "O2": "slow bolts: option (a), no solver dial changes; A4p stays a recorded G6-knife reference (2026-12-02)",
            "O3": "body burst time: option (c), a 30 kJ burst may take about 60 s, so A3 [0.2, 0.9987], pick 0.45 (2026-12-02)",
-           "O4": "cracked store: option (d), no dial; a crack dumps the whole store energy as heat, A12 is deleted (2026-12-02)"}
+           "O4": "cracked store: option (d), no dial; a crack dumps the whole store energy as heat, A12 is deleted (2026-12-02)",
+           "O5": "lightning pump: option (b) with neutral carriers, E_allow = 100 kJ, k_x g_M <= 1e-2, k_x free in its window, pick 1e-4 (2026-12-02)"}
 # dials that are one-sided by decision, not by a missing number (A2: lower edges only, O1)
 ONE_SIDED_BY_DECISION = {"A2e": "O1", "A2r": "O1"}
-# the sheet's picks at its defaults (O1 to O4 settled, O5(b), O6(a)); values as written in the sheet
+# the sheet's picks at its defaults (O1 to O5 settled, O6(a)); values as written in the sheet
 SHEET_DEFAULT_PICKS = {"A2e": 4.0e5, "A2r": 4.0, "A3": 0.45, "A4": 3.8e-3, "A5": 1.0e11, "A7": 1.0e-4}
 
 
@@ -456,27 +455,25 @@ def _a1_leak_coeff(c):
 def _a1_sens(c):
     K = _a1_leak_coeff(c)
     rows = []
-    for label, k in (("O5(a) pick", 3.0e-5), ("O5(b) pick", 1.0e-4),
-                     ("O5(c) pick", 3.0e-4), ("compass floor", 1.13e-6)):
+    for label, k in (("k_x 3e-5", 3.0e-5), ("k_x pick (A7)", 1.0e-4),
+                     ("k_x 3e-4", 3.0e-4), ("compass floor", 1.13e-6)):
         g_leak = K / math.sqrt(k)
         row = [label, f"{k:.3g}", f"{g_leak:.3g}"]
         for E in (1.0e3, 1.0e5, 1.0e7):
             row.append(f"{math.sqrt(E / INPUTS['E_G4_bolt'].value) / k:.3g}")
         rows.append(tuple(row))
-    return ("k_x", "value", "g_M <= leak edge", "g_M <= pump edge, O5(a)", "O5(b)", "O5(c)"), rows
+    return ("k_x", "value", "g_M <= leak edge", "g_M <= pump edge, E_allow 1 kJ", "100 kJ (settled O5)", "10 MJ"), rows
 
 
 _bound("A1.U1", "A1", "upper", "C189 scale, D6 (the light leak)", "[A2]",
-       "k_x^2 g_M^4 / (16 pi^2) <= leak_max: g_M <= 0.63 / sqrt(k_x); a number only at a k_x pick (O5: 115, 63, 36)",
-       "sheet A1 (v1.5: 0.63/sqrt(k_x) at each O5 pick), T3; leak threshold ASSUMED (C189 scale)", lambda c: None,
-       open_q="A7/O5: the edge reads the k_x pick; the sheet reports it as g_M <= 0.63/sqrt(k_x) at 3e-5, 1e-4, 3e-4 "
-              "(115, 63, 36), not at one k_x (sensitivity table).", sens=_a1_sens)
-_bound("A1.U2", "A1", "upper", "C146, G4: no runaway in a lightning bolt (owner item O5)", "[G4]",
+       "k_x^2 g_M^4 / (16 pi^2) <= leak_max: g_M <= 0.63 / sqrt(k_x); read at the k_x pick (sheet A7 pick 1e-4: 63)",
+       "sheet A1 (v1.5: 0.63/sqrt(k_x) at the k_x pick), T3; leak threshold ASSUMED (C189 scale)",
+       lambda c: _a1_leak_coeff(c) / math.sqrt(c.v("k_x_pick")), sens=_a1_sens)
+_bound("A1.U2", "A1", "upper", "C146, G4: no runaway in a lightning bolt (owner O5 settled)", "[G4]",
        "the pump k_x^2 g_M^2 E_bolt <= E_allow bounds the product eps_x = k_x g_M, so it reaches g_M only through "
-       "the k_x pick: g_M <= sqrt(E_allow/E_bolt) / k_x (table)",
-       "sheet A1, A7; O5", lambda c: None,
-       open_q="O5: what energy may a 1 GJ bolt pump into the magic field?  The bound is on k_x g_M; on g_M alone "
-              "it depends on the k_x pick (sensitivity table).", sens=_a1_sens)
+       "the k_x pick: g_M <= sqrt(E_allow/E_bolt) / k_x, read at the k_x pick (table)",
+       "sheet A1, A7; O5 settled",
+       lambda c: math.sqrt(c.v("E_allow") / c.v("E_G4_bolt")) / c.v("k_x_pick"), sens=_a1_sens)
 _bound("A1.L1", "A1", "lower", "C183, C169 (ring-up 0.2-1 s)", "[use]",
        "ring-up time = stored energy / source power in [0.2, 1] s; R_rad(g_M) needs p_ref and the casting band",
        "sheet A1, P2, IR7", lambda c: None,
@@ -652,7 +649,7 @@ def _w_nat_sens(c):
     g = c.v("g_M_ref")
     R, I = c.v("R_ring"), c.v("I_bolt")
     B = MU0 * I / (2.0 * math.pi * R)
-    for label, k in (("O5(a) pick", 3.0e-5), ("O5(b) pick", 1.0e-4), ("O5(c) pick", 3.0e-4)):
+    for label, k in (("k_x 3e-5", 3.0e-5), ("k_x pick (A7)", 1.0e-4), ("k_x 3e-4", 3.0e-4)):
         rows.append((label, f"{k:.3g}", f"{k * g * B * math.pi * R * R / phi0_magic(g):.3g}"))
     return ("k_x", "value", "flux count of a 30 kA bolt through a 10 cm ring (reference only, not an edge)"), rows
 
@@ -698,28 +695,24 @@ def _a7_l1(c):
 
 
 def _a7_u1(c):
-    E = c.opt("E_allow")
-    if E is None:
-        return None
-    return math.sqrt(E / c.v("E_G4_bolt")) / c.v("g_M_ref")
+    return math.sqrt(c.v("E_allow") / c.v("E_G4_bolt")) / c.v("g_M_ref")
 
 
 def _a7_sens(c):
     rows = []
-    for E, lab in ((1.0e3, "O5(a) 1 kJ"), (1.0e5, "O5(b) 100 kJ"), (1.0e7, "O5(c) 10 MJ")):
+    for E, lab in ((1.0e3, "1 kJ (not chosen)"), (1.0e5, "100 kJ (settled O5)"), (1.0e7, "10 MJ (not chosen)")):
         eps = math.sqrt(E / INPUTS["E_G4_bolt"].value)
         rows.append((lab, f"{eps:.3g}"))
-    return ("option", "k_x g_M <= sqrt(E_allow / 1 GJ)"), rows
+    return ("E_allow", "k_x g_M <= sqrt(E_allow / 1 GJ)"), rows
 
 
 _bound("A7.L1", "A7", "lower", "C110, C183: a compass twitches near strong casting", "[use]",
        "eps_x B_M >= B_ext_max tan(theta): k_x >= B_ext_max tan(theta) / (g_M B_M), "
        "B_M = sqrt(2 mu0 E_cast / V), E_cast = 100 kJ (the top of the spark range)",
        "sheet A7 (1.1e-6), T3, B7; reply 11 spark range; field energy density B^2/(2 mu0)", _a7_l1)
-_bound("A7.U1", "A7", "upper", "C146, G4: no runaway in a lightning bolt (owner item O5)", "[G4]",
+_bound("A7.U1", "A7", "upper", "C146, G4: no runaway in a lightning bolt (owner O5 settled)", "[G4]",
        "the pump k_x^2 g_M^2 E_bolt <= E_allow: k_x <= sqrt(E_allow / E_bolt) / g_M",
-       "sheet A7, O5", _a7_u1,
-       open_q="O5: what energy may a 1 GJ bolt pump into the magic field?  No decision gives E_allow.",
+       "sheet A7, O5 settled (neutral carriers: the R6.1 pin does not apply)", _a7_u1,
        sens=_a7_sens)
 _bound("A7.U2", "A7", "upper", "C189 scale: the light leak stays below 1e-3", "[A2]",
        "k_x^2 g_M^4 / (16 pi^2) <= leak_max: k_x <= 4 pi sqrt(leak_max) / g_M^2",
@@ -1000,11 +993,11 @@ def build_report() -> str:
     oth = check_other()
     nat = natural_accumulation()
 
-    a("# M-Lab 1 report: Bucket A windows (Level 1 target sheet v1.5 frozen, run 5)")
+    a("# M-Lab 1 report: Bucket A windows (Level 1 target sheet v1.5 frozen, run 6)")
     a("")
     a("Produced by `lab/magicL/l1_windows.py` (tests: `test_l1_windows.py`).  Every window below is arithmetic on the "
       "inputs listed at the end; nothing is fitted and no window is opened by choosing a number.  Method: reply 11 "
-      "section 2 and sheet section 7.  Run 4 applies owner decision O1: A2 is one-sided (lower edges only) and the tonne-ore edge is replaced by a natural-accumulation table.  Run 5 applies the owner decisions O2, O3, O4: A3 has the settled window [0.2, 0.9987] with the pick 0.45, and the dial A12 is deleted.  Runs 1 to 4 are kept as history in sections 0.1 to 0.4.")
+      "section 2 and sheet section 7.  Run 4 applies owner decision O1: A2 is one-sided (lower edges only) and the tonne-ore edge is replaced by a natural-accumulation table.  Run 5 applies the owner decisions O2, O3, O4: A3 has the settled window [0.2, 0.9987] with the pick 0.45, and the dial A12 is deleted.  Run 6 applies O5: E_allow = 100 kJ is an input, A7 is [1.13e-6, 1e-2] with the pick 1e-4, and A1's upper edge is read at that pick.  Runs 1 to 5 are kept as history in sections 0.1 to 0.5.")
     a("")
     a("**How to read it.**  A bound is a lower or an upper edge on the dial, an inequality in physical units.  Its "
       "status is the weakest status of the inputs it reads (an edge it reads from another dial counts): SRC (every "
@@ -1015,8 +1008,7 @@ def build_report() -> str:
       "means an edge is OPEN so no pick exists.  The sheet's edge kinds are shown as [use], [A2], [G4].")
     a("")
     a("**Defaults.**  The default run uses the sheet's own ASSUMED defaults: the O1 owner pick (settled, so no options), "
-      "O6(a) band.  O1 to O4 are settled (no options; the picks are inputs).  O5 has no default (OPEN); its windows appear only "
-      "under an option.  Section 3 shows each open owner item under every option (* marks the sheet's recommendation).")
+      "O6(a) band.  O1 to O5 are settled (no options; the picks and E_allow are inputs).  Only O6 keeps options.  Section 3 shows each open owner item under every option (* marks the sheet's recommendation).")
     a("")
 
     # ---- headline ----
@@ -1128,6 +1120,25 @@ def build_report() -> str:
       "retired by O2.")
     a("4. **Other windows:** none changed (the run 4 windows for every other dial are reproduced).")
     a("")
+    a("## 0.5 Run 5 to run 6")
+    a("")
+    a("Run 6 applies owner decision O5 of 2026-12-02 (option (b) with neutral carriers; sheet and notes already updated).  "
+      "Nothing is tuned.")
+    a("")
+    a("1. **O5 settled (b), neutral carriers.**  A 1 GJ bolt may pump at most 100 kJ into the magic field, so "
+      "k_x g_M <= sqrt(1e5/1e9) = 1e-2.  Magic carriers carry no ordinary electric charge, so the R6.1 pin (k_x of 1e-2 to "
+      "1e-1 x g_M, charged carriers only) does not apply and k_x is free inside its window.  E_allow = 1e5 J is now a settled "
+      "input (ASM, source 'owner O5'), as t_burst is for O3.  The O5 options (a), (b), (c) are removed from the option "
+      "table, the item list and the item titles.  Only O6 keeps options.")
+    a(f"2. **A7 [{_fmt(default['A7'].lo)}, {_fmt(default['A7'].hi)}]** (was [1.13e-6, 0.397] with the pump OPEN): the pump edge at "
+      f"g_M = 1 binds below the leak edge 0.397.  Sheet pick {_fmt(SHEET_DEFAULT_PICKS['A7'])} (k_x at g_M = 1), geometric middle "
+      f"{_fmt(default['A7'].geomid)}, margins {_margins(default['A7'], SHEET_DEFAULT_PICKS['A7'])} (low / high).")
+    a(f"3. **A1 is ONE-SIDED, upper edge {_fmt(default['A1'].hi)}** (was UNBOUNDED).  Both upper edges are read at the k_x pick "
+      f"{_fmt(SHEET_DEFAULT_PICKS['A7'])}: the leak g_M <= 0.63/sqrt(k_x) gives {_fmt(0.6304 / math.sqrt(1e-4))} and the pump "
+      f"g_M <= 1e-2/k_x gives 100, so the leak binds.  The lower edge stays OPEN (OQ15).  The edges move with the k_x pick "
+      "(sensitivity table under A1.U1).")
+    a("4. **Other windows:** none changed (see the solver output; every other dial reproduces run 5).")
+    a("")
     a("## 1. Windows")
     a("")
     hdr = ("Dial", "min", "max", "max/min", "pick (middle; A2: owner pick)", "G6 verdict", "binding lower",
@@ -1140,8 +1151,8 @@ def build_report() -> str:
                      _margins(w, sp) if sp is not None else "-"))
     a(_table(hdr, rows))
     a("")
-    a("Units: " + "; ".join(f"{d}: {DIALS[d].unit}" for d in DIALS) + ".  A7's sheet pick 1e-4 is the O5(b) pick, "
-      "so under the default (E_allow OPEN) its margin is read against the leak edge.  A2 rows are ONE-SIDED by decision "
+    a("Units: " + "; ".join(f"{d}: {DIALS[d].unit}" for d in DIALS) + ".  A7's sheet pick 1e-4 is the k_x pick (g_M = 1); "
+      "its margins are read against the settled O5 pump edge 1e-2.  A1's upper edges are read at that k_x pick; its lower edge is OPEN.  A2 rows are ONE-SIDED by decision "
       "(O1): the pick is the owner's and its margins are over the lower edges only.  A3's sheet pick 0.45 is the owner pick "
       "of O3 (c).  A4p is not a sheet dial: its wide "
       "window is a knife in spectral width (F9), kept as a recorded reference and retired by O2.")
@@ -1235,16 +1246,17 @@ def build_report() -> str:
     # ---- owner items ----
     a("## 3. Owner items: windows under each option")
     a("")
-    a("O1 (section 2), O2, O3 and O4 are settled, so they have no options here.  O3 (c): t_burst = 60 s is an input "
+    a("O1 (section 2), O2, O3, O4 and O5 are settled, so they have no options here.  O3 (c): t_burst = 60 s is an input "
       f"(ASM, owner); A3 is [{_fmt(default['A3'].lo)}, {_fmt(default['A3'].hi)}], pick {_fmt(SHEET_DEFAULT_PICKS['A3'])}.  "
-      "O2 (a) and O4 (d) change no solver dial; A12 is deleted.")
+      "O2 (a) and O4 (d) change no solver dial; A12 is deleted.  O5 (b), neutral carriers: E_allow = 100 kJ is an input, "
+      f"A7 is [{_fmt(default['A7'].lo)}, {_fmt(default['A7'].hi)}], pick {_fmt(SHEET_DEFAULT_PICKS['A7'])}; A1 upper edge {_fmt(default['A1'].hi)}.")
     a("")
     a("Columns: option (* = sheet recommendation), dial, min, max, max/min, verdict, geometric middle, the sheet's own "
       "pick for that option (none when the sheet gives none), whether the sheet's pick is inside, and the margins of "
       "the sheet's pick (or, with none, of the middle) from the lower and the upper edge.")
     a("")
     hdr = ("Option", "Dial", "min", "max", "max/min", "G6 verdict", "pick", "sheet pick", "inside?", "margins")
-    for item in ("O5", "O6"):
+    for item in ("O6",):
         a(f"**{item}: {ITEM_TITLE[item]}**")
         a("")
         a(_table(hdr, _option_rows(item)))
@@ -1253,10 +1265,9 @@ def build_report() -> str:
       "[0.2, 0.9987], factor 5, pick 0.45, margins 2.25 and 2.22.  P_peak is (u) (B2), so the window is U.  The earlier "
       "readings are history: 10 s needed eta_b >= 1.2 (EMPTY) and 30 s gave [0.4, 0.9987], factor 2.5.")
     a("")
-    a("O5 reading: the picks 3.3e-5, 1.1e-4 and 3.3e-4 the solver finds match the sheet's 3e-5, 1e-4, 3e-4.  The "
-      "pump bounds k_x g_M, not g_M: for A1 it matters only through the k_x pick (table under A1.U2 in section 5).  "
-      "If carriers carried ordinary charge (R6.1) k_x would be pinned to 1e-2 to 1e-1 x g_M, which needs (c); the "
-      "sheet assumes they do not.")
+    a("O5 reading (settled (b), neutral carriers): the pump bounds k_x g_M <= 1e-2, not g_M: for A1 it matters only through "
+      "the k_x pick (table under A1.U2 in section 5).  Magic carriers are neutral, so the R6.1 pin (k_x of 1e-2 to 1e-1 x "
+      "g_M, charged carriers only) does not apply.  The sheet pick 1e-4 is inside A7 with the margins in section 1.")
     a("")
     a("O6 reading: the solver's middles for A4 and A5 match the sheet's hand picks under all three options (section "
       "1.2).  The band-bottom reading (run 2 F3) is now the sheet's own.")
@@ -1293,11 +1304,11 @@ def build_report() -> str:
       f"edges the sheet's A6 row does not list follow from T7: surgery (A6.U2, CR8) and the wire's critical current "
       f"(A6.U3, B9).  The human-ring edge {_fmt(a6['W_human'])} is an upper bound that the surgery cost only lowers.")
     a("")
-    a(f"**F5. A1's leak edge is g_M <= 0.63/sqrt(k_x), reported at each O5 pick (sheet v1.5).**  At k_x = 3e-5, 1e-4, "
-      f"3e-4 it is {0.6304/math.sqrt(3e-5):.3g}, {0.6304/math.sqrt(1e-4):.3g}, {0.6304/math.sqrt(3e-4):.3g}; the pump edge "
-      f"under the matching option is {1e-3/3e-5:.3g}, {1e-2/1e-4:.3g}, {0.1/3e-4:.3g} (g_M <= sqrt(E_allow/E_bolt)/k_x), "
-      f"so the pump binds at (a) and (b) and the leak at (c) is 36 against 333.  The default A1 window has no numeric upper edge "
-      f"(it depends on the k_x pick) and its lower edge needs p_ref (OQ15), so the solver reads it UNBOUNDED, and the sheet says UNBOUNDED too (run 4).")
+    a(f"**F5. A1's upper edges are read at the k_x pick (sheet v1.5, O5 settled).**  At the pick k_x = 1e-4 the leak edge "
+      f"g_M <= 0.63/sqrt(k_x) is {0.6304/math.sqrt(1e-4):.3g} and the pump edge g_M <= sqrt(E_allow/E_bolt)/k_x is "
+      f"{1e-2/1e-4:.3g}, so the leak binds and A1 is ONE-SIDED with upper edge {_fmt(default['A1'].hi)}.  At k_x = 3e-5 "
+      f"the pair is {0.6304/math.sqrt(3e-5):.3g} and {1e-2/3e-5:.3g}, at 3e-4 it is {0.6304/math.sqrt(3e-4):.3g} and "
+      f"{1e-2/3e-4:.3g} (table under A1.U1).  The lower edge needs p_ref (OQ15) and stays OPEN.")
     a("")
     a(f"**F6. Quoted ambient-charge numbers are T near 0 values.**  The sheet's s = 1.5e-7 (65 microtesla) and 8e-4 "
       f"(0.35 T) for a gem class are the target at T = 0.  Over temperature the unlimited target peaks near T_c at "
@@ -1311,8 +1322,7 @@ def build_report() -> str:
       f"saturating law and the limiter in the planetary field (65 microtesla) it holds {_fmt(sl['lava_limited_J'])} J.  "
       f"(Flow mass is (u); in a 0.35 T region magnetite saturates, s = 1, and the first number applies.)")
     a("")
-    a("**F8. Windows that stay OPEN after the sheet's updates:** A1 lower (OQ15), A7 upper until O5 "
-      "is chosen, A6 lower (CR12) and both new upper edges, A8 (W8), A9 (W9, OQ34), A10 T_pair lower (W10) and "
+    a("**F8. Windows that stay OPEN after the sheet's updates:** A1 lower (OQ15), A6 lower (CR12) and both new upper edges, A8 (W8), A9 (W9, OQ34), A10 T_pair lower (W10) and "
       "lambda_L lower (W10b), A11 upper (W11).  None is tuned; each names its question.")
     a("")
     a("**F9. O2 knife confirmed.**  The slow-air cutoff pack needs omega_0/omega held to a width of "
@@ -1420,8 +1430,8 @@ def build_report() -> str:
             seen.setdefault(b.open_q, []).append(b.id)
     for q, ids in seen.items():
         a(f"- {q}  (bounds: {', '.join(ids)})")
-    a("- O5, O6: owner choices.  Under each option the windows are in section 3; no option is adopted here.  "
-      "O1 (section 2), O2, O3 and O4 are settled; its natural-accumulation inputs (strike rate, tau_0) are (u).")
+    a("- O6: owner choice.  Under each option the windows are in section 3; no option is adopted here.  "
+      "O1 (section 2), O2, O3, O4 and O5 are settled; its natural-accumulation inputs (strike rate, tau_0) are (u).")
     a("")
 
     # ---- inputs ----

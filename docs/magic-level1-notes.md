@@ -299,7 +299,7 @@ Settled, not asked: M-Lab 2 stays. Reply 11 names it after M-Lab 1, CONST2 keeps
 
 ## 9. Owner decisions
 
-Only world-feel dials, conflicts between decisions, and approvals the records ask for; nothing that physics or the records settle. Three open items (O5 to O7). **Settled: O2 (slow bolts), O3 (body burst time), O4 (cracked store, no dial), 2026-12-02; see their items below. Settled: O1 (gem energy class), 2026-12-02, owner with reviewer 12:** e_1 = 4e5 J/kg, r = 4, e_cap = 1.6e6 J/kg, no cap on ore deposits, assumes O5(b); record O1 in `docs/magic-records.yaml`, text in `docs/magic-science.md`; see notes 5. Numbers changed in v1.4: old O1 and O4 are now O1; old O6 is O4; old O7 is O5; old O8 is O7; old O5 is removed (a consequence, notes 3); O6 is new.
+Only world-feel dials, conflicts between decisions, and approvals the records ask for; nothing that physics or the records settle. Two open items (O6, O7). **Settled: O2 (slow bolts), O3 (body burst time), O4 (cracked store, no dial), 2026-12-02; see their items below. Settled: O1 (gem energy class), 2026-12-02, owner with reviewer 12:** e_1 = 4e5 J/kg, r = 4, e_cap = 1.6e6 J/kg, no cap on ore deposits, assumes O5(b); record O1 in `docs/magic-records.yaml`, text in `docs/magic-science.md`; see notes 5. Numbers changed in v1.4: old O1 and O4 are now O1; old O6 is O4; old O7 is O5; old O8 is O7; old O5 is removed (a consequence, notes 3); O6 is new.
 
 **O2. Slow bolts (C187).** The cutoff pack in air is a G6 knife, which the records forbid, so only a world choice remains.
 - (a) Crawling bolts exist only as self-bound massive packets (C186, D6); air keeps n = 1 and a small omega_0 for hums (C188).
@@ -324,6 +324,7 @@ Only world-feel dials, conflicts between decisions, and approvals the records as
 - (c) Under 10 MJ: k_x g_M <= 0.1; pick k_x = 3e-4.
 - Carriers: neutral (recommended) leaves k_x free. Charged (R6.1) pins k_x to 1e-2 to 1e-1 x g_M, which needs (c); k_x = 3e-2 then sits a factor 3 inside both ends of the pin.
 - Recommendation: (b) with neutral carriers. C29 says thunderstorms make casting easier, which asks for a visible but small effect.
+- **SETTLED 2026-12-02: (b) with neutral carriers** (record O5). E_allow = 100 kJ; k_x window [1.13e-6, 1e-2], pick 1e-4; A1 upper edge 63 at the pick (leak), pump edge 100.
 
 **O6. Casting band, light-like speed and hum frequency (A1, A4, A5; OQ5, W5a to W5c).** No record fixes these; they are world feel. Sources (notes 6): brain rhythms 1 and 30 Hz (Q2.4), 100 Hz (u); a resonant length 0.15 m to 150 m gives 1 GHz to 1 MHz (c/2L, n = 1). Each option sets A4's window [f_hum/f_bot, sqrt(1 - (v_ll/c)^2)], x read at the band bottom (solver F3) and A5's lower edge (band top x 2). The default is ASSUMED.
 - (a) Band 1 MHz to 1 GHz (centre 100 MHz), hum 100 Hz, light-like 0.99 c. A4 window [1e-4, 0.14] (100 Hz to 141 kHz), pick 3.8e-3 (omega_0,air 3.8 kHz); A5 window [2e9, 5.7e12], pick 1e11 Hz. Metre-scale coils and cavities.
@@ -516,3 +517,5 @@ R12. [info] No change.
 Window-solver findings (v1.1 run): F1 and W7 removed by section 3. F2 and the slow-air question: O2. F3: the granite-below-hiss test is no longer cited for A1. F4 and W6: organisation gate (section 4). F5: columns relabelled (round 3 completed it). F6: the 1e13 Hz provisional is dropped. F7, W12: O4. F8, W13: section 4 (g_M and eta_b). F9: A7 pick moved to the window middle in round 3. W4: O3. W1, W2: O7.
 
 **Round 7 change log (owner picks after the freeze, 2026-12-02).** O2 settled (a): slow bolts from the wind-up, slow payloads and carried knots; C187 revised. O3 settled (c): eta_b in [0.2, 1.0], pick 0.45. O4 settled (d): A12 deleted; IR6 dumps the whole store energy as heat (closure row C25 rewritten). The laws are unchanged except IR6's split, which loses its dial. Solver run 5 removes A12.
+
+**Round 8 change log (2026-12-02).** O5 settled: neutral carriers, pump (b). A7 pick 1e-4 with margins; A1 one-sided, upper 63. Solver run 6 removes the O5 options.

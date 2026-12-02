@@ -57,7 +57,7 @@ class WindowMath(unittest.TestCase):
                                         if e.bound.side == "upper" and e.value is not None))
 
     def test_option_changes_window(self):
-        self.assertNotEqual(w.solve("A7", opt("O5", "a")).hi, w.solve("A7", opt("O5", "c")).hi)
+        self.assertNotEqual(w.solve("A4", opt("O6", "a")).hi, w.solve("A4", opt("O6", "c")).hi)
 
 
 class Provenance(unittest.TestCase):
@@ -92,7 +92,7 @@ class Provenance(unittest.TestCase):
         by = {b.id: b for b in w.BOUNDS}
         self.assertEqual(ctx.evaluate(by["A2e.L1"]).status, w.ASM)      # m_gem is ASSUMED
         self.assertEqual(ctx.evaluate(by["A2e.L2"]).status, w.U)        # wood properties are (u)
-        self.assertEqual(ctx.evaluate(by["A1.U1"]).status, "OPEN")      # the edge reads the k_x pick (O5)
+        self.assertEqual(ctx.evaluate(by["A1.U1"]).status, w.ASM)       # the edge reads the k_x pick (ASM) and the leak threshold
         self.assertEqual(ctx.evaluate(by["A2r.L1"]).status, w.SRC)      # G6 only
         self.assertEqual(ctx.evaluate(by["A5.L1"]).status, w.SRC)       # brain 30 Hz, Q2.4
         self.assertEqual(ctx.evaluate(by["A7.L1"]).status, w.U)
@@ -132,11 +132,12 @@ class Provenance(unittest.TestCase):
 
 
 class A1(unittest.TestCase):
-    def test_leak_edge_is_per_pick_not_at_one_kx(self):
+    def test_upper_edge_is_read_at_the_kx_pick(self):
         win = w.solve("A1")
-        self.assertIsNone(win.hi)                                   # sheet v1.5: no numeric edge by default
-        self.assertEqual(win.verdict, "UNBOUNDED")                  # both edges OPEN; the sheet says UNBOUNDED too
-        self.assertIsNone(win.lo)
+        self.assertAlmostEqual(win.hi, 0.6304 / math.sqrt(1e-4), delta=0.05)   # 63: the leak binds
+        self.assertEqual(win.hi_id, "A1.U1")
+        self.assertIsNone(win.lo)                                   # OQ15: the lower edge stays OPEN
+        self.assertEqual(win.verdict, "ONE-SIDED")
 
     def test_leak_coefficient_and_picks(self):
         K = w._a1_leak_coeff(w.Ctx())
@@ -145,9 +146,10 @@ class A1(unittest.TestCase):
             self.assertAlmostEqual(K / math.sqrt(k), g, delta=0.6)
             self.assertAlmostEqual(k * k * (K / math.sqrt(k)) ** 4 / (16 * math.pi ** 2), 1e-3, delta=1e-9)
 
-    def test_pump_is_open_without_an_option(self):
+    def test_pump_edge_at_the_pick(self):
         e = [x for x in w.solve("A1").evaluated if x.bound.id == "A1.U2"][0]
-        self.assertEqual(e.status, "OPEN")
+        self.assertAlmostEqual(e.value, 100.0, delta=1e-9)          # sqrt(1e5/1e9) / 1e-4
+        self.assertEqual(e.status, w.ASM)
 
 
 class A2OneSided(unittest.TestCase):
@@ -491,22 +493,24 @@ class A7(unittest.TestCase):
         self.assertAlmostEqual(e.lo, 1.1e-6, delta=5e-8)
         self.assertEqual(e.lo_id, "A7.L1")
 
-    def test_default_upper_is_the_leak_edge(self):
+    def test_default_upper_is_the_settled_pump_edge(self):
         e = w.solve("A7")
-        self.assertAlmostEqual(e.hi, 0.397, delta=1e-3)                         # sheet: 0.40
-        self.assertEqual(e.hi_id, "A7.U2")
+        self.assertAlmostEqual(e.hi, 1e-2, delta=1e-12)
+        self.assertEqual(e.hi_id, "A7.U1")
+        leak = [x for x in e.evaluated if x.bound.id == "A7.U2"][0]
+        self.assertAlmostEqual(leak.value, 0.397, delta=1e-3)                   # sheet: 0.40, now not binding
         pump = [x for x in e.evaluated if x.bound.id == "A7.U1"][0]
-        self.assertEqual(pump.status, "OPEN")
+        self.assertEqual(pump.status, w.ASM)
 
-    def test_pump_options(self):
-        for key, eps, pick in (("a", 1e-3, 3e-5), ("b", 1e-2, 1e-4), ("c", 0.1, 3e-4)):
-            win = w.solve("A7", opt("O5", key))
-            self.assertAlmostEqual(win.hi, eps, delta=1e-9)
-            self.assertEqual(win.hi_id, "A7.U1")
-            self.assertAlmostEqual(win.geomid / pick, 1.0, delta=0.13)          # the sheet's hand pick
-        b = w.solve("A7", opt("O5", "b"))
-        self.assertAlmostEqual(b.geomid / b.lo, 91.0, delta=6.0)                # "factor 91 and 100"
-        self.assertAlmostEqual(b.hi / b.geomid, 100.0, delta=6.0)
+    def test_window_middle_and_pick_margins(self):
+        e = w.solve("A7")
+        self.assertAlmostEqual(e.lo, 1.13e-6, delta=1e-8)
+        self.assertAlmostEqual(e.geomid, 1.06e-4, delta=3e-6)
+        pick = w.SHEET_DEFAULT_PICKS["A7"]
+        self.assertEqual(pick, 1e-4)
+        self.assertAlmostEqual(pick / e.lo, 88.4, delta=0.5)
+        self.assertAlmostEqual(e.hi / pick, 100.0, delta=1e-6)
+        self.assertEqual(w._margins(e, pick), "88.4 / 100")
 
 
 class Others(unittest.TestCase):
@@ -530,13 +534,24 @@ class Others(unittest.TestCase):
 
 class SettledItems(unittest.TestCase):
     def test_o2_o3_o4_settled_and_a12_gone(self):
-        for k in ("O1", "O2", "O3", "O4"):
+        for k in ("O1", "O2", "O3", "O4", "O5"):
             self.assertIn(k, w.SETTLED)
         self.assertNotIn("A12", w.DIALS)
         self.assertEqual([b.id for b in w.BOUNDS if b.dial == "A12" or b.id.startswith("A12")], [])
         self.assertFalse(hasattr(w, "_fk_sens"))
         for o in w.OPTIONS:
-            self.assertIn(o.item, ("O5", "O6"))
+            self.assertEqual(o.item, "O6")
+
+    def test_e_allow_is_a_settled_input_and_o5_has_no_options(self):
+        i = w.INPUTS["E_allow"]
+        self.assertEqual((i.value, i.unit, i.status), (1e5, "J", w.ASM))
+        self.assertIn("owner O5 (settled 2026-12-02)", i.source)
+        self.assertEqual([o for o in w.OPTIONS if o.item == "O5"], [])
+        self.assertNotIn("O5", w.ITEM_DIALS)
+        self.assertNotIn("O5", w.ITEM_TITLE)
+        self.assertIn("O5", w.SETTLED)
+        with self.assertRaises(KeyError):
+            w.option_overrides("O5", "b")
 
     def test_report_has_no_a12_dial_and_has_run5(self):
         text = w.build_report()
@@ -550,7 +565,7 @@ class SettledItems(unittest.TestCase):
 
 class Owner(unittest.TestCase):
     def test_every_option_item_has_dials_and_a_default_option(self):
-        self.assertEqual(sorted(w.ITEM_DIALS), ["O5", "O6"])              # O1 to O4 are settled
+        self.assertEqual(sorted(w.ITEM_DIALS), ["O6"])                    # O1 to O5 are settled
         for item in w.ITEM_DIALS:
             keys = [o.key for o in w.OPTIONS if o.item == item]
             self.assertEqual(keys, ["a", "b", "c"], item)
@@ -587,7 +602,7 @@ class Report(unittest.TestCase):
             self.assertIn(f"### {d} ", text)
         for b in w.BOUNDS:
             self.assertIn(b.id, text)
-        for s in ("Run 1 to run 2", "Run 2 to run 3", "Run 3 to run 4", "Run 4 to run 5", "natural-accumulation check", "Owner items",
+        for s in ("Run 1 to run 2", "Run 2 to run 3", "Run 3 to run 4", "Run 4 to run 5", "Run 5 to run 6", "natural-accumulation check", "Owner items",
                   "Strict windows", "Open questions", "v1.4", "A2 ONE-SIDED"):
             self.assertIn(s, text)
         self.assertNotIn("f_cast_ref |", text)         # the dead input is not listed
