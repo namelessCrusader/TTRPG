@@ -44,7 +44,13 @@ def test_all_six_probes_run_on_a_16_cubed_world_in_under_20_s(tmp_path):
 def test_the_probes_report_the_numbers_phase_b_reads(tmp_path):
     res, _ = _run_all(tmp_path)
     fp = res["floor_probe_tiny"]
-    assert fp["probe_sees_a_clamp"] and fp["cases_below_0C"] == []
+    # The 0 C floor (E = max(E, -AMBIENT*C)) was DELETED in batch 3c (the cold flip, owner W15-Q8:
+    # the floor is OutsideMixin's seam and puts nothing back). The probe's self-test puts one cell at
+    # -25 C and looks for the clamp; it used to see it, and now must NOT: a world keeps the cold. If it
+    # sees a clamp again, a floor came back. (The expectation changed because the declared wiring
+    # changed, not to make a failing run pass.)
+    assert fp["probe_sees_a_clamp"] is False and fp["selftest"]["clamped_cells"] == 0
+    assert fp["cases_below_0C"] == []
     rb = res["route_bench_tiny"]
     assert rb["value"] >= 0 and "tiny" in rb["table"]
     ss = res["scan_steps_tiny"]
@@ -54,6 +60,9 @@ def test_the_probes_report_the_numbers_phase_b_reads(tmp_path):
     assert "wake_ms_per_tick_per_person" in cell and wk["not_run"] == {}
     wl = res["walk_leak_tiny"]
     assert "controls" in wl and "fix_text" in wl and "found" in wl
-    assert wl["lifted_never_put_J"] == 0.0
+    # was == 0.0 when E was float32 (the lift and the put cancelled bit for bit). E is float64 since batch 3
+    # (E_dtype), so the sum of a few 1e3 to 1e5 J cells carries roundoff of 1e-11 J (measured 5.7e-11). The
+    # probe itself calls anything under 1e-3 J on the tiny world "not found"; 1e-6 J is far under that.
+    assert abs(wl["lifted_never_put_J"]) < 1e-6
     fc = res["f64_conduct_tiny"]
     assert "conduct_pct_vs_f32" in fc["room"] and "conduct_pct_vs_f32" in fc["house"]

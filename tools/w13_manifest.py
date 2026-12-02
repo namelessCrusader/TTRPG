@@ -145,6 +145,8 @@ _LANES = (
     # wave 15 batch 1: new modules the books name as a writer or via (2026-11-22)
     ("W15-T9", "T9", 8, ["src/voxel/heathist_world.py"], []),
     ("W15-T6", "T6", 8, ["src/voxel/reactions.py"], []),
+    # wave 15 batch 3 (F1): the gas flow module the gas_ke_J term names as its writer (R2, 2026-12-02)
+    ("W15-T11", "T11", 8, ["src/voxel/gasflow.py"], []),
     ("A-X", "X", 6,
      ["tests/test_w13_cross.py", "tools/w13_audit.py", "tools/w13_manifest.py"],
      ["tests/test_w13_cross.py"]),

@@ -47,7 +47,13 @@ with open(os.path.join(HERE, "data", "world_attrs_base19.json")) as _f:
 # fire-room worlds still have neither name (checked below).
 # Wave 14a refinement R4: HumidMixin is in World's bases, so EVERY world makes both in __init__
 # (enable_wet). A snapshot that lacks them restores into a dry world (the world it was saved as).
-ALLOWED_NEW = {"wet": "HumidMixin.humid_default (R4)", "air_rh": "HumidMixin.humid_default (R4)"}
+# Wave 15 batch 3 (R2 repair): "mech_in" is the mechanism ledger's accumulator (joules of releases with no
+# actor). It is a class attribute with default 0.0 (ledgers.py, mechlaw.py) and the first such release makes
+# the INSTANCE attribute by `w.mech_in = float(getattr(w, "mech_in", 0.0)) + J` (mechanisms.py). A world that
+# had a stored swing let go (the harvest world's door) therefore has it. An old snapshot lacks it and
+# restore() deletes it: the world reads the class default 0.0, which is what an old world had.
+ALLOWED_NEW = {"wet": "HumidMixin.humid_default (R4)", "air_rh": "HumidMixin.humid_default (R4)",
+               "mech_in": "mechanisms.py lazy accumulator over a class default 0.0 (R2)"}
 HUMID_ONLY = {"wet", "air_rh"}
 
 # every name wave 13 puts on a World that base19 does not have, as the class says it

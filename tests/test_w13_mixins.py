@@ -135,5 +135,21 @@ def test_a_mixin_that_is_a_base_of_the_world_cannot_be_mixed_in_again():
     assert World.__mro__.index(PathingMixin) < World.__mro__.index(FlatRoutesMixin)   # B7 wired it
 
 
-def test_the_cold_draft_in_front_of_the_world_is_not_yet_inert():
-    _lockstep(type("Cold", (OutsideMixin, World), {}), ticks=10, seeds=(0,))
+def test_the_cold_mixin_is_in_the_one_connected_world_and_a_world_with_no_climate_is_the_old_world():
+    """OutsideMixin is World's FIRST base since batch 3c (the cold flip, W15-Q8): every
+    world can be given a climate, and with none it is the old World. So the old test (a
+    throwaway `type("Cold", (OutsideMixin, World), {})`) cannot be built any more: Python
+    refuses the class (no consistent method resolution order), the same fact as for body
+    heat above. The one-connected-world design (wave 14a) replaces it: the mixin is a base,
+    its seams are the ones World calls, and a world with no climate is inert (it grows no
+    climate state and two copies, compiled and numpy, step to the same bits)."""
+    assert World.__bases__[0] is OutsideMixin
+    with pytest.raises(TypeError, match="method resolution order"):
+        type("Cold", (OutsideMixin, World), {})
+    for seam in ("_env_radiation", "_heat_busy", "_rest_cell", "_unsettled"):
+        assert getattr(World, seam) is getattr(OutsideMixin, seam), seam
+    w = _world(World, 0, False)
+    for _ in range(10):
+        w.step()
+    assert w._clim() is None
+    _lockstep(World, ticks=10, seeds=(0,))
