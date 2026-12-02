@@ -1,17 +1,17 @@
-# M-Lab 1 report: Bucket A windows (Level 1 target sheet v1.5 frozen, run 6)
+# M-Lab 1 report: Bucket A windows (Level 1 target sheet v1.5 frozen, run 7)
 
-Produced by `lab/magicL/l1_windows.py` (tests: `test_l1_windows.py`).  Every window below is arithmetic on the inputs listed at the end; nothing is fitted and no window is opened by choosing a number.  Method: reply 11 section 2 and sheet section 7.  Run 4 applies owner decision O1: A2 is one-sided (lower edges only) and the tonne-ore edge is replaced by a natural-accumulation table.  Run 5 applies the owner decisions O2, O3, O4: A3 has the settled window [0.2, 0.9987] with the pick 0.45, and the dial A12 is deleted.  Run 6 applies O5: E_allow = 100 kJ is an input, A7 is [1.13e-6, 1e-2] with the pick 1e-4, and A1's upper edge is read at that pick.  Runs 1 to 5 are kept as history in sections 0.1 to 0.5.
+Produced by `lab/magicL/l1_windows.py` (tests: `test_l1_windows.py`).  Every window below is arithmetic on the inputs listed at the end; nothing is fitted and no window is opened by choosing a number.  Method: reply 11 section 2 and sheet section 7.  Run 4 applies owner decision O1: A2 is one-sided (lower edges only) and the tonne-ore edge is replaced by a natural-accumulation table.  Run 5 applies the owner decisions O2, O3, O4: A3 has the settled window [0.2, 0.9987] with the pick 0.45, and the dial A12 is deleted.  Run 6 applies O5: E_allow = 100 kJ is an input, A7 is [1.13e-6, 1e-2] with the pick 1e-4, and A1's upper edge is read at that pick.  Run 7 applies O6: the casting band is 1 to 100 GHz, A4 is [1e-7, 0.0447] with the pick 6.7e-5 and A5 is [2e11, 5.73e12] with the pick 1.1e12 Hz; no owner item keeps options.  Runs 1 to 6 are kept as history in sections 0.1 to 0.6.
 
 **How to read it.**  A bound is a lower or an upper edge on the dial, an inequality in physical units.  Its status is the weakest status of the inputs it reads (an edge it reads from another dial counts): SRC (every input cited), ASM (the sheet declared an input ASSUMED, or an owner option supplied it), U (an input marked unverified), or OPEN (the bound needs a decision or a lab number; it carries a question and never enters a window).  The window is [largest lower edge, smallest upper edge].  The pick is the geometric middle.  G6 verdict: OK is a factor of 10 or more, NARROW 2 to 10, KNIFE under 2, EMPTY means the edges cross, ONE-SIDED means an edge is OPEN so no pick exists.  The sheet's edge kinds are shown as [use], [A2], [G4].
 
-**Defaults.**  The default run uses the sheet's own ASSUMED defaults: the O1 owner pick (settled, so no options), O6(a) band.  O1 to O5 are settled (no options; the picks and E_allow are inputs).  Only O6 keeps options.  Section 3 shows each open owner item under every option (* marks the sheet's recommendation).
+**Defaults.**  The default run uses the sheet's own ASSUMED defaults: the O1 owner pick (settled, so no options), O6(c) band (1 to 100 GHz).  O1 to O6 are settled (no options; the picks, E_allow and the band are inputs), so the option table is empty and section 3 only restates the settled items.
 
 ## 0. Headline
 
 - **A2 is ONE-SIDED (owner O1).**  Lower edges only: e_1 >= 1e+04 J/kg, r >= 2.  Owner pick e_1 = 4e+05 J/kg, r = 4, e_cap = 1.6e+06 J/kg: margins 40 over the e_1 edge and 2 over the r edge.  Information, not an edge: a 0.1 kg gem holds 4e+04 J at s = 1, that is 1.3 Q12 bursts (30 kJ), and cracks at 1.6e+05 J.  Natural accumulation (section 2): at most 3.73e+06 to 7.49e+07 J, so only a deposit under 2.3 to 47 kg can ever crack from lightning; a tonne needs 21 times the best case.
 - **A3 is settled (owner O3, option (c)).**  A 30 kJ burst from the body alone may take about 60 s, so eta_b is in [0.2, 0.9987] (NARROW, factor 4.993); owner pick 0.45 (geometric middle 0.4469); margins 2.25 / 2.22 (low / high).  A12 is deleted (owner O4): a crack dumps the whole store energy as heat.  O2 is settled (a): no dial changes.
 - **Store law (IR5 v1.4) holds:** |s_*| <= 1 over a sweep of fields and temperatures, odd in B (residual 0.0e+00), zero at T_c.  Lava stays safe.
-- **Windows by dial (default):** A1 [none, 63.04] ONE-SIDED; A2e [1e+04, none] ONE-SIDED; A2r [2, none] ONE-SIDED; A3 [0.2, 0.9987] NARROW; A4 [0.0001, 0.1411] OK; A4p [5.56e-16, 5.45e-14] OK; A5 [2e+09, 5.73e+12] OK; A6 [none, 1.34e+13] ONE-SIDED; A7 [1.13e-06, 0.01] OK; A8 [none, none] UNBOUNDED; A9 [none, none] UNBOUNDED; A10T [none, 275] ONE-SIDED; A10L [none, 0.05] ONE-SIDED; A11 [1, none] ONE-SIDED.
+- **Windows by dial (default):** A1 [none, 63.04] ONE-SIDED; A2e [1e+04, none] ONE-SIDED; A2r [2, none] ONE-SIDED; A3 [0.2, 0.9987] NARROW; A4 [1e-07, 0.04471] OK; A4p [5.56e-16, 5.45e-14] OK; A5 [2e+11, 5.73e+12] OK; A6 [none, 1.34e+13] ONE-SIDED; A7 [1.13e-06, 0.01] OK; A8 [none, none] UNBOUNDED; A9 [none, none] UNBOUNDED; A10T [none, 275] ONE-SIDED; A10L [none, 0.05] ONE-SIDED; A11 [1, none] ONE-SIDED.
 
 ## 0.1 Run 1 to run 2
 
@@ -62,6 +62,16 @@ Run 6 applies owner decision O5 of 2026-12-02 (option (b) with neutral carriers;
 3. **A1 is ONE-SIDED, upper edge 63.04** (was UNBOUNDED).  Both upper edges are read at the k_x pick 0.0001: the leak g_M <= 0.63/sqrt(k_x) gives 63.04 and the pump g_M <= 1e-2/k_x gives 100, so the leak binds.  The lower edge stays OPEN (OQ15).  The edges move with the k_x pick (sensitivity table under A1.U1).
 4. **Other windows:** none changed (see the solver output; every other dial reproduces run 5).
 
+## 0.6 Run 6 to run 7
+
+Run 7 applies owner decision O6 of 2026-12-02 (option (c); sheet and notes already updated).  Nothing is tuned.
+
+1. **O6 settled (c).**  Casting band 1 to 100 GHz (f_band_bot = 1e9 Hz, f_band_top = 1e11 Hz), hum f_hum = 100 Hz, light-like beta_ll = 0.999.  The four inputs are settled (ASM, source 'owner O6'), as t_burst is for O3.  The O6 options (a), (b), (c) are removed from the option table, the item list and the item titles.  The option table is now empty: every owner item (O1 to O6) is settled and none keeps options.
+2. **A4 [1e-07, 0.04471]** (was [1e-4, 0.1411]), geometric middle 6.69e-05, factor 4.47e+05.  Owner pick 6.7e-05 (omega_0 = 67 kHz), margins 670 / 667 (low / high).
+3. **A5 [2e+11, 5.73e+12]** (was [2e9, 5.7e12]), geometric middle 1.07e+12, factor 28.65.  Owner pick 1.1e+12 Hz, margins 5.5 / 5.21 (low / high).  The lower edge is the G6 factor 2 x the band top 100 GHz; the upper edge is the coldest ordinary environment's thermal band, unchanged.
+4. **Note:** the band bottom (1 to 6 GHz) is a mixed regime where M3 ray packets need a diffraction spread (sheet A5 line).
+5. **Other windows:** none changed (see the solver output; every other dial reproduces run 6).
+
 ## 1. Windows
 
 | Dial | min | max | max/min | pick (middle; A2: owner pick) | G6 verdict | binding lower | binding upper | sheet pick | sheet pick margins (low / high) |
@@ -70,9 +80,9 @@ Run 6 applies owner decision O5 of 2026-12-02 (option (b) with neutral carriers;
 | A2e e_1 (J/kg), store energy per kg at s = 1 | 1e+04 | none | none | 4e+05 | ONE-SIDED | A2e.L1 | - | 4e+05 | 40 / no upper edge |
 | A2r r = e_cap / e_1 (cracking ratio) | 2 | none | none | 4 | ONE-SIDED | A2r.L1 | - | 4 | 2 / no upper edge |
 | A3 eta_b (field watts per fuel watt at sigma = 1) | 0.2 | 0.9987 | 4.993 | 0.4469 | NARROW | A3.L1 | A3.U1 | 0.45 | 2.25 / 2.22 |
-| A4 x = omega_0,air / omega_bot (default air; omega_bot = band bottom) | 0.0001 | 0.1411 | 1411 | 0.003756 | OK | A4.L1 | A4.U1 | 0.0038 | 38 / 37.1 |
+| A4 x = omega_0,air / omega_bot (default air; omega_bot = band bottom) | 1e-07 | 0.04471 | 4.47e+05 | 6.69e-05 | OK | A4.L1 | A4.U1 | 6.7e-05 | 670 / 667 |
 | A4p delta = 1 - omega_0/omega of a slow-air pack pulse (O2 knife check, not a sheet dial) | 5.56e-16 | 5.45e-14 | 98.01 | 5.51e-15 | OK (route is a G6 knife in spectral width (F9); retired by O2) | A4p.L1 | A4p.U1 | none | - |
-| A5 f_max (Hz), bandwidth of the low-pass on sources | 2e+09 | 5.73e+12 | 2865 | 1.07e+11 | OK | A5.L3 | A5.U1 | 1e+11 | 50 / 57.3 |
+| A5 f_max (Hz), bandwidth of the low-pass on sources | 2e+11 | 5.73e+12 | 28.65 | 1.07e+12 | OK | A5.L3 | A5.U1 | 1.1e+12 | 5.5 / 5.21 |
 | A6 W_th (flux quanta of a doorway ring) | none | 1.34e+13 | none | none | ONE-SIDED | - | A6.U1 | none | - |
 | A7 k_x (eps_x = k_x g_M) | 1.13e-06 | 0.01 | 8838 | 0.000106 | OK | A7.L1 | A7.U1 | 0.0001 | 88.4 / 100 |
 | A8 g_chi (J s), g_Q (J/m^3) | none | none | none | none | UNBOUNDED | - | - | none | - |
@@ -104,16 +114,16 @@ Units: A1: 1; A2e: J/kg; A2r: 1; A3: 1; A4: 1; A4p: 1; A5: Hz; A6: 1; A7: 1; A8:
 
 Only A2r (r >= 2, G6) and A5 (brain 30 Hz, Q2.4) have a fully sourced edge.  Everything else reads a sheet-ASSUMED or unverified number.
 
-### 1.2 Sheet picks against the solved windows (default and every option the sheet gives a pick for)
+### 1.2 Sheet picks against the solved windows (all owner items settled; no options)
 
-| Option | Dial | sheet pick | solver pick | min | max | inside? |
+| Item | Dial | sheet pick | solver pick | min | max | inside? |
 | --- | --- | --- | --- | --- | --- | --- |
-| O6(a) | A4 | 0.0038 | 0.003756 | 0.0001 | 0.1411 | yes; solver pick differs by 1.2 % |
-| O6(a) | A5 | 1e+11 | 1.07e+11 | 2e+09 | 5.73e+12 | yes; solver pick differs by 6.6 % |
-| O6(b) | A4 | 0.21 | 0.2088 | 0.1 | 0.4359 | yes; solver pick differs by 0.6 % |
-| O6(b) | A5 | 3.4e+09 | 3.39e+09 | 2e+06 | 5.73e+12 | yes; solver pick differs by 0.4 % |
-| O6(c) | A4 | 6.7e-05 | 6.69e-05 | 1e-07 | 0.04471 | yes; solver pick differs by 0.2 % |
-| O6(c) | A5 | 1.1e+12 | 1.07e+12 | 2e+11 | 5.73e+12 | yes; solver pick differs by 2.8 % |
+| settled | A2e | 4e+05 | - | 1e+04 | none | one-sided by decision: no upper edge to be inside |
+| settled | A2r | 4 | - | 2 | none | one-sided by decision: no upper edge to be inside |
+| settled | A3 | 0.45 | 0.4469 | 0.2 | 0.9987 | yes; solver pick differs by 0.7 % |
+| settled | A4 | 6.7e-05 | 6.69e-05 | 1e-07 | 0.04471 | yes; solver pick differs by 0.2 % |
+| settled | A5 | 1.1e+12 | 1.07e+12 | 2e+11 | 5.73e+12 | yes; solver pick differs by 2.8 % |
+| settled | A7 | 0.0001 | 0.000106 | 1.13e-06 | 0.01 | yes; solver pick differs by 6.0 % |
 
 ## 2. A2 one-sided (owner O1) and the natural-accumulation check
 
@@ -155,28 +165,24 @@ A2 has lower edges only (owner decision O1, settled 2026-12-02).  Each edge is r
 
 **Key numbers.**  The crossover deposit (the largest that can ever crack naturally) is 2.33 kg at the short retention and 46.8 kg at the long one; any deposit under 0.0625 kg cracks in one strike, releasing at most the 100 kJ put in.  Smaller deposits crack sooner: a 1 kg deposit in 4.18 to 3.23 years.  A tonne of ore holds 1.6e+09 J at its crack, 21.4 times the best-case accumulation (7.49e+07 J), so it never cracks naturally.  The smallest-deposit reading of 'smallest deposit that could crack within the retention time' is the 1 kg row; the crossover mass is the size limit above which none can.
 
-## 3. Owner items: windows under each option
+## 3. Owner items: all settled (no options)
 
-O1 (section 2), O2, O3, O4 and O5 are settled, so they have no options here.  O3 (c): t_burst = 60 s is an input (ASM, owner); A3 is [0.2, 0.9987], pick 0.45.  O2 (a) and O4 (d) change no solver dial; A12 is deleted.  O5 (b), neutral carriers: E_allow = 100 kJ is an input, A7 is [1.13e-06, 0.01], pick 0.0001; A1 upper edge 63.04.
+O1 (section 2), O2, O3, O4, O5 and O6 are settled, so no owner item has options and the option table is empty.  O3 (c): t_burst = 60 s is an input (ASM, owner); A3 is [0.2, 0.9987], pick 0.45.  O2 (a) and O4 (d) change no solver dial; A12 is deleted.  O5 (b), neutral carriers: E_allow = 100 kJ is an input, A7 is [1.13e-06, 0.01], pick 0.0001; A1 upper edge 63.04.  O6 (c): band 1 to 100 GHz, hum 100 Hz, light-like 0.999 c are inputs (ASM, owner); A4 is [1e-07, 0.04471], pick 6.7e-05; A5 is [2e+11, 5.73e+12], pick 1.1e+12.
 
-Columns: option (* = sheet recommendation), dial, min, max, max/min, verdict, geometric middle, the sheet's own pick for that option (none when the sheet gives none), whether the sheet's pick is inside, and the margins of the sheet's pick (or, with none, of the middle) from the lower and the upper edge.
+Settled items (the record of each decision):
 
-**O6: casting band, hum, light-like speed (A4, A5)**
-
-| Option | Dial | min | max | max/min | G6 verdict | pick | sheet pick | inside? | margins |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| O6(a) * | A4 | 0.0001 | 0.1411 | 1411 | OK | 0.003756 | 0.0038 | yes | 38 / 37.1 |
-| O6(a) * | A5 | 2e+09 | 5.73e+12 | 2865 | OK | 1.07e+11 | 1e+11 | yes | 50 / 57.3 |
-| O6(b) | A4 | 0.1 | 0.4359 | 4.359 | NARROW | 0.2088 | 0.21 | yes | 2.1 / 2.08 |
-| O6(b) | A5 | 2e+06 | 5.73e+12 | 2.87e+06 | OK | 3.39e+09 | 3.4e+09 | yes | 1.7e+03 / 1.69e+03 |
-| O6(c) | A4 | 1e-07 | 0.04471 | 4.47e+05 | OK | 6.69e-05 | 6.7e-05 | yes | 670 / 667 |
-| O6(c) | A5 | 2e+11 | 5.73e+12 | 28.65 | OK | 1.07e+12 | 1.1e+12 | yes | 5.5 / 5.21 |
+- **O1**: gem energy class: e_1 = 4e5 J/kg, r = 4, no cap on ore deposits (2026-12-02)
+- **O2**: slow bolts: option (a), no solver dial changes; A4p stays a recorded G6-knife reference (2026-12-02)
+- **O3**: body burst time: option (c), a 30 kJ burst may take about 60 s, so A3 [0.2, 0.9987], pick 0.45 (2026-12-02)
+- **O4**: cracked store: option (d), no dial; a crack dumps the whole store energy as heat, A12 is deleted (2026-12-02)
+- **O5**: lightning pump: option (b) with neutral carriers, E_allow = 100 kJ, k_x g_M <= 1e-2, k_x free in its window, pick 1e-4 (2026-12-02)
+- **O6**: casting band 1 to 100 GHz, hum 100 Hz, light-like 0.999 c, so A4 [1e-7, 0.0447] pick 6.7e-5 (67 kHz), A5 [2e11, 5.73e12] pick 1.1e12 Hz (2026-12-02)
 
 A3 reading (O3 settled (c)): at the 2.5 kW peak, 60 s needs eta_b >= 0.2, below the 0.9987 no-fireball ceiling: [0.2, 0.9987], factor 5, pick 0.45, margins 2.25 and 2.22.  P_peak is (u) (B2), so the window is U.  The earlier readings are history: 10 s needed eta_b >= 1.2 (EMPTY) and 30 s gave [0.4, 0.9987], factor 2.5.
 
 O5 reading (settled (b), neutral carriers): the pump bounds k_x g_M <= 1e-2, not g_M: for A1 it matters only through the k_x pick (table under A1.U2 in section 5).  Magic carriers are neutral, so the R6.1 pin (k_x of 1e-2 to 1e-1 x g_M, charged carriers only) does not apply.  The sheet pick 1e-4 is inside A7 with the margins in section 1.
 
-O6 reading: the solver's middles for A4 and A5 match the sheet's hand picks under all three options (section 1.2).  The band-bottom reading (run 2 F3) is now the sheet's own.
+O6 reading (settled (c)): the solver's middles for A4 and A5 match the sheet's hand picks (section 1.2).  The band-bottom reading (run 2 F3) is the sheet's own.  The band bottom (1 to 6 GHz) is a mixed regime where M3 ray packets need a diffraction spread (sheet A5 line).
 
 ## 4. Findings for the owner (each is arithmetic on the inputs, not a choice)
 
@@ -186,13 +192,11 @@ O6 reading: the solver's middles for A4 and A5 match the sheet's hand picks unde
 
 **F3. A4 now reads the band bottom (sheet v1.5, closes run 2 F3).**  The dial is x = omega_0/omega_bot.  In absolute omega_0 the same window is [f_hum, f_band_bot sqrt(1 - beta^2)] (Hz):
 
-| Option | window (Hz) | factor | G6 verdict | middle (Hz) | dial factor | dial middle x |
+| Item | window (Hz) | factor | G6 verdict | middle (Hz) | dial factor | dial middle x |
 | --- | --- | --- | --- | --- | --- | --- |
-| O6(a) | [100, 1.41e+05] | 1411 | OK | 3756 | 1411 | 0.003756 |
-| O6(b) | [100, 435.9] | 4.359 | NARROW | 208.8 | 4.359 | 0.2088 |
-| O6(c) | [100, 4.47e+07] | 4.47e+05 | OK | 6.687e+04 | 4.47e+05 | 6.69e-05 |
+| O6 (settled) | [100, 4.47e+07] | 4.47e+05 | OK | 6.687e+04 | 4.47e+05 | 6.69e-05 |
 
-O6(b) (kilometre wavelengths) is NARROW, a factor 4.4.  O6(a) and O6(c) stay wide.  The two columns agree: the dial and the absolute window are the same window.
+The window is wide (factor 4.47e+05).  The two columns agree: the dial and the absolute window are the same window.  (History: under the old O6(b) band, kilometre wavelengths, the window was NARROW, a factor 4.4.)
 
 **F4. The old A6 window [9.1e9, 1.3e13] is gone, honestly.**  Its lower edge was the raw flux of a bolt, which the organisation gate (i) makes irrelevant: every G4 environment fails gate (i) at T_pair < 275 K (section 6.2).  The true lower edge W_nat (CR12) is OPEN until M-Lab 3b.  Two upper edges the sheet's A6 row does not list follow from T7: surgery (A6.U2, CR8) and the wire's critical current (A6.U3, B9).  The human-ring edge 1.34e+13 is an upper bound that the surgery cost only lowers.
 
@@ -268,12 +272,12 @@ Sensitivity for A3.L1 (a table, not a bound):
 
 ### A4  x = omega_0,air / omega_bot (default air; omega_bot = band bottom)
 
-Sheet row: A4: hum stays near field [use] / casting is light-like [use] (O6).  Window (default): [0.0001, 0.1411] 1; verdict OK.
+Sheet row: A4: hum stays near field [use] / casting is light-like [use] (O6).  Window (default): [1e-07, 0.04471] 1; verdict OK.
 
 | Bound | Side | Kind | Inequality | Value (1) | Status | Case or rule | Source | Inputs read |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A4.L1 | lower | [use] | omega_hum <= omega_0: x >= f_hum / f_bot | 0.0001 | ASM | C188: a very low-frequency ward hum stays near field in default air | sheet A4 v1.5 (1e-4 at O6(a)); packets with omega <= omega_0 are evanescent | f_hum, f_band_bot |
-| A4.U1 | upper | [use] | v_g = c sqrt(1 - x^2) >= beta_ll c at the band bottom: x <= sqrt(1 - beta_ll^2) | 0.1411 | ASM | C185, Q4.2: typical casting is light-like in air | sheet A4 v1.5 (0.14 at 0.99 c); sheet section 2 dispersion | beta_ll |
+| A4.L1 | lower | [use] | omega_hum <= omega_0: x >= f_hum / f_bot | 1e-07 | ASM | C188: a very low-frequency ward hum stays near field in default air | sheet A4 v1.5 (1e-7 at the settled O6); packets with omega <= omega_0 are evanescent | f_hum, f_band_bot |
+| A4.U1 | upper | [use] | v_g = c sqrt(1 - x^2) >= beta_ll c at the band bottom: x <= sqrt(1 - beta_ll^2) | 0.04471 | ASM | C185, Q4.2: typical casting is light-like in air | sheet A4 v1.5 (0.14 at 0.99 c); sheet section 2 dispersion | beta_ll |
 
 Sensitivity for A4.U1 (a table, not a bound):
 
@@ -295,13 +299,13 @@ Sheet row: O2 (settled (a), retired): the cutoff route to crawling bolts; the sh
 
 ### A5  f_max (Hz), bandwidth of the low-pass on sources
 
-Sheet row: A5: brain and casting band pass [use] (O6) / thermal band filtered [A2].  Window (default): [2e+09, 5.73e+12] Hz; verdict OK.
+Sheet row: A5: brain and casting band pass [use] (O6) / thermal band filtered [A2].  Window (default): [2e+11, 5.73e+12] Hz; verdict OK.
 
 | Bound | Side | Kind | Inequality | Value (Hz) | Status | Case or rule | Source | Inputs read |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | A5.L1 | lower | [use] | f_max >= 30 Hz | 30 | SRC | Q2.4, B3: the brain's 1 and 30 Hz patterns couple | sheet A5, Q2.4 | f_brain_30 |
 | A5.L2 | lower | [use] | f_max >= 100 Hz (u) | 100 | U | Nunez: the brain's 100 Hz band couples | sheet A5 (100 Hz (u, Nunez)) | f_brain_100 |
-| A5.L3 | lower | [use] | f_max >= G6 factor x casting band top (the margin 2 is inside the edge, as the sheet writes it) | 2e+09 | ASM | MS4: engraved-coil and gem-cavity bands pass | sheet A5 (2e9 Hz); O6 | G6_factor, f_band_top |
+| A5.L3 | lower | [use] | f_max >= G6 factor x casting band top (the margin 2 is inside the edge, as the sheet writes it) | 2e+11 | ASM | MS4: engraved-coil and gem-cavity bands pass | sheet A5 (2e9 Hz); O6 | G6_factor, f_band_top |
 | A5.U1 | upper | [A2] | f_max <= k_B T_cold / h | 5.73e+12 | U | C166, N20, A2: the coldest ordinary environment's thermal band is filtered | Planck relation (CODATA); sheet A5 (5.7e12 Hz); T_cold (u) | T_cold_env |
 
 ### A6  W_th (flux quanta of a doorway ring)
@@ -479,7 +483,7 @@ Not solved here: the column-consistency check e_1 rho <= B_c0 m_1 n_c / 2 (it ho
 - W10: the means of forming a dead zone is not decided, so the lower edge of T_pair cannot be written.  (bounds: A10T.L1)
 - W10b: no decision says how many cells per screening length the solve needs.  (bounds: A10L.L1)
 - W11: no case gives a settling time for borders, tangles or conduction.  (bounds: A11.U1)
-- O6: owner choice.  Under each option the windows are in section 3; no option is adopted here.  O1 (section 2), O2, O3, O4 and O5 are settled; its natural-accumulation inputs (strike rate, tau_0) are (u).
+- No owner item is open: O1 (section 2), O2, O3, O4, O5 and O6 are settled; the natural-accumulation inputs (strike rate, tau_0) are (u).
 
 ## 8. Inputs and their sources
 
@@ -528,10 +532,10 @@ Not solved here: the column-consistency check e_1 rho <= B_c0 m_1 n_c / 2 (it ho
 | g_M_ref | 1 | 1 | ASM | reference point g_M = 1 (alpha_M = alpha_EM) for the k_x and ring edges; the sheet picks A7 at g_M = 1 |
 | theta_compass | 0.008727 | rad | U | a visible compass twitch of 0.5 degree (u) |
 | V_cast | 1 | m3 | U | volume over which a strong casting's field energy sits (u) |
-| f_hum | 100 | Hz | ASM | sheet A4: hum 100 Hz, ASSUMED (O6) |
-| f_band_top | 1e+09 | Hz | ASM | sheet A5: casting band top 1 GHz, ASSUMED (O6) |
-| f_band_bot | 1e+06 | Hz | ASM | sheet O6(a): band 1 MHz to 1 GHz, ASSUMED |
-| beta_ll | 0.99 | 1 | ASM | sheet A4: light-like means v_g >= 0.99 c, ASSUMED (O6) |
+| f_hum | 100 | Hz | ASM | owner O6 (settled 2026-12-02): ward hum 100 Hz |
+| f_band_top | 1e+11 | Hz | ASM | owner O6 (settled 2026-12-02): casting band top 100 GHz |
+| f_band_bot | 1e+09 | Hz | ASM | owner O6 (settled 2026-12-02): casting band bottom 1 GHz (1 to 6 GHz is a mixed regime: M3 ray packets need a diffraction spread, sheet A5 line) |
+| beta_ll | 0.999 | 1 | ASM | owner O6 (settled 2026-12-02): light-like means v_g >= 0.999 c |
 | f_brain_30 | 30 | Hz | SRC | sheet A5, Q2.4: brain 1 and 30 Hz |
 | f_brain_100 | 100 | Hz | U | sheet A5: 100 Hz (u, Nunez) |
 | T_cold_env | 275 | K | U | sheet A5, A10: coldest ordinary environment 275 K (u) |
@@ -551,7 +555,7 @@ Not solved here: the column-consistency check e_1 rho <= B_c0 m_1 n_c / 2 (it ho
 | n_ret_hi | 43 | kT | SRC | case C151, sheet A9 |
 | lambda_cells_max | 1 | cells | ASM | sheet A10: lambda_L <= dx, ASM (R0 T10 asks only for sharp borders) |
 
-Owner-option inputs (all ASM): O6(a): f_hum = 100, f_band_top = 1e+09, f_band_bot = 1e+06, beta_ll = 0.99; O6(b): f_hum = 100, f_band_top = 1e+06, f_band_bot = 1000, beta_ll = 0.9; O6(c): f_hum = 100, f_band_top = 1e+11, f_band_bot = 1e+09, beta_ll = 0.999.
+Owner inputs are all settled (status ASM, source 'owner O_n (settled 2026-12-02)'); there are no option overrides.
 
 Constants: h, k_B, e, c exact (SI 2019); mu0 and alpha_EM CODATA 2018.  The geometry and material numbers marked U are the list a library card should replace first.
 

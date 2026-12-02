@@ -1,4 +1,4 @@
-"""Unit tests for the M-Lab 1 window solver (l1_windows.py), sheet v1.5 frozen (run 5).  Run from lab/magicL:
+"""Unit tests for the M-Lab 1 window solver (l1_windows.py), sheet v1.5 frozen (run 7).  Run from lab/magicL:
     python -m unittest test_l1_windows -v
 Pure Python, no random numbers."""
 import math
@@ -7,10 +7,6 @@ import tempfile
 import unittest
 
 import l1_windows as w
-
-
-def opt(item, key):
-    return w.option_overrides(item, key)
 
 
 class Constants(unittest.TestCase):
@@ -41,7 +37,7 @@ class WindowMath(unittest.TestCase):
         self.assertAlmostEqual(r, 100.0)
 
     def test_open_bounds_never_enter_window(self):
-        scenarios = [None] + [{i.name: i for i in o.overrides} for o in w.OPTIONS]
+        scenarios = [None] + [{i.name: i for i in o.overrides} for o in w.OPTIONS]      # OPTIONS is empty: the default only
         for ov in scenarios:
             for d in w.DIALS:
                 win = w.solve(d, ov)
@@ -55,9 +51,6 @@ class WindowMath(unittest.TestCase):
                 if win.hi is not None:
                     self.assertTrue(all(e.value >= win.hi for e in win.evaluated
                                         if e.bound.side == "upper" and e.value is not None))
-
-    def test_option_changes_window(self):
-        self.assertNotEqual(w.solve("A4", opt("O6", "a")).hi, w.solve("A4", opt("O6", "c")).hi)
 
 
 class Provenance(unittest.TestCase):
@@ -359,31 +352,39 @@ class A3(unittest.TestCase):
 
 
 class A4(unittest.TestCase):
-    def test_default_window_is_sheet_a(self):
+    def test_default_window_is_settled_o6c(self):
         win = w.solve("A4")
-        self.assertAlmostEqual(win.lo, 1e-4)
-        self.assertAlmostEqual(win.hi, math.sqrt(1 - 0.99 ** 2), places=9)      # 0.1411
-        self.assertAlmostEqual(win.geomid, 3.76e-3, delta=1e-5)                 # sheet pick 3.8e-3
+        self.assertAlmostEqual(win.lo, 1e-7)
+        self.assertAlmostEqual(win.hi, math.sqrt(1 - 0.999 ** 2), places=9)     # 0.0447
+        self.assertAlmostEqual(win.hi, 0.0447, delta=1e-4)
+        self.assertAlmostEqual(win.geomid, 6.7e-5, delta=1e-6)
         self.assertEqual(win.verdict, "OK")
+        self.assertEqual((win.lo_id, win.hi_id), ("A4.L1", "A4.U1"))
 
-    def test_options(self):
-        b = w.solve("A4", opt("O6", "b"))
-        self.assertAlmostEqual(b.lo, 0.1)
-        self.assertAlmostEqual(b.hi, 0.4359, delta=1e-4)
-        self.assertAlmostEqual(b.geomid, 0.209, delta=1e-3)                      # sheet pick 0.21
-        self.assertEqual(b.verdict, "NARROW")
-        c = w.solve("A4", opt("O6", "c"))
-        self.assertAlmostEqual(c.lo, 1e-7)
-        self.assertAlmostEqual(c.hi, 0.0447, delta=1e-4)
-        self.assertAlmostEqual(c.geomid, 6.7e-5, delta=1e-6)                     # sheet pick 6.7e-5
+    def test_pick_and_margins(self):
+        win = w.solve("A4")
+        pick = w.SHEET_DEFAULT_PICKS["A4"]
+        self.assertEqual(pick, 6.7e-5)
+        self.assertAlmostEqual(pick * w.INPUTS["f_band_bot"].value, 6.7e4)       # 67 kHz
+        self.assertTrue(win.lo <= pick <= win.hi)
+        self.assertAlmostEqual(pick / win.lo, 670.0, delta=0.5)
+        self.assertAlmostEqual(win.hi / pick, 667.0, delta=2.0)
+        self.assertEqual(w._margins(win, pick), "670 / 667")
+
+    def test_o6_inputs_are_settled(self):
+        for name, val, unit in (("f_band_bot", 1e9, "Hz"), ("f_band_top", 1e11, "Hz"), ("f_hum", 100.0, "Hz"), ("beta_ll", 0.999, "1")):
+            i = w.INPUTS[name]
+            self.assertEqual((i.value, i.unit, i.status), (val, unit, w.ASM), name)
+            self.assertIn("owner O6 (settled 2026-12-02)", i.source, name)
 
     def test_absolute_window_matches_the_dial(self):
-        rows = {r["key"]: r for r in w.check_a4_band_edges()}
-        for k in "abc":
-            self.assertAlmostEqual(rows[k]["ratio"], rows[k]["sheet_ratio"], delta=1e-9 * rows[k]["ratio"])
-        self.assertEqual(rows["b"]["verdict"], "NARROW")
-        self.assertAlmostEqual(rows["b"]["ratio"], 4.359, delta=1e-3)
-        self.assertEqual(rows["a"]["verdict"], "OK")
+        rows = w.check_a4_band_edges()
+        self.assertEqual(len(rows), 1)
+        r = rows[0]
+        self.assertAlmostEqual(r["ratio"], r["sheet_ratio"], delta=1e-9 * r["ratio"])
+        self.assertEqual(r["verdict"], "OK")
+        self.assertAlmostEqual(r["lo_Hz"], 100.0)
+        self.assertAlmostEqual(r["hi_Hz"], 4.47e7, delta=1e5)
 
     def test_delta_round_trip(self):
         for v in (1.0, 10.0, 99.0, 1e4):
@@ -411,17 +412,23 @@ class A4(unittest.TestCase):
 class A5(unittest.TestCase):
     def test_default_window(self):
         win = w.solve("A5")
-        self.assertAlmostEqual(win.lo, 2e9)
+        self.assertAlmostEqual(win.lo, 2e11)
         self.assertAlmostEqual(win.hi, w.K_B * 275.0 / w.H_PLANCK, delta=1e6)
-        self.assertAlmostEqual(win.geomid, 1.07e11, delta=1e9)
+        self.assertAlmostEqual(win.hi, 5.73e12, delta=1e10)
+        self.assertAlmostEqual(win.ratio, 28.6, delta=0.1)
+        self.assertAlmostEqual(win.geomid, 1.07e12, delta=1e10)
         self.assertEqual(win.verdict, "OK")
         self.assertEqual(win.lo_id, "A5.L3")
 
-    def test_options(self):
-        self.assertAlmostEqual(w.solve("A5", opt("O6", "b")).lo, 2e6)
-        self.assertAlmostEqual(w.solve("A5", opt("O6", "b")).geomid, 3.4e9, delta=3e7)
-        self.assertAlmostEqual(w.solve("A5", opt("O6", "c")).lo, 2e11)
-        self.assertAlmostEqual(w.solve("A5", opt("O6", "c")).geomid, 1.07e12, delta=1e10)
+    def test_pick_and_margins(self):
+        win = w.solve("A5")
+        pick = w.SHEET_DEFAULT_PICKS["A5"]
+        self.assertEqual(pick, 1.1e12)
+        self.assertTrue(win.lo <= pick <= win.hi)
+        self.assertAlmostEqual(pick / win.lo, 5.5, delta=1e-9)
+        self.assertAlmostEqual(win.hi / pick, 5.21, delta=0.01)
+        self.assertGreaterEqual(min(pick / win.lo, win.hi / pick), w.INPUTS["G6_factor"].value)
+        self.assertEqual(w._margins(win, pick), "5.5 / 5.21")
 
     def test_brain_edges_are_far_below(self):
         ids = {e.bound.id: e.value for e in w.solve("A5").evaluated}
@@ -534,13 +541,12 @@ class Others(unittest.TestCase):
 
 class SettledItems(unittest.TestCase):
     def test_o2_o3_o4_settled_and_a12_gone(self):
-        for k in ("O1", "O2", "O3", "O4", "O5"):
+        for k in ("O1", "O2", "O3", "O4", "O5", "O6"):
             self.assertIn(k, w.SETTLED)
         self.assertNotIn("A12", w.DIALS)
         self.assertEqual([b.id for b in w.BOUNDS if b.dial == "A12" or b.id.startswith("A12")], [])
         self.assertFalse(hasattr(w, "_fk_sens"))
-        for o in w.OPTIONS:
-            self.assertEqual(o.item, "O6")
+        self.assertEqual(w.OPTIONS, [])
 
     def test_e_allow_is_a_settled_input_and_o5_has_no_options(self):
         i = w.INPUTS["E_allow"]
@@ -564,35 +570,29 @@ class SettledItems(unittest.TestCase):
 
 
 class Owner(unittest.TestCase):
-    def test_every_option_item_has_dials_and_a_default_option(self):
-        self.assertEqual(sorted(w.ITEM_DIALS), ["O6"])                    # O1 to O5 are settled
-        for item in w.ITEM_DIALS:
-            keys = [o.key for o in w.OPTIONS if o.item == item]
-            self.assertEqual(keys, ["a", "b", "c"], item)
-            for d in w.ITEM_DIALS[item]:
-                self.assertIn(d, w.DIALS)
+    def test_options_is_empty_and_no_item_keeps_options(self):
+        self.assertEqual(w.OPTIONS, [])
+        self.assertEqual(w.ITEM_DIALS, {})
+        self.assertEqual(w.ITEM_TITLE, {})
+        self.assertEqual(sorted(w.SETTLED), ["O1", "O2", "O3", "O4", "O5", "O6"])
+        with self.assertRaises(KeyError):
+            w.option_overrides("O6", "c")
 
-    def test_options_a_for_o6_equal_the_default(self):
-        for item in ("O6",):
-            for d in w.ITEM_DIALS[item]:
-                a, base = w.solve(d, opt(item, "a")), w.solve(d)
-                self.assertEqual((a.lo, a.hi), (base.lo, base.hi), (item, d))
+    def test_o6_removed_from_options_and_settled(self):
+        self.assertEqual([o for o in w.OPTIONS if o.item == "O6"], [])
+        self.assertNotIn("O6", w.ITEM_DIALS)
+        self.assertNotIn("O6", w.ITEM_TITLE)
+        self.assertIn("O6", w.SETTLED)
 
-    def test_sheet_picks_inside_every_option_window(self):
-        for o in w.OPTIONS:
-            ov = {i.name: i for i in o.overrides}
-            for d, sp in o.sheet_picks:
-                win = w.solve(d, ov)
-                self.assertIsNotNone(win.lo)
-                self.assertIsNotNone(win.hi)
-                self.assertTrue(win.lo <= sp <= win.hi, (o.item, o.key, d))
-
-    def test_solver_picks_match_sheet_hand_picks(self):
-        for o in w.OPTIONS:
-            ov = {i.name: i for i in o.overrides}
-            for d, sp in o.sheet_picks:
-                win = w.solve(d, ov)
-                self.assertAlmostEqual(w.solver_pick(d, ov, win) / sp, 1.0, delta=0.13, msg=(o.item, o.key, d))
+    def test_sheet_default_picks_inside_windows_and_match_solver(self):
+        for d, sp in w.SHEET_DEFAULT_PICKS.items():
+            win = w.solve(d)
+            self.assertIsNotNone(win.lo, d)
+            if win.hi is None:                                  # A2: one-sided by decision
+                self.assertIn(d, w.ONE_SIDED_BY_DECISION)
+                continue
+            self.assertTrue(win.lo <= sp <= win.hi, d)
+            self.assertAlmostEqual(w.solver_pick(d, None, win) / sp, 1.0, delta=0.13, msg=d)
 
 
 class Report(unittest.TestCase):
@@ -603,7 +603,7 @@ class Report(unittest.TestCase):
         for b in w.BOUNDS:
             self.assertIn(b.id, text)
         for s in ("Run 1 to run 2", "Run 2 to run 3", "Run 3 to run 4", "Run 4 to run 5", "Run 5 to run 6", "natural-accumulation check", "Owner items",
-                  "Strict windows", "Open questions", "v1.4", "A2 ONE-SIDED"):
+                  "Strict windows", "Open questions", "v1.4", "A2 ONE-SIDED", "Run 6 to run 7"):
             self.assertIn(s, text)
         self.assertNotIn("f_cast_ref |", text)         # the dead input is not listed
         self.assertNotIn("| M_ore |", text)
@@ -616,6 +616,14 @@ class Report(unittest.TestCase):
             p = os.path.join(t, "r.md")
             self.assertEqual(w.main(["--out", p]), 0)
             self.assertGreater(os.path.getsize(p), 5000)
+
+    def test_report_handles_empty_options(self):
+        text = w.build_report()
+        self.assertIn("Owner items: all settled (no options)", text)
+        self.assertIn("O6 (settled)", text)
+        self.assertIn("mixed regime where M3 ray packets need a diffraction spread", text)
+        self.assertIn("| A4 ", text)
+        self.assertNotIn("windows under each option", text)
 
     def test_deterministic(self):
         self.assertEqual(w.build_report(), w.build_report())

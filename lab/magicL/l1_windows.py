@@ -19,9 +19,9 @@ Rules kept here (owner rules, 2026-12-02):
   * Directions follow the inequality.  The sheet's table now does too (finding F5 of run 1 is closed).
   * No special case or trope rule: every bound is arithmetic on stated quantities.
   * Nothing is tuned to open a window.  Where an owner item changes a window, the window is shown
-    under each option (OPTIONS below); the default is the sheet's own ASSUMED default.
+    under each option (OPTIONS below).  Since run 7 every owner item is settled and OPTIONS is empty.
 
-History: the report keeps "Run 1 to run 2", "Run 2 to run 3", "Run 3 to run 4", "Run 4 to run 5" and "Run 5 to run 6" (sections 0.1 to 0.5).
+History: the report keeps "Run 1 to run 2", "Run 2 to run 3", "Run 3 to run 4", "Run 4 to run 5", "Run 5 to run 6" and "Run 6 to run 7" (sections 0.1 to 0.6).
 Run 4 (owner decision O1, 2026-12-02): A2 is ONE-SIDED.  The tonne-ore product edge (e_1 r M_ore <= E_bolt)
 is gone as a window edge; C146 is met by "no runaway" and by an informational natural-accumulation check
 (bolt pump x strike rate x retention against e_cap x M).  The owner picks e_1 = 4e5 J/kg, r = 4.
@@ -31,6 +31,9 @@ Run 5 (owner decisions O2, O3, O4, 2026-12-02): O3 settled (c), so t_burst = 60 
 Run 6 (owner decision O5, 2026-12-02): O5 settled (b) with neutral carriers, so E_allow = 100 kJ is an input, the pump edge
 is k_x g_M <= 1e-2 and the R6.1 charged-carrier pin does not apply; A7 has the window [1.13e-6, 1e-2] with the sheet pick 1e-4,
 and A1's upper edges are read at that k_x pick.  Nothing is tuned.
+Run 7 (owner decision O6, 2026-12-02): O6 settled (c): casting band 1 to 100 GHz, hum 100 Hz, light-like 0.999 c.  A4 is
+[1e-7, 0.0447] with the pick 6.7e-5 (67 kHz); A5 is [2e11, 5.73e12] with the pick 1.1e12 Hz.  No owner item keeps options.
+Nothing is tuned.
 
 Run:  python l1_windows.py [--out PATH]   (writes the report; default lab/results/magicL/M1/report.md)
 """
@@ -129,11 +132,12 @@ _inp("leak_max", 1.0e-3, "1", ASM, "sheet A1: leak <= 1e-3, ASSUMED at the C189 
 _inp("g_M_ref", 1.0, "1", ASM, "reference point g_M = 1 (alpha_M = alpha_EM) for the k_x and ring edges; the sheet picks A7 at g_M = 1")
 _inp("theta_compass", math.radians(0.5), "rad", U, "a visible compass twitch of 0.5 degree (u)")
 _inp("V_cast", 1.0, "m3", U, "volume over which a strong casting's field energy sits (u)")
-# A4, A5 (casting band, hum, light-like: owner item O6; default = option (a))
-_inp("f_hum", 100.0, "Hz", ASM, "sheet A4: hum 100 Hz, ASSUMED (O6)")
-_inp("f_band_top", 1.0e9, "Hz", ASM, "sheet A5: casting band top 1 GHz, ASSUMED (O6)")
-_inp("f_band_bot", 1.0e6, "Hz", ASM, "sheet O6(a): band 1 MHz to 1 GHz, ASSUMED")
-_inp("beta_ll", 0.99, "1", ASM, "sheet A4: light-like means v_g >= 0.99 c, ASSUMED (O6)")
+# A4, A5 (casting band, hum, light-like: owner item O6 is settled)
+_inp("f_hum", 100.0, "Hz", ASM, "owner O6 (settled 2026-12-02): ward hum 100 Hz")
+_inp("f_band_top", 1.0e11, "Hz", ASM, "owner O6 (settled 2026-12-02): casting band top 100 GHz")
+_inp("f_band_bot", 1.0e9, "Hz", ASM, "owner O6 (settled 2026-12-02): casting band bottom 1 GHz (1 to 6 GHz is a mixed regime: M3 ray "
+     "packets need a diffraction spread, sheet A5 line)")
+_inp("beta_ll", 0.999, "1", ASM, "owner O6 (settled 2026-12-02): light-like means v_g >= 0.999 c")
 _inp("f_brain_30", 30.0, "Hz", SRC, "sheet A5, Q2.4: brain 1 and 30 Hz")
 _inp("f_brain_100", 100.0, "Hz", U, "sheet A5: 100 Hz (u, Nunez)")
 _inp("T_cold_env", 275.0, "K", U, "sheet A5, A10: coldest ordinary environment 275 K (u)")
@@ -175,36 +179,22 @@ class Option:
     recommended: bool = False
 
 
-OPTIONS: List[Option] = [
-    Option("O6", "a", "band 1 MHz to 1 GHz, hum 100 Hz, light-like 0.99 c",
-           (_o("f_hum", 100.0, "Hz", "O6(a)"),
-            _o("f_band_top", 1.0e9, "Hz", "O6(a)"), _o("f_band_bot", 1.0e6, "Hz", "O6(a)"),
-            _o("beta_ll", 0.99, "1", "O6(a)")),
-           (("A4", 3.8e-3), ("A5", 1.0e11)), True),
-    Option("O6", "b", "band 1 kHz to 1 MHz, hum 100 Hz, light-like 0.9 c",
-           (_o("f_hum", 100.0, "Hz", "O6(b)"),
-            _o("f_band_top", 1.0e6, "Hz", "O6(b)"), _o("f_band_bot", 1.0e3, "Hz", "O6(b)"),
-            _o("beta_ll", 0.9, "1", "O6(b)")),
-           (("A4", 0.21), ("A5", 3.4e9))),
-    Option("O6", "c", "band 1 to 100 GHz, hum 100 Hz, light-like 0.999 c",
-           (_o("f_hum", 100.0, "Hz", "O6(c)"),
-            _o("f_band_top", 1.0e11, "Hz", "O6(c)"), _o("f_band_bot", 1.0e9, "Hz", "O6(c)"),
-            _o("beta_ll", 0.999, "1", "O6(c)")),
-           (("A4", 6.7e-5), ("A5", 1.1e12))),
-]
-# dials each owner item changes
-ITEM_DIALS = {"O6": ["A4", "A5"]}
-ITEM_TITLE = {"O6": "casting band, hum, light-like speed (A4, A5)"}
+OPTIONS: List[Option] = []          # every owner item is settled (O6 in run 7): no item keeps options
+# dials each owner item changes (items with options only)
+ITEM_DIALS: Dict[str, List[str]] = {}
+ITEM_TITLE: Dict[str, str] = {}
 # settled owner items: no options any more, the pick is an input
 SETTLED = {"O1": "gem energy class: e_1 = 4e5 J/kg, r = 4, no cap on ore deposits (2026-12-02)",
            "O2": "slow bolts: option (a), no solver dial changes; A4p stays a recorded G6-knife reference (2026-12-02)",
            "O3": "body burst time: option (c), a 30 kJ burst may take about 60 s, so A3 [0.2, 0.9987], pick 0.45 (2026-12-02)",
            "O4": "cracked store: option (d), no dial; a crack dumps the whole store energy as heat, A12 is deleted (2026-12-02)",
-           "O5": "lightning pump: option (b) with neutral carriers, E_allow = 100 kJ, k_x g_M <= 1e-2, k_x free in its window, pick 1e-4 (2026-12-02)"}
+           "O5": "lightning pump: option (b) with neutral carriers, E_allow = 100 kJ, k_x g_M <= 1e-2, k_x free in its window, pick 1e-4 (2026-12-02)",
+           "O6": "casting band 1 to 100 GHz, hum 100 Hz, light-like 0.999 c, so A4 [1e-7, 0.0447] pick 6.7e-5 (67 kHz), "
+                 "A5 [2e11, 5.73e12] pick 1.1e12 Hz (2026-12-02)"}
 # dials that are one-sided by decision, not by a missing number (A2: lower edges only, O1)
 ONE_SIDED_BY_DECISION = {"A2e": "O1", "A2r": "O1"}
-# the sheet's picks at its defaults (O1 to O5 settled, O6(a)); values as written in the sheet
-SHEET_DEFAULT_PICKS = {"A2e": 4.0e5, "A2r": 4.0, "A3": 0.45, "A4": 3.8e-3, "A5": 1.0e11, "A7": 1.0e-4}
+# the sheet's picks at its defaults (O1 to O6 settled); values as written in the sheet
+SHEET_DEFAULT_PICKS = {"A2e": 4.0e5, "A2r": 4.0, "A3": 0.45, "A4": 6.7e-5, "A5": 1.1e12, "A7": 1.0e-4}
 
 
 def option_overrides(item: str, key: str) -> Dict[str, Inp]:
@@ -601,7 +591,7 @@ def _llike_sens(c):
 
 
 _bound("A4.L1", "A4", "lower", "C188: a very low-frequency ward hum stays near field in default air", "[use]",
-       "omega_hum <= omega_0: x >= f_hum / f_bot", "sheet A4 v1.5 (1e-4 at O6(a)); packets with omega <= omega_0 are evanescent",
+       "omega_hum <= omega_0: x >= f_hum / f_bot", "sheet A4 v1.5 (1e-7 at the settled O6); packets with omega <= omega_0 are evanescent",
        lambda c: c.v("f_hum") / c.v("f_band_bot"))
 _bound("A4.U1", "A4", "upper", "C185, Q4.2: typical casting is light-like in air", "[use]",
        "v_g = c sqrt(1 - x^2) >= beta_ll c at the band bottom: x <= sqrt(1 - beta_ll^2)",
@@ -891,18 +881,14 @@ def check_a4_tuning():
 
 def check_a4_band_edges():
     """Cross-check of the v1.5 A4 dial in absolute omega_0: window [f_hum, f_band_bot sqrt(1 - beta^2)] (Hz).
-    The sheet now reads the band bottom (run 2 F3), so this is the dial window times f_band_bot."""
-    out = []
-    for key in "abc":
-        ov = option_overrides("O6", key)
-        c = Ctx(ov)
-        lo = c.v("f_hum")
-        hi = c.v("f_band_bot") * math.sqrt(1.0 - c.v("beta_ll") ** 2)
-        v, r, m = classify(lo, hi)
-        w_sheet = solve("A4", ov)
-        out.append({"key": key, "lo_Hz": lo, "hi_Hz": hi, "ratio": r, "verdict": v, "mid_Hz": m,
-                    "sheet_ratio": w_sheet.ratio, "x_mid": w_sheet.geomid})
-    return out
+    The sheet reads the band bottom (run 2 F3), so this is the dial window times f_band_bot.  One row: O6 is settled."""
+    c = Ctx()
+    lo = c.v("f_hum")
+    hi = c.v("f_band_bot") * math.sqrt(1.0 - c.v("beta_ll") ** 2)
+    v, r, m = classify(lo, hi)
+    w_sheet = solve("A4")
+    return [{"key": "settled", "lo_Hz": lo, "hi_Hz": hi, "ratio": r, "verdict": v, "mid_Hz": m,
+             "sheet_ratio": w_sheet.ratio, "x_mid": w_sheet.geomid}]
 
 
 def check_other():
@@ -958,26 +944,6 @@ def solver_pick(d: str, ov: Optional[Dict[str, Inp]], w: Window) -> Optional[flo
     return w.geomid
 
 
-def _option_rows(item):
-    rows = []
-    for o in OPTIONS:
-        if o.item != item:
-            continue
-        ov = {i.name: i for i in o.overrides}
-        picks = dict(o.sheet_picks)
-        for d in ITEM_DIALS[item]:
-            w = solve(d, ov)
-            sp = picks.get(d)
-            mid = solver_pick(d, ov, w)
-            inside = "-"
-            if sp is not None and w.lo is not None and w.hi is not None:
-                inside = "yes" if w.lo <= sp <= w.hi else "NO"
-            rows.append((f"{item}({o.key})" + (" *" if o.recommended else ""), d, _fmt(w.lo), _fmt(w.hi), _fmt(w.ratio),
-                         w.verdict, _fmt(mid), _fmt(sp) if sp is not None else "none",
-                         inside, _margins(w, sp if sp is not None else mid)))
-    return rows
-
-
 def build_report() -> str:
     default = {d: solve(d) for d in DIALS}
     strict = {d: solve(d, only_status=SRC) for d in DIALS}
@@ -993,11 +959,11 @@ def build_report() -> str:
     oth = check_other()
     nat = natural_accumulation()
 
-    a("# M-Lab 1 report: Bucket A windows (Level 1 target sheet v1.5 frozen, run 6)")
+    a("# M-Lab 1 report: Bucket A windows (Level 1 target sheet v1.5 frozen, run 7)")
     a("")
     a("Produced by `lab/magicL/l1_windows.py` (tests: `test_l1_windows.py`).  Every window below is arithmetic on the "
       "inputs listed at the end; nothing is fitted and no window is opened by choosing a number.  Method: reply 11 "
-      "section 2 and sheet section 7.  Run 4 applies owner decision O1: A2 is one-sided (lower edges only) and the tonne-ore edge is replaced by a natural-accumulation table.  Run 5 applies the owner decisions O2, O3, O4: A3 has the settled window [0.2, 0.9987] with the pick 0.45, and the dial A12 is deleted.  Run 6 applies O5: E_allow = 100 kJ is an input, A7 is [1.13e-6, 1e-2] with the pick 1e-4, and A1's upper edge is read at that pick.  Runs 1 to 5 are kept as history in sections 0.1 to 0.5.")
+      "section 2 and sheet section 7.  Run 4 applies owner decision O1: A2 is one-sided (lower edges only) and the tonne-ore edge is replaced by a natural-accumulation table.  Run 5 applies the owner decisions O2, O3, O4: A3 has the settled window [0.2, 0.9987] with the pick 0.45, and the dial A12 is deleted.  Run 6 applies O5: E_allow = 100 kJ is an input, A7 is [1.13e-6, 1e-2] with the pick 1e-4, and A1's upper edge is read at that pick.  Run 7 applies O6: the casting band is 1 to 100 GHz, A4 is [1e-7, 0.0447] with the pick 6.7e-5 and A5 is [2e11, 5.73e12] with the pick 1.1e12 Hz; no owner item keeps options.  Runs 1 to 6 are kept as history in sections 0.1 to 0.6.")
     a("")
     a("**How to read it.**  A bound is a lower or an upper edge on the dial, an inequality in physical units.  Its "
       "status is the weakest status of the inputs it reads (an edge it reads from another dial counts): SRC (every "
@@ -1008,7 +974,7 @@ def build_report() -> str:
       "means an edge is OPEN so no pick exists.  The sheet's edge kinds are shown as [use], [A2], [G4].")
     a("")
     a("**Defaults.**  The default run uses the sheet's own ASSUMED defaults: the O1 owner pick (settled, so no options), "
-      "O6(a) band.  O1 to O5 are settled (no options; the picks and E_allow are inputs).  Only O6 keeps options.  Section 3 shows each open owner item under every option (* marks the sheet's recommendation).")
+      "O6(c) band (1 to 100 GHz).  O1 to O6 are settled (no options; the picks, E_allow and the band are inputs), so the option table is empty and section 3 only restates the settled items.")
     a("")
 
     # ---- headline ----
@@ -1139,6 +1105,24 @@ def build_report() -> str:
       "(sensitivity table under A1.U1).")
     a("4. **Other windows:** none changed (see the solver output; every other dial reproduces run 5).")
     a("")
+    a("## 0.6 Run 6 to run 7")
+    a("")
+    a("Run 7 applies owner decision O6 of 2026-12-02 (option (c); sheet and notes already updated).  Nothing is tuned.")
+    a("")
+    a("1. **O6 settled (c).**  Casting band 1 to 100 GHz (f_band_bot = 1e9 Hz, f_band_top = 1e11 Hz), hum f_hum = 100 Hz, light-like "
+      "beta_ll = 0.999.  The four inputs are settled (ASM, source 'owner O6'), as t_burst is for O3.  The O6 options (a), (b), (c) are "
+      "removed from the option table, the item list and the item titles.  The option table is now empty: every owner item "
+      "(O1 to O6) is settled and none keeps options.")
+    a(f"2. **A4 [{_fmt(default['A4'].lo)}, {_fmt(default['A4'].hi)}]** (was [1e-4, 0.1411]), geometric middle {_fmt(default['A4'].geomid)}, "
+      f"factor {_fmt(default['A4'].ratio)}.  Owner pick {_fmt(SHEET_DEFAULT_PICKS['A4'])} (omega_0 = 67 kHz), margins "
+      f"{_margins(default['A4'], SHEET_DEFAULT_PICKS['A4'])} (low / high).")
+    a(f"3. **A5 [{_fmt(default['A5'].lo)}, {_fmt(default['A5'].hi)}]** (was [2e9, 5.7e12]), geometric middle {_fmt(default['A5'].geomid)}, "
+      f"factor {_fmt(default['A5'].ratio)}.  Owner pick {_fmt(SHEET_DEFAULT_PICKS['A5'])} Hz, margins "
+      f"{_margins(default['A5'], SHEET_DEFAULT_PICKS['A5'])} (low / high).  The lower edge is the G6 factor 2 x the band top 100 GHz; the upper edge is "
+      "the coldest ordinary environment's thermal band, unchanged.")
+    a("4. **Note:** the band bottom (1 to 6 GHz) is a mixed regime where M3 ray packets need a diffraction spread (sheet A5 line).")
+    a("5. **Other windows:** none changed (see the solver output; every other dial reproduces run 6).")
+    a("")
     a("## 1. Windows")
     a("")
     hdr = ("Dial", "min", "max", "max/min", "pick (middle; A2: owner pick)", "G6 verdict", "binding lower",
@@ -1167,21 +1151,18 @@ def build_report() -> str:
     a("Only A2r (r >= 2, G6) and A5 (brain 30 Hz, Q2.4) have a fully sourced edge.  Everything else "
       "reads a sheet-ASSUMED or unverified number.")
     a("")
-    a("### 1.2 Sheet picks against the solved windows (default and every option the sheet gives a pick for)")
+    a("### 1.2 Sheet picks against the solved windows (all owner items settled; no options)")
     a("")
     rows = []
-    for o in OPTIONS:
-        ov = {i.name: i for i in o.overrides}
-        for d, sp in o.sheet_picks:
-            w = solve(d, ov)
-            if w.lo is None or w.hi is None:
-                rows.append((f"{o.item}({o.key})", d, _fmt(sp), "-", "-", "-", "cannot tell (an edge is OPEN)"))
-                continue
-            sv = solver_pick(d, ov, w)
-            rows.append((f"{o.item}({o.key})", d, _fmt(sp), _fmt(sv), _fmt(w.lo), _fmt(w.hi),
-                         ("yes" if w.lo <= sp <= w.hi else "NO") +
-                         f"; solver pick differs by {abs(sp - sv) / sv * 100:.1f} %"))
-    a(_table(("Option", "Dial", "sheet pick", "solver pick", "min", "max", "inside?"), rows))
+    for d, sp in SHEET_DEFAULT_PICKS.items():
+        w = default[d]
+        if w.lo is None or w.hi is None:
+            rows.append(("settled", d, _fmt(sp), "-", _fmt(w.lo), _fmt(w.hi), "one-sided by decision: no upper edge to be inside"))
+            continue
+        sv = solver_pick(d, None, w)
+        rows.append(("settled", d, _fmt(sp), _fmt(sv), _fmt(w.lo), _fmt(w.hi),
+                     ("yes" if w.lo <= sp <= w.hi else "NO") + f"; solver pick differs by {abs(sp - sv) / sv * 100:.1f} %"))
+    a(_table(("Item", "Dial", "sheet pick", "solver pick", "min", "max", "inside?"), rows))
     a("")
 
     # ---- A2 one-sided and natural accumulation ----
@@ -1244,23 +1225,22 @@ def build_report() -> str:
       "could crack within the retention time' is the 1 kg row; the crossover mass is the size limit above which none can.")
     a("")
     # ---- owner items ----
-    a("## 3. Owner items: windows under each option")
+    a("## 3. Owner items: all settled (no options)")
     a("")
-    a("O1 (section 2), O2, O3, O4 and O5 are settled, so they have no options here.  O3 (c): t_burst = 60 s is an input "
+    a("O1 (section 2), O2, O3, O4, O5 and O6 are settled, so no owner item has options and the option table is empty.  "
+      "O3 (c): t_burst = 60 s is an input "
       f"(ASM, owner); A3 is [{_fmt(default['A3'].lo)}, {_fmt(default['A3'].hi)}], pick {_fmt(SHEET_DEFAULT_PICKS['A3'])}.  "
       "O2 (a) and O4 (d) change no solver dial; A12 is deleted.  O5 (b), neutral carriers: E_allow = 100 kJ is an input, "
-      f"A7 is [{_fmt(default['A7'].lo)}, {_fmt(default['A7'].hi)}], pick {_fmt(SHEET_DEFAULT_PICKS['A7'])}; A1 upper edge {_fmt(default['A1'].hi)}.")
+      f"A7 is [{_fmt(default['A7'].lo)}, {_fmt(default['A7'].hi)}], pick {_fmt(SHEET_DEFAULT_PICKS['A7'])}; A1 upper edge {_fmt(default['A1'].hi)}.  "
+      "O6 (c): band 1 to 100 GHz, hum 100 Hz, light-like 0.999 c are inputs (ASM, owner); "
+      f"A4 is [{_fmt(default['A4'].lo)}, {_fmt(default['A4'].hi)}], pick {_fmt(SHEET_DEFAULT_PICKS['A4'])}; "
+      f"A5 is [{_fmt(default['A5'].lo)}, {_fmt(default['A5'].hi)}], pick {_fmt(SHEET_DEFAULT_PICKS['A5'])}.")
     a("")
-    a("Columns: option (* = sheet recommendation), dial, min, max, max/min, verdict, geometric middle, the sheet's own "
-      "pick for that option (none when the sheet gives none), whether the sheet's pick is inside, and the margins of "
-      "the sheet's pick (or, with none, of the middle) from the lower and the upper edge.")
+    a("Settled items (the record of each decision):")
     a("")
-    hdr = ("Option", "Dial", "min", "max", "max/min", "G6 verdict", "pick", "sheet pick", "inside?", "margins")
-    for item in ("O6",):
-        a(f"**{item}: {ITEM_TITLE[item]}**")
-        a("")
-        a(_table(hdr, _option_rows(item)))
-        a("")
+    for k, v in SETTLED.items():
+        a(f"- **{k}**: {v}")
+    a("")
     a("A3 reading (O3 settled (c)): at the 2.5 kW peak, 60 s needs eta_b >= 0.2, below the 0.9987 no-fireball ceiling: "
       "[0.2, 0.9987], factor 5, pick 0.45, margins 2.25 and 2.22.  P_peak is (u) (B2), so the window is U.  The earlier "
       "readings are history: 10 s needed eta_b >= 1.2 (EMPTY) and 30 s gave [0.4, 0.9987], factor 2.5.")
@@ -1269,8 +1249,9 @@ def build_report() -> str:
       "the k_x pick (table under A1.U2 in section 5).  Magic carriers are neutral, so the R6.1 pin (k_x of 1e-2 to 1e-1 x "
       "g_M, charged carriers only) does not apply.  The sheet pick 1e-4 is inside A7 with the margins in section 1.")
     a("")
-    a("O6 reading: the solver's middles for A4 and A5 match the sheet's hand picks under all three options (section "
-      "1.2).  The band-bottom reading (run 2 F3) is now the sheet's own.")
+    a("O6 reading (settled (c)): the solver's middles for A4 and A5 match the sheet's hand picks (section 1.2).  The "
+      "band-bottom reading (run 2 F3) is the sheet's own.  The band bottom (1 to 6 GHz) is a mixed regime where M3 ray packets "
+      "need a diffraction spread (sheet A5 line).")
     a("")
 
     # ---- findings ----
@@ -1291,12 +1272,12 @@ def build_report() -> str:
     a("**F3. A4 now reads the band bottom (sheet v1.5, closes run 2 F3).**  The dial is x = omega_0/omega_bot.  "
       "In absolute omega_0 the same window is [f_hum, f_band_bot sqrt(1 - beta^2)] (Hz):")
     a("")
-    a(_table(("Option", "window (Hz)", "factor", "G6 verdict", "middle (Hz)", "dial factor", "dial middle x"),
-             [(f"O6({r['key']})", f"[{_fmt(r['lo_Hz'])}, {_fmt(r['hi_Hz'])}]", _fmt(r["ratio"]), r["verdict"],
+    a(_table(("Item", "window (Hz)", "factor", "G6 verdict", "middle (Hz)", "dial factor", "dial middle x"),
+             [("O6 (settled)", f"[{_fmt(r['lo_Hz'])}, {_fmt(r['hi_Hz'])}]", _fmt(r["ratio"]), r["verdict"],
                _fmt(r["mid_Hz"]), _fmt(r["sheet_ratio"]), _fmt(r["x_mid"])) for r in a4b]))
     a("")
-    a("O6(b) (kilometre wavelengths) is NARROW, a factor 4.4.  O6(a) and O6(c) stay wide.  The two columns agree: the "
-      "dial and the absolute window are the same window.")
+    a(f"The window is wide (factor {_fmt(a4b[0]['ratio'])}).  The two columns agree: the dial and the absolute window are the same window.  "
+      "(History: under the old O6(b) band, kilometre wavelengths, the window was NARROW, a factor 4.4.)")
     a("")
     a(f"**F4. The old A6 window [9.1e9, 1.3e13] is gone, honestly.**  Its lower edge was the raw flux of a bolt, which "
       f"the organisation gate (i) makes irrelevant: every G4 environment fails gate (i) at T_pair < "
@@ -1430,8 +1411,8 @@ def build_report() -> str:
             seen.setdefault(b.open_q, []).append(b.id)
     for q, ids in seen.items():
         a(f"- {q}  (bounds: {', '.join(ids)})")
-    a("- O6: owner choice.  Under each option the windows are in section 3; no option is adopted here.  "
-      "O1 (section 2), O2, O3, O4 and O5 are settled; its natural-accumulation inputs (strike rate, tau_0) are (u).")
+    a("- No owner item is open: O1 (section 2), O2, O3, O4, O5 and O6 are settled; the natural-accumulation inputs "
+      "(strike rate, tau_0) are (u).")
     a("")
 
     # ---- inputs ----
@@ -1440,8 +1421,7 @@ def build_report() -> str:
     a(_table(("Input", "Value", "Unit", "Status", "Source"),
              [(i.name, _fmt(i.value), i.unit, i.status, i.source) for i in INPUTS.values()]))
     a("")
-    a("Owner-option inputs (all ASM): " + "; ".join(
-        f"O{o.item[1:]}({o.key}): " + ", ".join(f"{i.name} = {_fmt(i.value)}" for i in o.overrides) for o in OPTIONS) + ".")
+    a("Owner inputs are all settled (status ASM, source 'owner O_n (settled 2026-12-02)'); there are no option overrides.")
     a("")
     a("Constants: h, k_B, e, c exact (SI 2019); mu0 and alpha_EM CODATA 2018.  The geometry and material numbers marked U "
       "are the list a library card should replace first.")

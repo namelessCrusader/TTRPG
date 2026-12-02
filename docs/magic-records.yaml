@@ -2041,6 +2041,29 @@ records:
   - A1
   - A7
   - C29
+- id: O6
+  statement: 'Casting band 1-100 GHz (wavelengths 3 mm-30 cm); hum 100 Hz; light-like means v_g >= 0.999 c at the band bottom. A4 window [1e-7, 0.045], pick 6.7e-5 (67 kHz); A5 window [2e11, 5.7e12] Hz, pick 1.1e12 Hz.'
+  rests_on:
+  - D6
+  - G7
+  - A2
+  - C184
+  - C185
+  - C188
+  - CONST2
+  status: settled
+  entrenchment: 3
+  decides: []
+  discriminates: 'only (c) lets a hand-sized emitter aim (beam spread about 1.22 lambda/D), makes a gem a natural resonator (c/(2 n L) about 2-10 GHz), and keeps the ray-marched pulses mostly valid; (a) is radio, unaimable by hand and outside both the ray and the quasi-static regime; (b) leaves A4 narrow'
+  cost: 'the 1-6 GHz end is a mixed regime where M3 rays need a diffraction spread; a palm emitter cannot ignite at 50 m (a 2 m spot)'
+  would_reopen_if: 'M3 finds the ray-plus-spread approximation fails badly at the band bottom, or a case needs hand casting below 1 GHz'
+  rederived_under_FQ1: 'n/a'
+  history:
+  - '2026-12-02: owner with the reviewer, option (c); the main session withdrew the sheet''s recommendation (a), whose brain-rhythm reason does not hold; nuance: the band bottom is a mixed regime for rays'
+  label:
+  - A4
+  - A5
+  - C185
 # ---------------------------------------------------------------- NOGOODS
 
 nogoods:

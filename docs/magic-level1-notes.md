@@ -299,7 +299,7 @@ Settled, not asked: M-Lab 2 stays. Reply 11 names it after M-Lab 1, CONST2 keeps
 
 ## 9. Owner decisions
 
-Only world-feel dials, conflicts between decisions, and approvals the records ask for; nothing that physics or the records settle. Two open items (O6, O7). **Settled: O2 (slow bolts), O3 (body burst time), O4 (cracked store, no dial), 2026-12-02; see their items below. Settled: O1 (gem energy class), 2026-12-02, owner with reviewer 12:** e_1 = 4e5 J/kg, r = 4, e_cap = 1.6e6 J/kg, no cap on ore deposits, assumes O5(b); record O1 in `docs/magic-records.yaml`, text in `docs/magic-science.md`; see notes 5. Numbers changed in v1.4: old O1 and O4 are now O1; old O6 is O4; old O7 is O5; old O8 is O7; old O5 is removed (a consequence, notes 3); O6 is new.
+Only world-feel dials, conflicts between decisions, and approvals the records ask for; nothing that physics or the records settle. One open item (O7). **Settled: O2 (slow bolts), O3 (body burst time), O4 (cracked store, no dial), 2026-12-02; see their items below. Settled: O1 (gem energy class), 2026-12-02, owner with reviewer 12:** e_1 = 4e5 J/kg, r = 4, e_cap = 1.6e6 J/kg, no cap on ore deposits, assumes O5(b); record O1 in `docs/magic-records.yaml`, text in `docs/magic-science.md`; see notes 5. Numbers changed in v1.4: old O1 and O4 are now O1; old O6 is O4; old O7 is O5; old O8 is O7; old O5 is removed (a consequence, notes 3); O6 is new.
 
 **O2. Slow bolts (C187).** The cutoff pack in air is a G6 knife, which the records forbid, so only a world choice remains.
 - (a) Crawling bolts exist only as self-bound massive packets (C186, D6); air keeps n = 1 and a small omega_0 for hums (C188).
@@ -331,6 +331,7 @@ Only world-feel dials, conflicts between decisions, and approvals the records as
 - (b) Band 1 kHz to 1 MHz (centre 100 kHz), hum 100 Hz, light-like 0.9 c. A4 [0.1, 0.44] (100 to 436 Hz), pick 0.21 (209 Hz), NARROW: a factor 4.4, margin 2.1 each side; A5 [2e6, 5.7e12], pick 3.4e9 Hz. Kilometre wavelengths, big apparatus.
 - (c) Band 1 to 100 GHz (centre 10 GHz), hum 100 Hz, light-like 0.999 c. A4 [1e-7, 0.045] (100 Hz to 44.7 MHz), pick 6.7e-5 (67 kHz); A5 [2e11, 5.7e12], pick 1.1e12 Hz. Centimetre cavities.
 - Recommendation: (a). It matches the brain rhythms and metre-scale cavities and keeps bolts light-like without a knife edge.
+- **SETTLED 2026-12-02: (c)** (record O6). The recommendation (a) is withdrawn: its brain-rhythm reason does not hold (the brain modulates at 1-30 Hz under every option), and it missed aim (beam spread about 1.22 lambda/D: only (c) lets a hand-sized emitter aim), gems as natural resonators (c/(2 n L) about 2-10 GHz), and ray validity (rays need lambda small against objects; 1-6 GHz is a mixed regime needing a diffraction spread). A4 pick 6.7e-5 (67 kHz), A5 pick 1.1e12 Hz.
 
 **O7. Approvals the records ask for.**
 - (a) P1 `store` keyword (OQ13): it touches the one-flow rule. Approve, or route store credit through a debit tag on the existing `deposit`.
@@ -519,3 +520,5 @@ Window-solver findings (v1.1 run): F1 and W7 removed by section 3. F2 and the sl
 **Round 7 change log (owner picks after the freeze, 2026-12-02).** O2 settled (a): slow bolts from the wind-up, slow payloads and carried knots; C187 revised. O3 settled (c): eta_b in [0.2, 1.0], pick 0.45. O4 settled (d): A12 deleted; IR6 dumps the whole store energy as heat (closure row C25 rewritten). The laws are unchanged except IR6's split, which loses its dial. Solver run 5 removes A12.
 
 **Round 8 change log (2026-12-02).** O5 settled: neutral carriers, pump (b). A7 pick 1e-4 with margins; A1 one-sided, upper 63. Solver run 6 removes the O5 options.
+
+**Round 9 change log (2026-12-02).** O6 settled (c): band 1-100 GHz, hum 100 Hz, light-like 0.999 c; A4 and A5 picks moved; ray packets need a diffraction spread at the band bottom (M3). Solver run 7 settles O6.
