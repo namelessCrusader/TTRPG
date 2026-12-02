@@ -1935,6 +1935,90 @@ records:
   - RQ4
   - TOWER
 
+- id: O1
+  statement: 'Gem energy class: e_1 about 4e5 J/kg (store energy per kg at s = 1) and r = e_cap/e_1 = 4 (cracks at s = 2); no cap on ore-deposit size. A 0.1 kg gem holds about 40 kJ (one Q12 burst) and cracks at about 160 kJ. Assumes O5(b).'
+  rests_on:
+  - A3
+  - C10
+  - C146
+  - Q12
+  - Q14
+  - CONST2
+  status: settled
+  entrenchment: 3
+  decides: []
+  discriminates: 'one palm gem holds one Q12 burst, so O1 and O3 agree; the tonne-ore product edge (e_1 r M_ore <= E_bolt) was not physics, since energy is conserved and one bolt pumps at most 100 kJ (O5(b))'
+  cost: 'an overcharged gem cracks at grenade scale (fragments about 1 km/s at f_k = 0.3); natural deposits can be lightning-charged, as real lodestones are (Wasilewski and Kletetschka 1999)'
+  would_reopen_if: 'O5 lets a bolt pump far more than 100 kJ, retention is far longer than 150 years, or a natural process charges a store without paid work'
+  rederived_under_FQ1: 'n/a'
+  history:
+  - '2026-12-02: owner with the reviewer (references/mark_1_reply_12.md); replaces the first recommendation (e_1 about 3.7e4 J/kg, which rested on the tonne-ore edge); the reviewer''s polycrystal argument corrected (Stoner and Wohlfarth 1948: random grains keep about half their remanence)'
+  label:
+  - A2
+  - A3
+  - C10
+  - C146
+- id: O2
+  statement: 'Slow bolts: no slow light (the slow-air cutoff pack is retired; air keeps n = 1 and a small omega_0 for hums). Slow, dodgeable magic comes from the ring-up tell (IR11, C183, C184), slow ordinary payloads launched or ignited by magic (P3, P1, MPM), and in M5 self-bound packets that ride a carrier (C186, C187).'
+  rests_on:
+  - D6
+  - N27
+  - C10
+  - C183
+  - C185
+  - C186
+  - C188
+  - CONST2
+  status: settled
+  entrenchment: 3
+  decides: []
+  discriminates: 'v_g = 30 m/s needs omega within 5e-15 of omega_0 (G6 knife; a 49 minute pulse at 1 GHz), so slow light cannot make a bolt'
+  cost: 'a purely magical slow projectile waits for M5 and for M-Lab 3a to show a knot stays bound to a moving carrier; a silent, cool ring-up gives an ordinary person no tell'
+  would_reopen_if: 'M-Lab 3a finds no knot that rides a carrier (then slow magic is routes 1 and 2 only), or a dispersion law without the knife edge is found'
+  rederived_under_FQ1: 'n/a'
+  history:
+  - '2026-12-02: owner with the reviewer (option (a) with three routes); main session: the tell is what the ring-up physically leaks; the smoke-ring fireball waits on the gas-flow lane at 5 cm cells; both magic sectors are overdamped in v1.5, so a thrown knot''s inertia is its carrier''s (rest energy gives about 1e-14 kg per kJ)'
+  label:
+  - C186
+  - C187
+  - D6
+- id: O3
+  statement: 'Body-only burst time: a 30 kJ burst (Q12) from the body alone may take up to about 60 s; eta_b in [0.2, 1.0], pick 0.45 (geometric middle, margin 2.2 each side); about 27 s at full effort with P_peak about 2.5 kW (u).'
+  rests_on:
+  - Q12
+  - O1
+  - CONST2
+  status: settled
+  entrenchment: 3
+  decides: []
+  discriminates: 'about 10 s gives an empty window and about 30 s a margin of 1.6 (below G6); 60 s is the only option with margin 2 or more'
+  cost: 'casting without a store is slow (about half a minute per burst); P_peak is unverified'
+  would_reopen_if: 'P_peak is carded far from 2.5 kW, or the body heat budget of P2 shows a burst overheats a caster'
+  rederived_under_FQ1: 'n/a'
+  history:
+  - '2026-12-02: owner chose (c) after the main session showed (b) fails the G6 margin and O1 already puts bursts in gems'
+  label:
+  - A3
+  - Q12
+- id: O4
+  statement: 'A cracked store: no f_k dial (A12 deleted). A store driven past e_cap dumps its whole energy as heat through P1 into its own cells over the crack time; the violence (white heat, thermal-shock cracking, burns, ignition, boiling) emerges from ordinary physics. Shards wait for an ordinary sudden-heating fracture law (tens of m/s).'
+  rests_on:
+  - C150
+  - Q14
+  - O1
+  - CONST2
+  status: settled
+  entrenchment: 3
+  decides: []
+  discriminates: 'a snapping crystal can move shards only with its elastic strain energy at fracture (about 0.03-1.4 kJ/kg of 1,600), f_k about 1e-3; fixed fractions of 0.1-0.5 would throw shards at 570-1,265 m/s, explosive behaviour a crystal cannot have'
+  cost: 'until the ordinary sudden-heating fracture law exists, a cracked gem flashes and cracks in place with no flying shards; the air pop needs the gas-flow law turned on'
+  would_reopen_if: 'a store release mechanism is found that does work directly (not through heat), or the ordinary fracture law shows thermal-shock shards far faster than tens of m/s'
+  rederived_under_FQ1: 'n/a'
+  history:
+  - '2026-12-02: owner with the reviewer, option (d); main session: the gem reaches about its melting point (latent heat, c rising); in water the quench-film law gives film boiling, not a steam explosion (that needs molten fine fragmentation); the gas-flow pop waits for the gas-flow law to be on'
+  label:
+  - A12
+  - C150
 # ---------------------------------------------------------------- NOGOODS
 
 nogoods:
@@ -2076,3 +2160,4 @@ case_revisions:
   - {case: C181, date: 2026-11-29, change: "equator to pole: the ring cannot brake 465 m/s over 5 cm; survival needs a catch structure; the open throat streams air", trigger: D13}
   - {case: C195, date: 2026-11-29, change: "open long link: no jet under frame-matching; anchors take the air mass flow", trigger: D13b}
   - {case: C196, date: 2026-11-29, change: "from deceleration halls to anchor shear (frame-matching)", trigger: D13b}
+  - {case: C187, date: 2026-12-02, change: "slow bolt: from a pulse crawling under the slow-air pack (a G6 knife) to a thrown self-bound packet riding a carrier at tens of m/s; air keeps n = 1", trigger: O2}

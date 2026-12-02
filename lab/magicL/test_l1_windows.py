@@ -1,4 +1,4 @@
-"""Unit tests for the M-Lab 1 window solver (l1_windows.py), sheet v1.4 (run 2).  Run from lab/magicL:
+"""Unit tests for the M-Lab 1 window solver (l1_windows.py), sheet v1.5 frozen (run 5).  Run from lab/magicL:
     python -m unittest test_l1_windows -v
 Pure Python, no random numbers."""
 import math
@@ -57,8 +57,7 @@ class WindowMath(unittest.TestCase):
                                         if e.bound.side == "upper" and e.value is not None))
 
     def test_option_changes_window(self):
-        self.assertIsNone(w.solve("A3").lo)
-        self.assertAlmostEqual(w.solve("A3", opt("O3", "b")).lo, 0.4)
+        self.assertNotEqual(w.solve("A7", opt("O5", "a")).hi, w.solve("A7", opt("O5", "c")).hi)
 
 
 class Provenance(unittest.TestCase):
@@ -83,25 +82,35 @@ class Provenance(unittest.TestCase):
     def test_every_dial_has_both_sides(self):
         for d in w.DIALS:
             sides = {b.side for b in w.BOUNDS if b.dial == d}
-            self.assertEqual(sides, {"lower", "upper"}, d)
+            if d in w.ONE_SIDED_BY_DECISION:           # A2: lower edges only, by owner decision O1
+                self.assertEqual(sides, {"lower"}, d)
+            else:
+                self.assertEqual(sides, {"lower", "upper"}, d)
 
     def test_status_is_weakest_input(self):
         ctx = w.Ctx()
         by = {b.id: b for b in w.BOUNDS}
         self.assertEqual(ctx.evaluate(by["A2e.L1"]).status, w.ASM)      # m_gem is ASSUMED
         self.assertEqual(ctx.evaluate(by["A2e.L2"]).status, w.U)        # wood properties are (u)
-        self.assertEqual(ctx.evaluate(by["A1.U1"]).status, w.ASM)       # the 1e-3 leak threshold is ASSUMED
+        self.assertEqual(ctx.evaluate(by["A1.U1"]).status, "OPEN")      # the edge reads the k_x pick (O5)
         self.assertEqual(ctx.evaluate(by["A2r.L1"]).status, w.SRC)      # G6 only
         self.assertEqual(ctx.evaluate(by["A5.L1"]).status, w.SRC)       # brain 30 Hz, Q2.4
         self.assertEqual(ctx.evaluate(by["A7.L1"]).status, w.U)
 
     def test_status_travels_with_a_read_edge(self):
-        # A2p.L1 = e_lo r_lo reads the e_1 floor, which is ASM through m_gem: it cannot be SRC
+        # no bound reads another dial's edge now except A7; A2 has no edge that reads another dial.  The rule is kept for A7.
         ctx = w.Ctx()
         by = {b.id: b for b in w.BOUNDS}
-        self.assertEqual(ctx.evaluate(by["A2p.L1"]).status, w.ASM)
-        self.assertEqual(ctx.evaluate(by["A2r.U1"]).status, w.ASM)
-        self.assertIn("m_gem", ctx.evaluate(by["A2r.U1"]).inputs)
+        self.assertEqual(ctx.evaluate(by["A2e.L1"]).status, w.ASM)
+        self.assertIn("m_gem", ctx.evaluate(by["A2e.L1"]).inputs)
+
+    def test_no_dead_inputs(self):
+        # every input is read by some bound, a check, or an option (f_cast_ref was dead and is deleted)
+        self.assertNotIn("f_cast_ref", w.INPUTS)
+        self.assertNotIn("M_ore", w.INPUTS)
+        for o in w.OPTIONS:
+            for i in o.overrides:
+                self.assertNotEqual(i.name, "f_cast_ref")
 
     def test_all_bounds_read_only_declared_inputs(self):
         ctx = w.Ctx()
@@ -123,33 +132,62 @@ class Provenance(unittest.TestCase):
 
 
 class A1(unittest.TestCase):
-    def test_leak_edge_is_sheet_6_3(self):
+    def test_leak_edge_is_per_pick_not_at_one_kx(self):
         win = w.solve("A1")
-        self.assertAlmostEqual(win.hi, 6.304, delta=1e-3)
-        k, g = 1e-2, win.hi
-        self.assertAlmostEqual(k * k * g ** 4 / (16 * math.pi ** 2), 1e-3, delta=1e-9)
-        self.assertEqual(win.verdict, "ONE-SIDED")
+        self.assertIsNone(win.hi)                                   # sheet v1.5: no numeric edge by default
+        self.assertEqual(win.verdict, "UNBOUNDED")                  # both edges OPEN; the sheet says UNBOUNDED too
         self.assertIsNone(win.lo)
 
-    def test_alpha_equivalent_of_run_1(self):
-        self.assertAlmostEqual(w.ALPHA_EM * w.solve("A1").hi ** 2, 0.2900, delta=2e-4)
+    def test_leak_coefficient_and_picks(self):
+        K = w._a1_leak_coeff(w.Ctx())
+        self.assertAlmostEqual(K, 0.63, delta=1e-3)
+        for k, g in ((3e-5, 115), (1e-4, 63), (3e-4, 36)):          # sheet: 115, 63, 36
+            self.assertAlmostEqual(K / math.sqrt(k), g, delta=0.6)
+            self.assertAlmostEqual(k * k * (K / math.sqrt(k)) ** 4 / (16 * math.pi ** 2), 1e-3, delta=1e-9)
 
     def test_pump_is_open_without_an_option(self):
         e = [x for x in w.solve("A1").evaluated if x.bound.id == "A1.U2"][0]
         self.assertEqual(e.status, "OPEN")
 
 
-class A2Joint(unittest.TestCase):
+class A2OneSided(unittest.TestCase):
+    """Owner decision O1 (2026-12-02): e_1 = 4e5 J/kg, r = 4, lower edges only, no cap on ore deposits."""
+
     def test_edges(self):
         c = w.Ctx()
         self.assertAlmostEqual(c.lo("A2e"), 1e4)
         self.assertAlmostEqual(c.lo("A2r"), 2.0)
-        self.assertAlmostEqual(c.hi("A2p"), 1e6)
+        self.assertIsNone(c.hi("A2e"))
+        self.assertIsNone(c.hi("A2r"))
 
-    def test_no_ir5_bounds_remain(self):
+    def test_one_sided_verdicts(self):
+        for d in ("A2e", "A2r"):
+            win = w.solve(d)
+            self.assertEqual(win.verdict, "ONE-SIDED", d)
+            self.assertIsNone(win.hi)
+            self.assertEqual(win.hi_id, None)
+
+    def test_product_edge_is_gone(self):
         ids = {b.id for b in w.BOUNDS}
-        for gone in ("A2e.U2", "A2r.U2", "A2r.L2"):
+        for gone in ("A2e.U1", "A2r.U1", "A2p.L1", "A2p.U1", "A2e.P1", "A2e.P2", "A2e.U2", "A2r.U2", "A2r.L2"):
             self.assertNotIn(gone, ids)
+        self.assertNotIn("A2p", w.DIALS)
+        self.assertFalse(hasattr(w, "joint_a2"))
+        for o in w.OPTIONS:
+            self.assertNotEqual(o.item, "O1")
+        self.assertIn("O1", w.SETTLED)
+
+    def test_owner_pick_and_margins(self):
+        a = w.a2_owner()
+        self.assertEqual(a["e1"], 4e5)
+        self.assertEqual(a["r"], 4.0)
+        self.assertAlmostEqual(a["e_cap"], 1.6e6)
+        self.assertAlmostEqual(a["margin_e"], 40.0)
+        self.assertAlmostEqual(a["margin_r"], 2.0)
+        self.assertTrue(a["inside"])
+        self.assertEqual(w.solver_pick("A2e", None, w.solve("A2e")), 4e5)
+        self.assertEqual(w.solver_pick("A2r", None, w.solve("A2r")), 4.0)
+        self.assertEqual(w._margins(w.solve("A2e"), 4e5), "40 / no upper edge")
 
     def test_spark_edge_and_wood_weaker(self):
         self.assertAlmostEqual(w.solve("A2e").lo, 1e4, delta=1.0)
@@ -157,91 +195,60 @@ class A2Joint(unittest.TestCase):
         self.assertLess(e.value, 1e4)
         self.assertGreater(e.value, 100.0)
 
-    def test_projection_windows(self):
-        e, r, p = w.solve("A2e"), w.solve("A2r"), w.solve("A2p")
-        self.assertAlmostEqual(e.hi, 5e5, delta=1.0)           # 1 GJ / (1e3 kg x 2)
-        self.assertAlmostEqual(r.hi, 100.0, delta=1e-6)        # 1e6 / 1e4
-        self.assertAlmostEqual(p.hi, 1e6)
-        for win in (e, r, p):
-            self.assertEqual(win.verdict, "OK")
-            self.assertAlmostEqual(win.ratio, 50.0, delta=1e-9)
+    def test_q12_bursts_in_a_palm_gem(self):
+        a = w.a2_owner()
+        self.assertAlmostEqual(a["gem_full_J"], 4e4)
+        self.assertAlmostEqual(a["bursts_full"], 4e4 / 3e4)            # about 1.3
+        self.assertAlmostEqual(a["gem_crack_J"], 1.6e5)
+        self.assertAlmostEqual(a["bursts_crack"], 1.6e5 / 3e4)
+        self.assertAlmostEqual(a["tnt_ratio"], 4.6e6 / 4e5)            # about 11 times weaker than TNT
+        self.assertAlmostEqual(a["wood_ratio"], 40.0)                  # 30-40 times weaker than wood
 
-    def test_equal_margin_pick_matches_sheet(self):
-        j = w.joint_a2(sheet_pick=(3.7e4, 7.4))
-        self.assertAlmostEqual(j["S"], 50.0)
-        self.assertAlmostEqual(j["m"], 50.0 ** (1 / 3), places=9)
-        e, r = j["pick"]
-        self.assertAlmostEqual(e, 3.684e4, delta=5.0)
-        self.assertAlmostEqual(r, 7.368, delta=1e-3)
-        m1, m2, m3 = j["margins"]
-        for m in (m1, m2, m3):
-            self.assertAlmostEqual(m, j["m"], places=9)       # equal margin on the three edges
-        self.assertAlmostEqual(e * r, j["P"] / j["m"], delta=1e-3 * j["P"])
+    def test_retention_times(self):
+        lo, hi = w.retention_times_s()
+        self.assertAlmostEqual(lo / w.YEAR_S, 7.46, delta=0.02)          # about 7 years
+        self.assertAlmostEqual(hi / w.YEAR_S, 149.8, delta=0.5)         # about 150 years
 
-    def test_sheet_pick_inside_with_margins(self):
-        j = w.joint_a2(sheet_pick=(3.7e4, 7.4))
-        self.assertTrue(j["sheet_inside"])
-        self.assertAlmostEqual(j["sheet_margins"][0], 3.7, places=6)
-        self.assertAlmostEqual(j["sheet_margins"][1], 3.7, places=6)
-        self.assertAlmostEqual(j["sheet_margins"][2], 1e6 / (3.7e4 * 7.4), places=6)   # 3.65 after rounding
-        self.assertAlmostEqual(j["sheet_e_cap"], 2.738e5, delta=1.0)
-        self.assertAlmostEqual(j["sheet_energy_J"], 3700.0, delta=1e-6)               # "about 3.7 kJ"
+    def test_natural_accumulation_numbers(self):
+        n = w.natural_accumulation()
+        self.assertAlmostEqual(n["acc_J"][0], 3.73e6, delta=3e4)        # about 4 MJ
+        self.assertAlmostEqual(n["acc_J"][1], 7.49e7, delta=5e5)        # about 75 MJ
+        self.assertAlmostEqual(n["M_cross"][0], 2.33, delta=0.03)       # kg
+        self.assertAlmostEqual(n["M_cross"][1], 46.8, delta=0.5)
+        self.assertAlmostEqual(n["M_one_strike"], 1e5 / 1.6e6)          # 0.0625 kg cracks in one strike
+        rows = {r["M"]: r for r in n["rows"]}
+        self.assertEqual(sorted(rows), [1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1e3, 3e3, 1e4])
+        # a tonne holds 1.6 GJ at its crack: never reached naturally, even at the long retention
+        self.assertAlmostEqual(rows[1e3]["crack_J"], 1.6e9)
+        self.assertGreater(rows[1e3]["ratio_hi"], 20.0)
+        self.assertEqual(rows[1e3]["t_crack_yr"], (None, None))
+        self.assertEqual(rows[1e4]["t_crack_yr"], (None, None))
+        # a 1 kg deposit cracks within a few years; 3 kg only with the short retention's slack... or never
+        self.assertTrue(3.0 < rows[1.0]["t_crack_yr"][0] < 5.0)
+        self.assertTrue(3.0 < rows[1.0]["t_crack_yr"][1] < 3.5)
+        self.assertIsNone(rows[3.0]["t_crack_yr"][0])                   # 4.8 MJ > 3.73 MJ at the short tau
+        self.assertIsNotNone(rows[3.0]["t_crack_yr"][1])
+        self.assertIsNotNone(rows[30.0]["t_crack_yr"][1])
+        self.assertIsNone(rows[100.0]["t_crack_yr"][1])
+        # monotone: bigger deposit, higher crack energy, later crack
+        for a, b in zip(n["rows"], n["rows"][1:]):
+            self.assertLess(a["crack_J"], b["crack_J"])
+        # one strike on a 1 kg deposit: s = sqrt(1e5/4e5)
+        self.assertAlmostEqual(rows[1.0]["s_one_strike"], 0.5)
 
-    def test_region_geometry(self):
-        j = w.joint_a2()
-        self.assertAlmostEqual(j["e_hi"], 5e5)
-        self.assertAlmostEqual(j["r_hi"], 100.0)
-        self.assertAlmostEqual(j["log_area"], 0.5 * math.log(50.0) ** 2, places=9)
-        # every corner of the triangle is on the product edge or a floor
-        self.assertAlmostEqual(j["e_hi"] * j["r_lo"], j["P"])
-        self.assertAlmostEqual(j["e_lo"] * j["r_hi"], j["P"])
-        # G6 slices through the pick pass
-        self.assertGreaterEqual(j["slice_e"][1] / j["slice_e"][0], 10.0)
-        self.assertGreaterEqual(j["slice_r"][1] / j["slice_r"][0], 10.0)
-        # margin 2 on every edge still leaves a region
-        self.assertTrue(j["margin2_nonempty"])
-        self.assertAlmostEqual(j["margin2_edges"][0], 2e4)
-        self.assertAlmostEqual(j["margin2_edges"][1], 4.0)
-        self.assertAlmostEqual(j["margin2_edges"][2], 5e5)
+    def test_accumulation_is_independent_of_deposit_size(self):
+        n = w.natural_accumulation((1.0, 1e4))
+        self.assertEqual(n["rows"][0]["acc_lo"], n["rows"][1]["acc_lo"])
+        self.assertEqual(n["rows"][0]["acc_hi"], n["rows"][1]["acc_hi"])
 
-    def test_cube_rule(self):
-        self.assertAlmostEqual(w.margin_cube(0.1, 1e3), 50.0)
-        self.assertAlmostEqual(w.margin_cube(1.0, 1e3), 500.0)
-
-    def test_option_b_one_kg_gem(self):
-        j = w.joint_a2(opt("O1", "b"), sheet_pick=(7.9e3, 16.0))
-        self.assertAlmostEqual(j["S"], 500.0)
-        self.assertAlmostEqual(j["m"], 7.937, places=3)
-        self.assertTrue(j["sheet_inside"])
-
-    def test_option_c_chemical_like(self):
-        ov = opt("O1", "c")
-        j = w.joint_a2(ov)
-        self.assertTrue(j["nonempty"])
-        self.assertAlmostEqual(j["r_hi"], 8.0)                       # 1e9 / (125 x 1e6)
-        self.assertAlmostEqual(j["pick"][1], 4.0)                    # the sheet's r = 4
-        r = w.solve("A2r", ov)
-        self.assertAlmostEqual(r.lo, 2.0)
-        self.assertAlmostEqual(r.hi, 8.0)
-        self.assertEqual(r.verdict, "NARROW")
-        # at the default tonne of ore the chemical-like gem has no window
-        bad = {**ov, "M_ore": w.Inp("M_ore", 1e3, "kg", w.ASM, "test")}
-        self.assertFalse(w.joint_a2(bad)["nonempty"])
-        self.assertEqual(w.solve("A2r", bad).verdict, "EMPTY")
-        # the ore ceiling at margin 1 is E_bolt / (e_1 r_lo) = 500 kg
-        self.assertAlmostEqual(1e9 / (1e6 * 2.0), 500.0)
-
-    def test_nonempty_iff_gem_heavy_enough(self):
-        for mg, mo in ((0.001, 1e3), (0.002, 1e3), (0.003, 1e3), (0.1, 1e5)):
-            expect = mg >= mo * 1e3 * 2.0 / 1e9 - 1e-15
-            ov = {"m_gem": w.Inp("m_gem", mg, "kg", w.ASM, "t"), "M_ore": w.Inp("M_ore", mo, "kg", w.ASM, "t")}
-            self.assertEqual(w.joint_a2(ov)["nonempty"], expect, (mg, mo))
-
-    def test_spark_range(self):
-        rows = w.check_spark_range()
-        self.assertAlmostEqual(rows[0][1], 0.002)
-        self.assertAlmostEqual(rows[2][1], 0.2)            # a 100 kJ spark needs 0.2 kg at 1e3 kg ore
-        self.assertAlmostEqual(rows[2][2], 0.8)
+    def test_accumulation_scales_with_strike_rate(self):
+        base = w.natural_accumulation()["acc_J"][1]
+        saved = w.INPUTS["strike_rate_yr"]
+        try:
+            w.INPUTS["strike_rate_yr"] = w.Inp("strike_rate_yr", 50.0, "1/yr", w.U, "test")
+            self.assertAlmostEqual(w.natural_accumulation()["acc_J"][1] / base, 10.0, places=9)
+        finally:
+            w.INPUTS["strike_rate_yr"] = saved
 
 
 class StoreLaw(unittest.TestCase):
@@ -282,15 +289,15 @@ class StoreLaw(unittest.TestCase):
     def test_numbers_of_the_notes(self):
         sl = w.check_store_law()
         self.assertAlmostEqual(sl["e_dm_magnetite"], 9.28, delta=0.02)
-        self.assertAlmostEqual(sl["Bc0_gem"], 442.1, delta=0.5)
+        self.assertAlmostEqual(sl["Bc0_gem"], 4800.0, delta=1.0)             # 2 e_1 rho / M_s at e_1 = 4e5
         mag65 = [r for r in sl["rows"] if r["material"] == "magnetite" and r["field"].startswith("65")][0]
         self.assertAlmostEqual(mag65["cap"], 5.05e-4, delta=1e-5)              # notes: 5.1e-4
         self.assertAlmostEqual(mag65["s_T0"], 1.16e-3, delta=2e-5)             # notes: 1.2e-3
         gem65 = [r for r in sl["rows"] if r["material"].startswith("gem") and r["field"].startswith("65")][0]
-        self.assertAlmostEqual(gem65["s_T0"], 1.5e-7, delta=1e-8)              # notes: 1.5e-7
+        self.assertAlmostEqual(gem65["s_T0"], 1.35e-8, delta=1e-9)             # sheet: 1.4e-8
         gemreg = [r for r in sl["rows"] if r["material"].startswith("gem") and r["field"].startswith("0.35")][0]
-        self.assertAlmostEqual(gemreg["s_T0"], 8e-4, delta=1e-4)               # notes: 8e-4
-        # the limiter holds the gem under 2e-3 at the regional field, at every temperature
+        self.assertAlmostEqual(gemreg["s_T0"], 7.3e-5, delta=1e-6)             # sheet: 7.3e-5
+        # the limiter holds the gem far under 2e-3 at the regional field, at every temperature
         self.assertLess(gemreg["s_eff"], 2e-3)
         self.assertGreater(gemreg["s_max_T"], gemreg["s_eff"])
         self.assertLessEqual(sl["worst_abs_s"], 1.0)
@@ -312,19 +319,38 @@ class A3(unittest.TestCase):
     def test_eta_ceiling(self):
         win = w.solve("A3")
         self.assertAlmostEqual(win.hi, 9e8 / (9e8 + 1.2e6), places=9)
-        self.assertEqual(win.verdict, "ONE-SIDED")
 
-    def test_burst_options(self):
-        a = w.solve("A3", opt("O3", "a"))
-        self.assertAlmostEqual(a.lo, 1.2)
-        self.assertEqual(a.verdict, "EMPTY")                         # 10 s: impossible without a store
-        b = w.solve("A3", opt("O3", "b"))
-        self.assertAlmostEqual(b.lo, 0.4)
-        self.assertEqual(b.verdict, "NARROW")
-        self.assertAlmostEqual(b.geomid, math.sqrt(0.4 * b.hi))
-        c = w.solve("A3", opt("O3", "c"))
-        self.assertAlmostEqual(c.lo, 0.2)
-        self.assertAlmostEqual(c.ratio, 0.9987 / 0.2, delta=1e-3)
+    def test_settled_window(self):
+        win = w.solve("A3")
+        self.assertAlmostEqual(win.lo, 0.2)                          # 30 kJ / (2.5 kW x 60 s)
+        self.assertEqual(win.lo_id, "A3.L1")
+        self.assertAlmostEqual(win.hi, 0.9987, places=4)
+        self.assertNotEqual(win.verdict, "ONE-SIDED")
+        self.assertEqual(win.verdict, "NARROW")
+        self.assertAlmostEqual(win.ratio, 0.9987 / 0.2, delta=1e-3)
+        self.assertAlmostEqual(win.geomid, 0.4469, places=3)
+
+    def test_owner_pick_and_margins(self):
+        win = w.solve("A3")
+        pick = w.SHEET_DEFAULT_PICKS["A3"]
+        self.assertEqual(pick, 0.45)
+        self.assertAlmostEqual(pick / win.lo, 2.25)
+        self.assertAlmostEqual(win.hi / pick, 2.22, places=2)
+        self.assertGreaterEqual(min(pick / win.lo, win.hi / pick), w.INPUTS["G6_factor"].value)
+        self.assertEqual(w._margins(win, pick), "2.25 / 2.22")
+
+    def test_t_burst_is_a_settled_input(self):
+        i = w.INPUTS["t_burst"]
+        self.assertEqual((i.value, i.unit, i.status), (60.0, "s", w.ASM))
+        self.assertIn("owner O3 (settled 2026-12-02)", i.source)
+
+    def test_o3_has_no_options(self):
+        self.assertEqual([o for o in w.OPTIONS if o.item == "O3"], [])
+        self.assertNotIn("O3", w.ITEM_DIALS)
+        self.assertNotIn("O3", w.ITEM_TITLE)
+        self.assertIn("O3", w.SETTLED)
+        with self.assertRaises(KeyError):
+            w.option_overrides("O3", "b")
 
     def test_burst_needs_twelve_seconds_even_at_eta_one(self):
         self.assertAlmostEqual(3e4 / 2.5e3, 12.0)
@@ -333,25 +359,26 @@ class A3(unittest.TestCase):
 class A4(unittest.TestCase):
     def test_default_window_is_sheet_a(self):
         win = w.solve("A4")
-        self.assertAlmostEqual(win.lo, 1e-6)
-        self.assertAlmostEqual(win.hi, math.sqrt(1 - 0.99 ** 2), places=9)      # 0.141
-        self.assertAlmostEqual(win.geomid, 3.76e-4, delta=1e-6)                 # sheet: 3.7e-4
+        self.assertAlmostEqual(win.lo, 1e-4)
+        self.assertAlmostEqual(win.hi, math.sqrt(1 - 0.99 ** 2), places=9)      # 0.1411
+        self.assertAlmostEqual(win.geomid, 3.76e-3, delta=1e-5)                 # sheet pick 3.8e-3
         self.assertEqual(win.verdict, "OK")
 
     def test_options(self):
         b = w.solve("A4", opt("O6", "b"))
-        self.assertAlmostEqual(b.lo, 1e-3)
-        self.assertAlmostEqual(b.hi, 0.436, delta=1e-3)                          # sheet: 0.44
-        self.assertAlmostEqual(b.geomid, 0.021, delta=3e-4)
+        self.assertAlmostEqual(b.lo, 0.1)
+        self.assertAlmostEqual(b.hi, 0.4359, delta=1e-4)
+        self.assertAlmostEqual(b.geomid, 0.209, delta=1e-3)                      # sheet pick 0.21
+        self.assertEqual(b.verdict, "NARROW")
         c = w.solve("A4", opt("O6", "c"))
-        self.assertAlmostEqual(c.lo, 1e-8)
-        self.assertAlmostEqual(c.hi, 0.0447, delta=1e-4)                         # sheet: 0.045
-        self.assertAlmostEqual(c.geomid, 2.1e-5, delta=5e-7)
+        self.assertAlmostEqual(c.lo, 1e-7)
+        self.assertAlmostEqual(c.hi, 0.0447, delta=1e-4)
+        self.assertAlmostEqual(c.geomid, 6.7e-5, delta=1e-6)                     # sheet pick 6.7e-5
 
-    def test_band_edge_reading_is_stricter(self):
+    def test_absolute_window_matches_the_dial(self):
         rows = {r["key"]: r for r in w.check_a4_band_edges()}
         for k in "abc":
-            self.assertLess(rows[k]["ratio"], rows[k]["sheet_ratio"])
+            self.assertAlmostEqual(rows[k]["ratio"], rows[k]["sheet_ratio"], delta=1e-9 * rows[k]["ratio"])
         self.assertEqual(rows["b"]["verdict"], "NARROW")
         self.assertAlmostEqual(rows["b"]["ratio"], 4.359, delta=1e-3)
         self.assertEqual(rows["a"]["verdict"], "OK")
@@ -360,6 +387,14 @@ class A4(unittest.TestCase):
         for v in (1.0, 10.0, 99.0, 1e4):
             d = w._delta_of_v(v)
             self.assertAlmostEqual(w.C_LIGHT * math.sqrt(d * (2 - d)) / v, 1.0, places=9)
+
+    def test_a4p_ok_label_says_knife_in_spectral_width(self):
+        win = w.solve("A4p")
+        self.assertEqual(win.verdict, "OK")                          # a factor of 98 in delta ...
+        self.assertIn("G6 knife in spectral width (F9); retired by O2", w._verdict("A4p", win))
+        self.assertEqual(w._verdict("A4", w.solve("A4")), "OK")      # other dials carry no note
+        text = w.build_report()
+        self.assertIn("OK (route is a G6 knife in spectral width (F9); retired by O2)", text)
 
     def test_slow_air_pack_is_a_knife(self):
         win = w.solve("A4p")
@@ -492,25 +527,38 @@ class Others(unittest.TestCase):
         by = {e.bound.id: e for e in win.evaluated}
         self.assertEqual(by["A11.L1"].status, w.ASM)
 
-    def test_a12(self):
-        win = w.solve("A12")
-        self.assertEqual(win.hi, 1.0)
-        self.assertEqual(win.verdict, "ONE-SIDED")
-        by = {e.bound.id: e for e in win.evaluated}
-        self.assertEqual(by["A12.L1"].status, "OPEN")
-        self.assertEqual(by["A12.U1"].status, w.SRC)
+
+class SettledItems(unittest.TestCase):
+    def test_o2_o3_o4_settled_and_a12_gone(self):
+        for k in ("O1", "O2", "O3", "O4"):
+            self.assertIn(k, w.SETTLED)
+        self.assertNotIn("A12", w.DIALS)
+        self.assertEqual([b.id for b in w.BOUNDS if b.dial == "A12" or b.id.startswith("A12")], [])
+        self.assertFalse(hasattr(w, "_fk_sens"))
+        for o in w.OPTIONS:
+            self.assertIn(o.item, ("O5", "O6"))
+
+    def test_report_has_no_a12_dial_and_has_run5(self):
+        text = w.build_report()
+        self.assertNotIn("### A12", text)
+        self.assertNotIn("A12.L1 |", text)
+        self.assertNotIn("A12 (f_k <= 1)", text)
+        self.assertNotIn("A12 lower and the cap", text)
+        self.assertIn("Run 4 to run 5", text)
+        self.assertIn("retired by O2", text)
 
 
 class Owner(unittest.TestCase):
     def test_every_option_item_has_dials_and_a_default_option(self):
+        self.assertEqual(sorted(w.ITEM_DIALS), ["O5", "O6"])              # O1 to O4 are settled
         for item in w.ITEM_DIALS:
             keys = [o.key for o in w.OPTIONS if o.item == item]
             self.assertEqual(keys, ["a", "b", "c"], item)
             for d in w.ITEM_DIALS[item]:
                 self.assertIn(d, w.DIALS)
 
-    def test_options_a_for_o1_and_o6_equal_the_default(self):
-        for item in ("O1", "O6"):
+    def test_options_a_for_o6_equal_the_default(self):
+        for item in ("O6",):
             for d in w.ITEM_DIALS[item]:
                 a, base = w.solve(d, opt(item, "a")), w.solve(d)
                 self.assertEqual((a.lo, a.hi), (base.lo, base.hi), (item, d))
@@ -539,8 +587,11 @@ class Report(unittest.TestCase):
             self.assertIn(f"### {d} ", text)
         for b in w.BOUNDS:
             self.assertIn(b.id, text)
-        for s in ("Run 1 to run 2", "joint A2 window", "Owner items", "Strict windows", "Open questions", "v1.4"):
+        for s in ("Run 1 to run 2", "Run 2 to run 3", "Run 3 to run 4", "Run 4 to run 5", "natural-accumulation check", "Owner items",
+                  "Strict windows", "Open questions", "v1.4", "A2 ONE-SIDED"):
             self.assertIn(s, text)
+        self.assertNotIn("f_cast_ref |", text)         # the dead input is not listed
+        self.assertNotIn("| M_ore |", text)
         for f in ("F1.", "F2.", "F3.", "F4.", "F5.", "F6.", "F7.", "F8.", "F9."):
             self.assertIn(f, text)
         self.assertNotIn("IR5 clamped", text.replace("'IR5 clamped'", ""))

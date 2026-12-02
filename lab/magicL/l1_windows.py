@@ -1,4 +1,4 @@
-"""M-Lab 1 window solver for the Bucket A dials of the Level 1 target sheet v1.4 (run 2).
+"""M-Lab 1 window solver for the Bucket A dials of the Level 1 target sheet v1.5 (run 5, frozen).
 
 Source of the method: references/mark_1_reply_11.md section 2 and docs/magic-level1-sheet.md
 section 7.  Each Bucket A dial is bounded from one side by human-scale usability (the cases
@@ -10,8 +10,8 @@ window span a factor of 2 to 10.
 Rules kept here (owner rules, 2026-12-02):
   * A bound is an explicit inequality in physical units.  The inputs it uses are read through
     Ctx.v(name), so the list of inputs and the weakest provenance of each bound are recorded by
-    the code, not typed by hand.  A bound that reads another dial's edge (the joint A2 window)
-    takes the status of the edge it reads.
+    the code, not typed by hand.  A bound that reads another dial's edge takes the status of the
+    edge it reads.
   * Every input has a source or is marked U (unverified).  ASM marks a value the sheet itself
     declared ASSUMED (and every value an owner option supplies).  A bound that needs a decision
     nobody has made is OPEN: it carries the question, may carry a sensitivity table, and never
@@ -21,8 +21,13 @@ Rules kept here (owner rules, 2026-12-02):
   * Nothing is tuned to open a window.  Where an owner item changes a window, the window is shown
     under each option (OPTIONS below); the default is the sheet's own ASSUMED default.
 
-Run 2 changes against run 1 (sheet v1.1): see CHANGES at the end of this docstring block and the
-section "Run 1 to run 2" of the report.
+History: the report keeps "Run 1 to run 2", "Run 2 to run 3", "Run 3 to run 4" and "Run 4 to run 5" (sections 0.1 to 0.4).
+Run 4 (owner decision O1, 2026-12-02): A2 is ONE-SIDED.  The tonne-ore product edge (e_1 r M_ore <= E_bolt)
+is gone as a window edge; C146 is met by "no runaway" and by an informational natural-accumulation check
+(bolt pump x strike rate x retention against e_cap x M).  The owner picks e_1 = 4e5 J/kg, r = 4.
+Run 5 (owner decisions O2, O3, O4, 2026-12-02): O3 settled (c), so t_burst = 60 s is an input and A3 has the window
+[0.2, 0.9987] with the owner pick 0.45; O4 settled (d), so the dial A12 (f_k) is deleted; O2 settled (a), no dial change
+(A4p stays as a recorded G6-knife reference, retired by O2).  Nothing is tuned.
 
 Run:  python l1_windows.py [--out PATH]   (writes the report; default lab/results/magicL/M1/report.md)
 """
@@ -74,12 +79,17 @@ def _inp(name, value, unit, status, source):
 _inp("dx", 0.05, "m", SRC, "level1 sheet, Grid")
 _inp("dt", 0.025, "s", SRC, "level1 sheet, Grid")
 _inp("m5_ticks", 40, "ticks", ASM, "level1 sheet section 8: slow cadence 40 ticks, ASSUMED (notes 8)")
-# A2: stores (gem class, sizes: owner item O1)
+# A2: stores (gem class; owner item O1 is settled)
 _inp("E_spark_min", 1.0e3, "J", SRC, "reply 11 section 2 ('spark costs kJ-100 kJ'); sheet A2")
 _inp("E_spark_max", 1.0e5, "J", SRC, "reply 11 section 2; sheet A2")
-_inp("m_gem", 0.1, "kg", ASM, "sheet A2: 1 kJ spark, 0.1 kg gem, ASM (owner item O1)")
-_inp("M_ore", 1.0e3, "kg", ASM, "sheet A2: 1e3 kg ore, ASM (owner item O1)")
-_inp("E_G4_bolt", 1.0e9, "J", SRC, "reply 11 section 2 ('1 GJ lightning bolt'); sheet A2 and G4")
+_inp("m_gem", 0.1, "kg", ASM, "sheet A2: 1 kJ spark, 0.1 kg gem, ASM")
+_inp("E_G4_bolt", 1.0e9, "J", SRC, "reply 11 section 2 ('1 GJ lightning bolt'); sheet A1 pump edge and G4")
+# owner decision O1 (settled 2026-12-02, docs/magic-science.md): the pick, and the natural-accumulation inputs
+_inp("e1_pick", 4.0e5, "J/kg", ASM, "owner O1 (settled 2026-12-02): e_1 = 4e5 J/kg")
+_inp("r_pick", 4.0, "1", ASM, "owner O1: r = e_cap/e_1 = 4 (a store cracks at s = 2)")
+_inp("E_pump_O5b", 1.0e5, "J", ASM, "O5(b): a 1 GJ bolt pumps at most 100 kJ into the magic field; O1 assumes it")
+_inp("strike_rate_yr", 5.0, "1/yr", U, "about 5 strikes a year on a peak (u), main-session figure in magic-science O1")
+_inp("tau0_s", 1.0e-9, "s", U, "Neel-Arrhenius attempt time about 1e-9 s (u), magic-science O1")
 _inp("G6_factor", 2.0, "1", SRC, "G6: a phenomenon must hold over a factor of 2-10 in its parameters (docs/magic-science.md G6)")
 # wood ignition by contact (A2 lower, case 'a contact gem lights wood within seconds')
 _inp("t_ignite", 10.0, "s", U, "'within seconds' read as at most 10 s")
@@ -100,7 +110,8 @@ _inp("rho_gem", 3.0e3, "kg/m3", U, "notes 3: gem-class density (u)")
 _inp("Ms_gem", 5.0e5, "A/m", U, "notes 3: M_s like magnetite (u)")
 _inp("N_demag", 1.0 / 3.0, "1", ASM, "sheet T5: N_d = 1/3 (ASSUMED)")
 _inp("M_lava_mag", 5.0e7, "kg", U, "one small flow: 1e6 m3 x 2.7e3 kg/m3 x 2% magnetite (u); order of magnitude only")
-# A3: body (burst time: owner item O3)
+# A3: body (burst time: owner item O3 is settled)
+_inp("t_burst", 60.0, "s", ASM, "owner O3 (settled 2026-12-02): a 30 kJ burst from the body alone may take up to about 60 s")
 _inp("E_burst", 3.0e4, "J", SRC, "Q12 in docs/magic-design.md: thrown-rock scale, about 30 kJ burst")
 _inp("P_peak_max", 2.5e3, "W", U, "sheet B2: 1-2.5 kW peak for seconds (u)")
 _inp("P_peak_min", 1.0e3, "W", U, "sheet B2")
@@ -110,13 +121,11 @@ _inp("m_body", 70.0, "kg", SRC, "Q6 (70 kg body)")
 _inp("c_body", 3.5e3, "J/(kg K)", U, "docs/magic-design.md 2.5, (u)")
 # A1 / A7: weak link (lightning pump: owner item O5)
 _inp("leak_max", 1.0e-3, "1", ASM, "sheet A1: leak <= 1e-3, ASSUMED at the C189 scale")
-_inp("k_x_quote", 1.0e-2, "1", ASM, "sheet A1 quotes g_M <= 6.3 at k_x = 1e-2 (the R6.1 value; not a pick)")
 _inp("g_M_ref", 1.0, "1", ASM, "reference point g_M = 1 (alpha_M = alpha_EM) for the k_x and ring edges; the sheet picks A7 at g_M = 1")
 _inp("theta_compass", math.radians(0.5), "rad", U, "a visible compass twitch of 0.5 degree (u)")
 _inp("V_cast", 1.0, "m3", U, "volume over which a strong casting's field energy sits (u)")
 # A4, A5 (casting band, hum, light-like: owner item O6; default = option (a))
 _inp("f_hum", 100.0, "Hz", ASM, "sheet A4: hum 100 Hz, ASSUMED (O6)")
-_inp("f_cast_ref", 1.0e8, "Hz", ASM, "sheet A4: reference casting frequency 100 MHz, ASSUMED (O6, band centre)")
 _inp("f_band_top", 1.0e9, "Hz", ASM, "sheet A5: casting band top 1 GHz, ASSUMED (O6)")
 _inp("f_band_bot", 1.0e6, "Hz", ASM, "sheet O6(a): band 1 MHz to 1 GHz, ASSUMED")
 _inp("beta_ll", 0.99, "1", ASM, "sheet A4: light-like means v_g >= 0.99 c, ASSUMED (O6)")
@@ -137,7 +146,7 @@ _inp("T_crust", 275.0, "K", U, "notes 6: deep crust 275 K (u)")
 _inp("T_sun_core", 1.5e7, "K", U, "notes 6: sun's core 1.5e7 K (u)")
 _inp("T_room", 300.0, "K", SRC, "B6 uses 300 K")
 # A9 retention
-_inp("n_ret_lo", 40.0, "kT", SRC, "case C151, sheet A9: retention over 40-43 kT")
+_inp("n_ret_lo", 40.0, "kT", SRC, "case C151, sheet A9: retention over 40-43 kT (also the retention barrier of the O1 check)")
 _inp("n_ret_hi", 43.0, "kT", SRC, "case C151, sheet A9")
 # A10
 _inp("lambda_cells_max", 1.0, "cells", ASM, "sheet A10: lambda_L <= dx, ASM (R0 T10 asks only for sharp borders)")
@@ -162,19 +171,6 @@ class Option:
 
 
 OPTIONS: List[Option] = [
-    Option("O1", "a", "0.1 kg gem, 1e3 kg ore (sheet default)",
-           (_o("m_gem", 0.1, "kg", "O1(a)"), _o("M_ore", 1.0e3, "kg", "O1(a)")),
-           (("A2e", 3.7e4), ("A2r", 7.4), ("A2p", 2.7e5)), True),
-    Option("O1", "b", "1 kg gem, 1e3 kg ore",
-           (_o("m_gem", 1.0, "kg", "O1(b)"), _o("M_ore", 1.0e3, "kg", "O1(b)")),
-           (("A2e", 7.9e3), ("A2r", 16.0), ("A2p", 1.3e5))),
-    Option("O1", "c", "chemical-like e_1 = 1e6 J/kg (Q14 option 1), 0.1 kg gem, ore 125 kg (the sheet's own ore cap)",
-           (_o("m_gem", 0.1, "kg", "O1(c)"), _o("M_ore", 125.0, "kg", "O1(c): ore deposits under 125 kg (notes 9)"),
-            _o("e1_pin", 1.0e6, "J/kg", "O1(c): e_1 = 1e6 J/kg (Q14 option 1)")),
-           (("A2e", 1.0e6), ("A2r", 4.0))),
-    Option("O3", "a", "burst about 10 s", (_o("t_burst", 10.0, "s", "O3(a)"),)),
-    Option("O3", "b", "burst about 30 s", (_o("t_burst", 30.0, "s", "O3(b)"),), (), True),
-    Option("O3", "c", "burst about 60 s", (_o("t_burst", 60.0, "s", "O3(c)"),)),
     Option("O5", "a", "bolt pumps under 1 kJ (k_x g_M <= 1e-3)", (_o("E_allow", 1.0e3, "J", "O5(a)"),),
            (("A7", 3.0e-5),)),
     Option("O5", "b", "bolt pumps under 100 kJ (k_x g_M <= 1e-2)", (_o("E_allow", 1.0e5, "J", "O5(b)"),),
@@ -182,27 +178,34 @@ OPTIONS: List[Option] = [
     Option("O5", "c", "bolt pumps under 10 MJ (k_x g_M <= 0.1)", (_o("E_allow", 1.0e7, "J", "O5(c)"),),
            (("A7", 3.0e-4),)),
     Option("O6", "a", "band 1 MHz to 1 GHz, hum 100 Hz, light-like 0.99 c",
-           (_o("f_hum", 100.0, "Hz", "O6(a)"), _o("f_cast_ref", 1.0e8, "Hz", "O6(a)"),
+           (_o("f_hum", 100.0, "Hz", "O6(a)"),
             _o("f_band_top", 1.0e9, "Hz", "O6(a)"), _o("f_band_bot", 1.0e6, "Hz", "O6(a)"),
             _o("beta_ll", 0.99, "1", "O6(a)")),
-           (("A4", 3.7e-4), ("A5", 1.0e11)), True),
+           (("A4", 3.8e-3), ("A5", 1.0e11)), True),
     Option("O6", "b", "band 1 kHz to 1 MHz, hum 100 Hz, light-like 0.9 c",
-           (_o("f_hum", 100.0, "Hz", "O6(b)"), _o("f_cast_ref", 1.0e5, "Hz", "O6(b)"),
+           (_o("f_hum", 100.0, "Hz", "O6(b)"),
             _o("f_band_top", 1.0e6, "Hz", "O6(b)"), _o("f_band_bot", 1.0e3, "Hz", "O6(b)"),
             _o("beta_ll", 0.9, "1", "O6(b)")),
-           (("A4", 0.021), ("A5", 3.4e9))),
+           (("A4", 0.21), ("A5", 3.4e9))),
     Option("O6", "c", "band 1 to 100 GHz, hum 100 Hz, light-like 0.999 c",
-           (_o("f_hum", 100.0, "Hz", "O6(c)"), _o("f_cast_ref", 1.0e10, "Hz", "O6(c)"),
+           (_o("f_hum", 100.0, "Hz", "O6(c)"),
             _o("f_band_top", 1.0e11, "Hz", "O6(c)"), _o("f_band_bot", 1.0e9, "Hz", "O6(c)"),
             _o("beta_ll", 0.999, "1", "O6(c)")),
-           (("A4", 2.1e-5), ("A5", 1.1e12))),
+           (("A4", 6.7e-5), ("A5", 1.1e12))),
 ]
 # dials each owner item changes
-ITEM_DIALS = {"O1": ["A2e", "A2r", "A2p"], "O3": ["A3"], "O5": ["A7"], "O6": ["A4", "A5"]}
-ITEM_TITLE = {"O1": "gem class and sizes (A2)", "O3": "burst time (A3)", "O5": "lightning pump (A7, A1)",
+ITEM_DIALS = {"O5": ["A7"], "O6": ["A4", "A5"]}
+ITEM_TITLE = {"O5": "lightning pump (A7, A1)",
               "O6": "casting band, hum, light-like speed (A4, A5)"}
-# the sheet's picks at its defaults (O1(a), O5(b), O6(a)); values as written in the sheet
-SHEET_DEFAULT_PICKS = {"A2e": 3.7e4, "A2r": 7.4, "A2p": 2.7e5, "A4": 3.7e-4, "A5": 1.0e11, "A7": 1.0e-4}
+# settled owner items: no options any more, the pick is an input
+SETTLED = {"O1": "gem energy class: e_1 = 4e5 J/kg, r = 4, no cap on ore deposits (2026-12-02)",
+           "O2": "slow bolts: option (a), no solver dial changes; A4p stays a recorded G6-knife reference (2026-12-02)",
+           "O3": "body burst time: option (c), a 30 kJ burst may take about 60 s, so A3 [0.2, 0.9987], pick 0.45 (2026-12-02)",
+           "O4": "cracked store: option (d), no dial; a crack dumps the whole store energy as heat, A12 is deleted (2026-12-02)"}
+# dials that are one-sided by decision, not by a missing number (A2: lower edges only, O1)
+ONE_SIDED_BY_DECISION = {"A2e": "O1", "A2r": "O1"}
+# the sheet's picks at its defaults (O1 to O4 settled, O5(b), O6(a)); values as written in the sheet
+SHEET_DEFAULT_PICKS = {"A2e": 4.0e5, "A2r": 4.0, "A3": 0.45, "A4": 3.8e-3, "A5": 1.0e11, "A7": 1.0e-4}
 
 
 def option_overrides(item: str, key: str) -> Dict[str, Inp]:
@@ -445,17 +448,17 @@ _dial("A1", "g_M = q_M/e (alpha_M = alpha_EM g_M^2)", "1",
       "A1: ring-up 0.2-1 s [use]; leak [A2]; pump [G4]; pick none")
 
 
-def _a1_u1(c):
-    # speed leak k_x^2 g_M^4 / (16 pi^2) <= leak_max at the sheet's quoted k_x
-    return math.sqrt(4.0 * math.pi * math.sqrt(c.v("leak_max")) / c.v("k_x_quote"))
+def _a1_leak_coeff(c):
+    # speed leak k_x^2 g_M^4 / (16 pi^2) <= leak_max  =>  g_M <= K / sqrt(k_x), K = sqrt(4 pi sqrt(leak_max)) = 0.63
+    return math.sqrt(4.0 * math.pi * math.sqrt(c.v("leak_max")))
 
 
 def _a1_sens(c):
-    leak = c.v("leak_max")
+    K = _a1_leak_coeff(c)
     rows = []
-    for label, k in (("sheet quote", c.v("k_x_quote")), ("O5(a) pick", 3.0e-5), ("O5(b) pick", 1.0e-4),
+    for label, k in (("O5(a) pick", 3.0e-5), ("O5(b) pick", 1.0e-4),
                      ("O5(c) pick", 3.0e-4), ("compass floor", 1.13e-6)):
-        g_leak = math.sqrt(4.0 * math.pi * math.sqrt(leak) / k)
+        g_leak = K / math.sqrt(k)
         row = [label, f"{k:.3g}", f"{g_leak:.3g}"]
         for E in (1.0e3, 1.0e5, 1.0e7):
             row.append(f"{math.sqrt(E / INPUTS['E_G4_bolt'].value) / k:.3g}")
@@ -464,8 +467,10 @@ def _a1_sens(c):
 
 
 _bound("A1.U1", "A1", "upper", "C189 scale, D6 (the light leak)", "[A2]",
-       "k_x^2 g_M^4 / (16 pi^2) <= leak_max at the sheet's quoted k_x: g_M <= sqrt(4 pi sqrt(leak_max) / k_x)",
-       "sheet A1 (6.3), T3; leak threshold ASSUMED (C189 scale)", _a1_u1, sens=_a1_sens)
+       "k_x^2 g_M^4 / (16 pi^2) <= leak_max: g_M <= 0.63 / sqrt(k_x); a number only at a k_x pick (O5: 115, 63, 36)",
+       "sheet A1 (v1.5: 0.63/sqrt(k_x) at each O5 pick), T3; leak threshold ASSUMED (C189 scale)", lambda c: None,
+       open_q="A7/O5: the edge reads the k_x pick; the sheet reports it as g_M <= 0.63/sqrt(k_x) at 3e-5, 1e-4, 3e-4 "
+              "(115, 63, 36), not at one k_x (sensitivity table).", sens=_a1_sens)
 _bound("A1.U2", "A1", "upper", "C146, G4: no runaway in a lightning bolt (owner item O5)", "[G4]",
        "the pump k_x^2 g_M^2 E_bolt <= E_allow bounds the product eps_x = k_x g_M, so it reaches g_M only through "
        "the k_x pick: g_M <= sqrt(E_allow/E_bolt) / k_x (table)",
@@ -478,11 +483,13 @@ _bound("A1.L1", "A1", "lower", "C183, C169 (ring-up 0.2-1 s)", "[use]",
        open_q="OQ15: the brain's source normalisation p_ref (Q2.1 gives the order only); the casting band is now "
               "the ASSUMED default of O6 but p_ref is still open.")
 
-# ---- A2 e_1, r = e_cap/e_1: one joint window under e_1 r M_ore <= E_bolt (C146) -----------------
+# ---- A2 e_1, r = e_cap/e_1: ONE-SIDED by owner decision O1 (run 4) ----------------------------
+# Lower edges only.  The tonne-ore product edge e_1 r M_ore <= E_bolt is gone (O1): a crack releases at most
+# the energy pumped in, and one bolt pumps at most 100 kJ (O5(b)).  C146 is met by "no runaway" and by the
+# informational natural-accumulation check (natural_accumulation below), not by a window edge.
 _dial("A2e", "e_1 (J/kg), store energy per kg at s = 1", "J/kg",
-      "A2 joint: e_1 >= E_spark/m_gem [use]; e_1 r M_ore <= E_bolt [G4]")
-_dial("A2r", "r = e_cap / e_1 (cracking ratio)", "1", "A2 joint: r >= 2 [use, G6]; e_1 r M_ore <= E_bolt [G4]")
-_dial("A2p", "e_cap = e_1 r (J/kg), the product", "J/kg", "A2 joint: the product e_1 r (derived coordinate)")
+      "A2 one-sided: e_1 >= E_spark/m_gem [use]; no upper edge (O1); pick 4e5")
+_dial("A2r", "r = e_cap / e_1 (cracking ratio)", "1", "A2 one-sided: r >= 2 [use, G6]; no upper edge (O1); pick 4")
 
 _bound("A2e.L1", "A2e", "lower", "reply 11 section 2 (a spark costs kJ to 100 kJ)", "[use]",
        "a held gem of at most m_gem holds a 1 kJ spark at s = 1: e_1 >= E_spark_min / m_gem",
@@ -502,95 +509,64 @@ _bound("A2e.L2", "A2e", "lower", "reply 11 section 2 (a contact gem lights wood 
        "heat delivered by contact in t_ignite at the ignition flux q = dT sqrt(pi k rho c / (4 t)): "
        "e_1 m_gem f_transfer >= q A t  (weaker than A2e.L1, shown so the case is not lost)",
        "thermal-slab ignition time (Carslaw and Jaeger; Babrauskas, Ignition Handbook), wood properties (u)", _wood)
-_bound("A2e.P1", "A2e", "lower", "owner item O1(c): e_1 pinned to a chemical-like value", "[option]",
-       "e_1 >= e1_pin (only when an option pins e_1)", "O1(c), Q14 option 1", lambda c: c.opt("e1_pin"),
-       open_q="(inactive unless owner option O1(c) pins e_1)")
-_bound("A2e.P2", "A2e", "upper", "owner item O1(c): e_1 pinned to a chemical-like value", "[option]",
-       "e_1 <= e1_pin (only when an option pins e_1)", "O1(c), Q14 option 1", lambda c: c.opt("e1_pin"),
-       open_q="(inactive unless owner option O1(c) pins e_1)")
-_bound("A2e.U1", "A2e", "upper", "C146, G4: no planet-scale bomb from an ore body", "[G4]",
-       "the joint product e_1 r M_ore <= E_bolt at the lowest r: e_1 <= E_bolt / (M_ore r_lo)",
-       "sheet A2 (e_1 r <= 1e6 J/kg at 1 GJ, 1e3 kg ore); IR6",
-       lambda c: (c.v("E_G4_bolt") / (c.v("M_ore") * c.lo("A2r"))) if c.lo("A2r") else None)
 _bound("A2r.L1", "A2r", "lower", "G6, sheet T5 (e_cap >= e_1), IR6", "[use, G6]",
        "cracking is not a knife edge at full alignment: s_crack^2 = r >= G6 factor (2)",
        "G6; sheet T5", lambda c: c.v("G6_factor"))
-_bound("A2r.U1", "A2r", "upper", "C146, G4: no planet-scale bomb from an ore body", "[G4]",
-       "the joint product at the lowest e_1: r <= E_bolt / (M_ore e_1_lo)",
-       "sheet A2; IR6",
-       lambda c: (c.v("E_G4_bolt") / (c.v("M_ore") * c.lo("A2e"))) if c.lo("A2e") else None)
-_bound("A2p.L1", "A2p", "lower", "derived: the corner of the two floors", "derived",
-       "e_1 r >= e_1_lo r_lo", "A2e.L1, A2r.L1",
-       lambda c: (c.lo("A2e") * c.lo("A2r")) if (c.lo("A2e") and c.lo("A2r")) else None)
-_bound("A2p.U1", "A2p", "upper", "C146, G4: the whole store e_cap M_ore stays under one bolt", "[G4]",
-       "e_1 r M_ore <= E_bolt: e_cap <= E_bolt / M_ore",
-       "sheet A2; C146", lambda c: c.v("E_G4_bolt") / c.v("M_ore"))
-
-
 # no IR5 bounds: IR5 v1.4 is signed and saturating, |s_*| <= 1 at every T (check_store_law), so the three
 # bounds of run 1 that existed only because s_* was unbounded (A2e.U2, A2r.U2, A2r.L2) have no counterpart.
 
-def joint_a2(overrides: Optional[Dict[str, Inp]] = None, sheet_pick: Optional[Tuple[float, float]] = None) -> dict:
-    """The joint A2 window as a region.  Constraints e_1 >= e_lo, r >= r_lo, e_1 r <= P.  In log
-    coordinates it is a right triangle with legs ln S, S = P / (e_lo r_lo).  Equal margin m on the three
-    edges: m^3 = S, the centroid of that triangle (notes 5).  With e_1 pinned (O1(c)) it is a segment."""
+def a2_owner(overrides: Optional[Dict[str, Inp]] = None) -> dict:
+    """The owner's O1 pick against the two lower edges (A2 has no upper edge).  Information about
+    the gem at the pick: Q12 bursts held (E_burst = 30 kJ), energy at s = 1 and at the crack."""
     ctx = Ctx(overrides)
-    e_lo, r_lo, P = ctx.lo("A2e"), ctx.lo("A2r"), ctx.hi("A2p")
-    e_pin = ctx.opt("e1_pin")
-    out = {"e_lo": e_lo, "r_lo": r_lo, "P": P, "e_pin": e_pin}
-    S = P / (e_lo * r_lo)
-    out["S"] = S
-    out["nonempty"] = S >= 1.0 if e_pin is None else (e_pin * r_lo <= P and e_pin >= e_lo)
-    if e_pin is None:
-        out["e_hi"], out["r_hi"] = P / r_lo, P / e_lo
-        out["log_area"] = 0.5 * math.log(S) ** 2 if S > 1 else 0.0
-        m = S ** (1.0 / 3.0)
-        out["m"] = m
-        out["pick"] = (m * e_lo, m * r_lo)
-        # slices through the pick: the one-dial windows the dial sees when the other sits at its pick
-        e_p, r_p = out["pick"]
-        out["slice_e"] = (e_lo, P / r_p)
-        out["slice_r"] = (r_lo, P / e_p)
-    else:
-        out["e_hi"] = out["e_lo_eff"] = e_pin
-        out["r_hi"] = P / e_pin
-        out["log_area"] = 0.0
-        if out["nonempty"] and out["r_hi"] > r_lo:
-            r_p = math.sqrt(r_lo * out["r_hi"])
-        else:
-            r_p = None
-        out["pick"] = (e_pin, r_p) if r_p else None
-        out["m"] = math.sqrt(out["r_hi"] / r_lo) if out["nonempty"] else None
-        out["slice_e"] = (e_pin, e_pin)
-        out["slice_r"] = (r_lo, out["r_hi"])
-    g6 = ctx.v("G6_factor")
-    out["g6"] = g6
-    out["margin2_edges"] = (g6 * e_lo, g6 * r_lo, P / g6)
-    out["margin2_nonempty"] = (g6 * e_lo * g6 * r_lo) <= P / g6
-    if out["pick"] and out["pick"][1]:
-        e_p, r_p = out["pick"]
-        out["margins"] = (e_p / e_lo, r_p / r_lo, P / (e_p * r_p))
-    if sheet_pick:
-        e_s, r_s = sheet_pick
-        out["sheet_pick"] = sheet_pick
-        out["sheet_margins"] = (e_s / e_lo, r_s / r_lo, P / (e_s * r_s))
-        out["sheet_inside"] = (e_s >= e_lo and r_s >= r_lo and e_s * r_s <= P)
-        out["sheet_e_cap"] = e_s * r_s
-        out["sheet_energy_J"] = e_s * ctx.v("m_gem")
-    return out
+    e_lo, r_lo = ctx.lo("A2e"), ctx.lo("A2r")
+    e1, r = ctx.v("e1_pick"), ctx.v("r_pick")
+    mg, Eb = ctx.v("m_gem"), ctx.v("E_burst")
+    e_cap = e1 * r
+    return {"e_lo": e_lo, "r_lo": r_lo, "e1": e1, "r": r, "e_cap": e_cap,
+            "margin_e": e1 / e_lo, "margin_r": r / r_lo,
+            "inside": bool(e1 >= e_lo and r >= r_lo),
+            "gem_full_J": e1 * mg, "gem_crack_J": e_cap * mg,
+            "bursts_full": e1 * mg / Eb, "bursts_crack": e_cap * mg / Eb,
+            "tnt_ratio": 4.6e6 / e1, "wood_ratio": 1.6e7 / e1}
 
 
-def margin_cube(m_gem, M_ore, E_spark=None, E_bolt=None, r_lo=None):
-    """m^3 = E_bolt m_gem / (M_ore E_spark r_lo): the equal-margin factor of the joint window."""
-    E_spark = INPUTS["E_spark_min"].value if E_spark is None else E_spark
-    E_bolt = INPUTS["E_G4_bolt"].value if E_bolt is None else E_bolt
-    r_lo = INPUTS["G6_factor"].value if r_lo is None else r_lo
-    return E_bolt * m_gem / (M_ore * E_spark * r_lo)
+YEAR_S = 365.25 * 86400.0
+ORE_SIZES_KG = (1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1.0e3, 3.0e3, 1.0e4)
+
+
+def retention_times_s() -> Tuple[float, float]:
+    """Neel-Arrhenius retention tau = tau_0 exp(E_b/kT) at the 40 and 43 kT ends of C151 (sheet A9)."""
+    t0 = INPUTS["tau0_s"].value
+    return (t0 * math.exp(INPUTS["n_ret_lo"].value), t0 * math.exp(INPUTS["n_ret_hi"].value))
+
+
+def natural_accumulation(sizes=ORE_SIZES_KG) -> dict:
+    """INFORMATION, not an edge (owner O1, reply 12).  A peak struck `strike_rate_yr` times a year, each strike
+    pumping E_pump_O5b (O5(b), 100 kJ) into the struck deposit, with retention tau: the stored energy that can
+    build up is at most E rate tau (a steady state of pump against leak; no decay would give more).  Against the
+    crack energy e_cap M of a deposit of mass M.  A deposit can crack naturally only if e_cap M < E rate tau.
+    The crossover mass M* = E rate tau / e_cap is the LARGEST deposit that can ever crack; smaller deposits crack
+    sooner (time to crack t = -tau ln(1 - e_cap M / (E rate tau)), None if never)."""
+    I = INPUTS
+    E, rate = I["E_pump_O5b"].value, I["strike_rate_yr"].value / YEAR_S
+    e1, e_cap = I["e1_pick"].value, I["e1_pick"].value * I["r_pick"].value
+    taus = retention_times_s()
+    acc = tuple(E * rate * t for t in taus)
+    rows = []
+    for M in sizes:
+        crack = e_cap * M
+        tc = tuple((-t * math.log(1.0 - crack / a) / YEAR_S) if crack < a else None for t, a in zip(taus, acc))
+        rows.append({"M": M, "crack_J": crack, "acc_lo": acc[0], "acc_hi": acc[1],
+                     "ratio_lo": crack / acc[0], "ratio_hi": crack / acc[1],
+                     "t_crack_yr": tc, "s_one_strike": math.sqrt(E / (M * e1))})
+    return {"rows": rows, "tau_yr": tuple(t / YEAR_S for t in taus), "acc_J": acc,
+            "M_cross": tuple(a / e_cap for a in acc), "M_one_strike": E / e_cap, "e_cap": e_cap}
 
 
 # ---- A3 eta_b -----------------------------------------------------------------------------
 _dial("A3", "eta_b (field watts per fuel watt at sigma = 1)", "1",
-      "A3: 30 kJ burst [use] (O3) / no fireball from a body [A2]; pick none", log=False)
+      "A3: 30 kJ burst [use] (O3 settled) / no fireball from a body [A2]; owner pick 0.45", log=False)
 
 
 def _burst_sens(c):
@@ -605,11 +581,10 @@ def _burst_sens(c):
 
 
 _bound("A3.L1", "A3", "lower", "Q12, C26: the body alone delivers a thrown-rock burst", "[use]",
-       "eta_b P_peak t_burst >= E_burst (30 kJ of field energy within the burst), P_peak 2.5 kW: "
+       "eta_b P_peak t_burst >= E_burst (30 kJ of field energy within the burst, t_burst = 60 s by O3), P_peak 2.5 kW: "
        "eta_b >= E_burst / (P_peak t_burst)",
        "docs/magic-design.md Q12 and 2.5; sheet B2",
-       lambda c: (c.v("E_burst") / (c.v("P_peak_max") * c.opt("t_burst"))) if c.opt("t_burst") else None,
-       open_q="O3: how long may a 30 kJ burst take?  Even eta = 1 at 2.5 kW needs 12 s.", sens=_burst_sens)
+       lambda c: c.v("E_burst") / (c.v("P_peak_max") * c.v("t_burst")), sens=_burst_sens)
 _bound("A3.U1", "A3", "upper", "C26, Q6: a body alone is not a fireball", "[A2]",
        "field energy a body delivers before its waste reaches the heat cap, eta/(1-eta) Q_body_max, stays below "
        "a fireball: eta <= E_fireball / (E_fireball + Q_body_max)",
@@ -617,7 +592,7 @@ _bound("A3.U1", "A3", "upper", "C26, Q6: a body alone is not a fireball", "[A2]"
        lambda c: c.v("E_fireball") / (c.v("E_fireball") + c.v("Q_body_max")))
 
 # ---- A4 air cutoff -------------------------------------------------------------------------
-_dial("A4", "x = omega_0,air / omega_cast (default air)", "1",
+_dial("A4", "x = omega_0,air / omega_bot (default air; omega_bot = band bottom)", "1",
       "A4: hum stays near field [use] / casting is light-like [use] (O6)")
 
 
@@ -625,19 +600,19 @@ def _llike_sens(c):
     rows = []
     for f in (0.5, 0.9, 0.99, 0.999):
         rows.append((f"{f:g} c", f"{math.sqrt(1 - f * f):.4g}"))
-    return ("lowest group speed called 'light-like'", "x_max = omega_0 / omega_cast"), rows
+    return ("lowest group speed called 'light-like'", "x_max = omega_0 / omega_bot"), rows
 
 
 _bound("A4.L1", "A4", "lower", "C188: a very low-frequency ward hum stays near field in default air", "[use]",
-       "omega_hum <= omega_0: x >= f_hum / f_cast_ref", "sheet A4 (1e-6); packets with omega <= omega_0 are evanescent",
-       lambda c: c.v("f_hum") / c.v("f_cast_ref"))
+       "omega_hum <= omega_0: x >= f_hum / f_bot", "sheet A4 v1.5 (1e-4 at O6(a)); packets with omega <= omega_0 are evanescent",
+       lambda c: c.v("f_hum") / c.v("f_band_bot"))
 _bound("A4.U1", "A4", "upper", "C185, Q4.2: typical casting is light-like in air", "[use]",
-       "v_g = c sqrt(1 - x^2) >= beta_ll c: x <= sqrt(1 - beta_ll^2)",
-       "sheet A4 (0.14 at 0.99 c); sheet section 2 dispersion", lambda c: math.sqrt(1.0 - c.v("beta_ll") ** 2),
+       "v_g = c sqrt(1 - x^2) >= beta_ll c at the band bottom: x <= sqrt(1 - beta_ll^2)",
+       "sheet A4 v1.5 (0.14 at 0.99 c); sheet section 2 dispersion", lambda c: math.sqrt(1.0 - c.v("beta_ll") ** 2),
        sens=_llike_sens)
 
 _dial("A4p", "delta = 1 - omega_0/omega of a slow-air pack pulse (O2 knife check, not a sheet dial)", "1",
-      "O2: the cutoff route to crawling bolts; the sheet calls it a G6 knife")
+      "O2 (settled (a), retired): the cutoff route to crawling bolts; the sheet calls it a G6 knife; kept as a reference")
 _bound("A4p.U1", "A4p", "upper", "C187 (tens of m/s), N27", "[use]",
        "v_g = c sqrt(delta (2 - delta)) <= v_pack_hi: delta <= delta(v_pack_hi) (a larger delta is faster)",
        "sheet section 2 pulse kinematics (n = 1 in air)", lambda c: _delta_of_v(c.v("v_pack_hi")))
@@ -822,31 +797,6 @@ _bound("A11.U1", "A11", "upper", "any case that needs a fast border to settle", 
        "tau_relax <= the settling time a case demands", "sheet A11", lambda c: None,
        open_q="W11: no case gives a settling time for borders, tangles or conduction.")
 
-# ---- A12 f_k ------------------------------------------------------------------------------
-_dial("A12", "f_k (fraction of a crack's energy that moves fragments)", "1",
-      "A12: a cracked gem is felt [use] (O4) / f_k <= 1, violence cap OPEN [G4]", log=False)
-
-
-def _fk_sens(c):
-    e_cap = joint_a2()["pick"][0] * joint_a2()["pick"][1]
-    rows = []
-    for f in (0.1, 0.3, 0.5, 1.0):
-        rows.append((f"{f:g}", f"{f * e_cap:.3g}", f"{math.sqrt(2.0 * f * e_cap):.0f}"))
-    return ("f_k", f"fragment energy per kg at the A2(a) pick e_cap = {e_cap:.3g} J/kg",
-            "speed if all the mass moves, sqrt(2 f_k e_cap) m/s (u)"), rows
-
-
-_bound("A12.L1", "A12", "lower", "C150, Q14: a cracked gem is felt", "[use]",
-       "fragment speed sqrt(2 f_k e_cap) above a felt threshold", "sheet A12; owner item O4",
-       lambda c: None,
-       open_q="O4: how violent is a crack?  'Felt' has no number (options 0.1, 0.3, 0.5 to 1).", sens=_fk_sens)
-_bound("A12.U1", "A12", "upper", "f_k is a fraction", "[G4]", "f_k <= 1", "sheet A12, IR6 (L1: the rest is heat >= 0)",
-       lambda c: 1.0)
-_bound("A12.U2", "A12", "upper", "C150, Q14 'cracks': a violence cap", "[G4]",
-       "fragment energy below a violence cap", "sheet A12", lambda c: None,
-       open_q="O4: no violence cap is decided.")
-
-
 # --------------------------------------------------------------------------------------------
 # Derived checks and findings (each is arithmetic on the inputs above)
 # --------------------------------------------------------------------------------------------
@@ -858,12 +808,15 @@ def check_body_numbers():
             "eta_max": INPUTS["E_fireball"].value / (INPUTS["E_fireball"].value + Q)}
 
 
+ORE_REF_KG = 1.0e3     # one tonne of gem-class ore, only the reference row of check_store_law
+
+
 def check_store_law():
     """Sheet IR5 v1.4 and T5: signed, saturating, amplitude near T_c.  Numbers for magnetite (Bucket B) and
     the gem class at the A2 pick, at the planetary and the regional field.  Replaces run 1's F1."""
     I = INPUTS
     Tc, Bc0m = I["Tc_magnetite"].value, I["Bc0_magnetite"].value
-    e1g = joint_a2()["pick"][0]
+    e1g = I["e1_pick"].value
     Bc0g = 2.0 * e1g * I["rho_gem"].value / I["Ms_gem"].value
     mats = {
         "magnetite": dict(e1=I["e1_magnetite"].value, Ms=I["Ms_magnetite"].value, rho=I["rho_magnetite"].value, Bc0=Bc0m),
@@ -886,7 +839,7 @@ def check_store_law():
     lava_unlimited = I["e1_magnetite"].value * I["M_lava_mag"].value          # s = 1 on the whole flow
     lava_limited = next(r["J_per_kg"] for r in rows if r["material"] == "magnetite"
                         and r["field"].startswith("65")) * I["M_lava_mag"].value
-    ore_gem = max(r["J_per_kg"] for r in rows if r["material"].startswith("gem")) * I["M_ore"].value
+    ore_gem = max(r["J_per_kg"] for r in rows if r["material"].startswith("gem")) * ORE_REF_KG
     return {"rows": rows, "odd_residual": odd, "worst_abs_s": worst, "lava_s1_J": lava_unlimited,
             "lava_limited_J": lava_limited, "ore_gem_J": ore_gem, "Bc0_gem": Bc0g,
             "e_dm_magnetite": e_dm_per_kg(I["Ms_magnetite"].value, I["rho_magnetite"].value, Nd),
@@ -944,9 +897,8 @@ def check_a4_tuning():
 
 
 def check_a4_band_edges():
-    """Reading of A4 the sheet does not make: light-like must hold at the BOTTOM of the casting band, not only
-    at the reference frequency, and the hum must stay near field.  In absolute omega_0: window
-    [f_hum, f_band_bot sqrt(1 - beta^2)] (Hz).  Shown per O6 option; not a sheet dial."""
+    """Cross-check of the v1.5 A4 dial in absolute omega_0: window [f_hum, f_band_bot sqrt(1 - beta^2)] (Hz).
+    The sheet now reads the band bottom (run 2 F3), so this is the dial window times f_band_bot."""
     out = []
     for key in "abc":
         ov = option_overrides("O6", key)
@@ -956,25 +908,13 @@ def check_a4_band_edges():
         v, r, m = classify(lo, hi)
         w_sheet = solve("A4", ov)
         out.append({"key": key, "lo_Hz": lo, "hi_Hz": hi, "ratio": r, "verdict": v, "mid_Hz": m,
-                    "sheet_ratio": w_sheet.ratio, "x_ref_mid": (m / c.v("f_cast_ref")) if m else None})
+                    "sheet_ratio": w_sheet.ratio, "x_mid": w_sheet.geomid})
     return out
-
-
-def check_spark_range():
-    """Smallest gem mass for a spark of E_s at the joint window's floors (raw edges, A2r.L1 = 2): from m^3 >= 1,
-    m_gem >= M_ore E_s r_lo / E_bolt.  The sheet's A2 uses the 1 kJ end of 'a kJ to 100 kJ'."""
-    I = INPUTS
-    rows = []
-    for E in (1.0e3, 1.0e4, 1.0e5):
-        g_raw = I["M_ore"].value * E * I["G6_factor"].value / I["E_G4_bolt"].value
-        g_m2 = I["M_ore"].value * E * (I["G6_factor"].value ** 3) / I["E_G4_bolt"].value
-        rows.append((E, g_raw, g_m2))
-    return rows
 
 
 def check_other():
     """Side checks quoted in the report."""
-    n_max = C_LIGHT / 1.0e4        # N27 style ceiling, v_max = 1e4 m/s (u): dropped by the sheet, shown as a check
+    n_max = C_LIGHT / 1.0e4        # N28 style ceiling n <= c/v_e with v_e = 1e4 m/s (u): dropped by the sheet, shown as a check
     n_ticks = INPUTS["m5_ticks"].value * INPUTS["dt"].value
     return {"n_max": n_max, "cadence_s": n_ticks,
             "explicit_c_limit": INPUTS["dx"].value / (math.sqrt(3.0) * INPUTS["dt"].value)}
@@ -1002,20 +942,26 @@ def _table(header, rows):
 
 
 def _margins(w: Window, pick: Optional[float]):
-    if pick is None or w.lo is None or w.hi is None:
+    if pick is None or w.lo is None:
         return "-"
+    if w.hi is None:
+        return f"{pick / w.lo:.3g} / no upper edge"
     return f"{pick / w.lo:.3g} / {w.hi / pick:.3g}"
 
 
+# A4p is not a sheet dial: its "OK" (a factor of 98 in delta) must not be read as a usable window (finding F9).
+VERDICT_NOTE = {"A4p": "route is a G6 knife in spectral width (F9); retired by O2"}
+
+
+def _verdict(d: str, w: Window) -> str:
+    return w.verdict + (f" ({VERDICT_NOTE[d]})" if d in VERDICT_NOTE else "")
+
+
 def solver_pick(d: str, ov: Optional[Dict[str, Inp]], w: Window) -> Optional[float]:
-    """The solver's pick: the geometric middle of the window; for the three A2 coordinates the joint
-    equal-margin pick (a one-dial middle of a triangle is not a point inside it with equal margins)."""
-    if d in ("A2e", "A2r", "A2p"):
-        jo = joint_a2(ov)
-        pk = jo["pick"]
-        if not pk or not pk[1]:
-            return None
-        return {"A2e": pk[0], "A2r": pk[1], "A2p": pk[0] * pk[1]}[d]
+    """The solver's pick: the geometric middle of the window.  A2 is one-sided by owner decision (O1): its
+    pick is the owner's, an input, not a middle."""
+    if d in ONE_SIDED_BY_DECISION:
+        return Ctx(ov).v({"A2e": "e1_pick", "A2r": "r_pick"}[d])
     return w.geomid
 
 
@@ -1044,7 +990,7 @@ def build_report() -> str:
     strict = {d: solve(d, only_status=SRC) for d in DIALS}
     L: List[str] = []
     a = L.append
-    j = joint_a2(sheet_pick=(3.7e4, 7.4))
+    j = a2_owner()
     sl = check_store_law()
     gate = check_gate()
     a6 = check_a6_numbers()
@@ -1052,14 +998,13 @@ def build_report() -> str:
     a4b = check_a4_band_edges()
     bn = check_body_numbers()
     oth = check_other()
-    spark = check_spark_range()
+    nat = natural_accumulation()
 
-    a("# M-Lab 1 report: Bucket A windows (Level 1 target sheet v1.4, run 2)")
+    a("# M-Lab 1 report: Bucket A windows (Level 1 target sheet v1.5 frozen, run 5)")
     a("")
     a("Produced by `lab/magicL/l1_windows.py` (tests: `test_l1_windows.py`).  Every window below is arithmetic on the "
       "inputs listed at the end; nothing is fitted and no window is opened by choosing a number.  Method: reply 11 "
-      "section 2 and sheet section 7.  Sheet v1.4 is marked 'verification pending'; this run is part of that "
-      "verification.")
+      "section 2 and sheet section 7.  Run 4 applies owner decision O1: A2 is one-sided (lower edges only) and the tonne-ore edge is replaced by a natural-accumulation table.  Run 5 applies the owner decisions O2, O3, O4: A3 has the settled window [0.2, 0.9987] with the pick 0.45, and the dial A12 is deleted.  Runs 1 to 4 are kept as history in sections 0.1 to 0.4.")
     a("")
     a("**How to read it.**  A bound is a lower or an upper edge on the dial, an inequality in physical units.  Its "
       "status is the weakest status of the inputs it reads (an edge it reads from another dial counts): SRC (every "
@@ -1069,20 +1014,27 @@ def build_report() -> str:
       "verdict: OK is a factor of 10 or more, NARROW 2 to 10, KNIFE under 2, EMPTY means the edges cross, ONE-SIDED "
       "means an edge is OPEN so no pick exists.  The sheet's edge kinds are shown as [use], [A2], [G4].")
     a("")
-    a("**Defaults.**  The default run uses the sheet's own ASSUMED defaults: O1(a) sizes, O6(a) band.  O3 and O5 have "
-      "no default (OPEN); their windows appear only under an option.  Section 3 shows every owner item under every "
-      "option (* marks the sheet's recommendation).")
+    a("**Defaults.**  The default run uses the sheet's own ASSUMED defaults: the O1 owner pick (settled, so no options), "
+      "O6(a) band.  O1 to O4 are settled (no options; the picks are inputs).  O5 has no default (OPEN); its windows appear only "
+      "under an option.  Section 3 shows each open owner item under every option (* marks the sheet's recommendation).")
     a("")
 
     # ---- headline ----
     a("## 0. Headline")
     a("")
-    a(f"- **A2 joint window is non-empty and wide.**  Edges e_1 >= {_fmt(j['e_lo'])} J/kg, r >= {_fmt(j['r_lo'])}, "
-      f"e_1 r <= {_fmt(j['P'])} J/kg.  Slack S = {_fmt(j['S'])}; equal margin m = {_fmt(j['m'])} on all three edges.  "
-      f"Pick e_1 = {_fmt(j['pick'][0])}, r = {_fmt(j['pick'][1])}, e_cap = {_fmt(j['pick'][0] * j['pick'][1])} J/kg.  "
-      f"The sheet's pick (3.7e4, 7.4, e_cap 2.7e5) is inside, with margins "
-      f"{j['sheet_margins'][0]:.2f} (e_1 floor), {j['sheet_margins'][1]:.2f} (r floor), {j['sheet_margins'][2]:.2f} "
-      f"(product).  Run 1's EMPTY A2 windows were caused by the old IR5; the new law removes them.")
+    a(f"- **A2 is ONE-SIDED (owner O1).**  Lower edges only: e_1 >= {_fmt(j['e_lo'])} J/kg, r >= {_fmt(j['r_lo'])}.  "
+      f"Owner pick e_1 = {_fmt(j['e1'])} J/kg, r = {_fmt(j['r'])}, e_cap = {_fmt(j['e_cap'])} J/kg: margins "
+      f"{j['margin_e']:.3g} over the e_1 edge and {j['margin_r']:.3g} over the r edge.  Information, not an edge: a "
+      f"{INPUTS['m_gem'].value:g} kg gem holds {_fmt(j['gem_full_J'])} J at s = 1, that is {j['bursts_full']:.2g} Q12 bursts "
+      f"(30 kJ), and cracks at {_fmt(j['gem_crack_J'])} J.  Natural accumulation (section 2): at most "
+      f"{_fmt(nat['acc_J'][0])} to {_fmt(nat['acc_J'][1])} J, so only a deposit under {nat['M_cross'][0]:.2g} to "
+      f"{nat['M_cross'][1]:.2g} kg can ever crack from lightning; a tonne needs {nat['rows'][6]['crack_J'] / nat['acc_J'][1]:.0f} "
+      f"times the best case.")
+    w3 = default["A3"]
+    a(f"- **A3 is settled (owner O3, option (c)).**  A 30 kJ burst from the body alone may take about {_fmt(INPUTS['t_burst'].value)} s, so "
+      f"eta_b is in [{_fmt(w3.lo)}, {_fmt(w3.hi)}] ({w3.verdict}, factor {_fmt(w3.ratio)}); owner pick {_fmt(SHEET_DEFAULT_PICKS['A3'])} "
+      f"(geometric middle {_fmt(w3.geomid)}); margins {_margins(w3, SHEET_DEFAULT_PICKS['A3'])} (low / high).  "
+      f"A12 is deleted (owner O4): a crack dumps the whole store energy as heat.  O2 is settled (a): no dial changes.")
     a(f"- **Store law (IR5 v1.4) holds:** |s_*| <= {sl['worst_abs_s']:.3g} over a sweep of fields and temperatures, odd in B "
       f"(residual {sl['odd_residual']:.1e}), zero at T_c.  Lava stays safe.")
     a("- **Windows by dial (default):** " + "; ".join(
@@ -1099,7 +1051,7 @@ def build_report() -> str:
       "bounds are deleted (their cause is gone), and run 1's scenario 'IR5 clamped' is now the only reading.  "
       "Section 6.1 checks the law.")
     a("2. **A2a and A2b are one joint window** under e_1 r M_ore <= E_bolt: the three edges, the region, the equal-margin "
-      "pick and the margins are in section 2 (a new dial A2p carries the product).")
+      "pick and the margins were in section 2 (a new dial A2p carried the product).  Run 4 supersedes this: A2 is one-sided (section 0.3).")
     a("3. **Doorway gate is an organisation test** (T_ring < T_pair, n_s >= n_s0/2, W >= W_th, E_surg paid).  "
       "Deleted: A6.L2 (thermal energy n_kT k_B T, weaker than every other edge), A6.L3 (the missing organisation test, "
       "now in the gate).  A6.L1 is now W_nat (CR12) and OPEN; the bolt flux of run 1 is a reference row only.  New OPEN "
@@ -1116,34 +1068,92 @@ def build_report() -> str:
       "factor 2 as the sheet writes it.")
     a("7. **Status changes:** the leak threshold, the 40-tick cadence, lambda_L <= one cell and the hum and band are "
       "ASM now (run 1: SRC), so the strict SRC-only table is thinner.")
-    a("8. **New dial A12 (f_k)**; new owner windows for O1, O3, O5, O6; the chiral and doorway bounds are otherwise "
+    a("8. **New dial A12 (f_k)** (deleted in run 5, O4); new owner windows for O1, O3, O5, O6; the chiral and doorway bounds are otherwise "
       "unchanged.  F5 (direction of the sheet's columns) is closed: the sheet follows the inequality now.")
     a("")
 
+    a("## 0.2 Run 2 to run 3")
+    a("")
+    a("Run 3 syncs the solver to sheet v1.5.  Two changes; nothing else is touched and nothing is tuned.")
+    a("")
+    a("1. **A4 (run 2 F3) reads the band bottom.**  The dial is x = omega_0/omega_bot.  Lower edge f_hum/f_bot, upper "
+      "edge sqrt(1 - beta^2).  Windows: O6(a) [1e-4, 0.1411], middle 3.76e-3 (sheet pick 3.8e-3); O6(b) [0.1, 0.4359], "
+      "middle 0.209 NARROW (pick 0.21); O6(c) [1e-7, 0.0447], middle 6.7e-5 (pick 6.7e-5).  Only the lower edge "
+      "moved (it was f_hum/f_cast_ref); the upper edge is unchanged.  The old reference-frequency input no longer "
+      "enters A4 (run 4 deletes the unused input f_cast_ref).")
+    a("2. **A1.U1 (run 2 F5) is g_M <= 0.63/sqrt(k_x) at each O5 pick:** 115, 63, 36 at k_x = 3e-5, 1e-4, 3e-4, not at "
+      "k_x = 1e-2.  The default A1 window therefore has no numeric edge (the old 6.304 is "
+      "gone).  With the lower edge OPEN (OQ15) the solver verdict is UNBOUNDED (the sheet then said ONE-SIDED; run 4 aligns the sheet to UNBOUNDED).  The pump edge is unchanged (33, 100, 333).  The input k_x_quote is deleted.")
+    a("")
+    a("A2, A3, A5 (2e9, G6 factor 2 applied once), A6, A7 (1.13e-6 to 0.397) and the IR5 store law agreed with the sheet.  "
+      "The IR2 f_n change and the pulse affinity term are not in the window solver.")
+    a("")
+
+    a("## 0.3 Run 3 to run 4")
+    a("")
+    a("Run 4 follows owner decision O1 (2026-12-02, reply 12) and the final edit pass.  Nothing is tuned.")
+    a("")
+    a("1. **A2 is ONE-SIDED.**  Removed: the tonne-ore product edge as a window edge (bounds A2e.U1, A2r.U1, A2p.L1, A2p.U1, "
+      "the dial A2p), the O1 options (a), (b), (c), the inputs M_ore and the pins, the joint-window region, the equal-margin "
+      "pick, margin_cube and check_spark_range.  Kept: the lower edges e_1 >= 1e4 J/kg [use] and r >= 2 [use, G6].  The owner "
+      "pick e_1 = 4e5 J/kg, r = 4, e_cap = 1.6e6 J/kg has margins 40 and 2 over them.  Why the old edge went: energy is "
+      "conserved, a bolt pumps at most 100 kJ (O5(b)), and a crack releases no more than was pumped in, so no strike makes a "
+      "deposit a bomb.")
+    a("2. **Natural-accumulation table (section 2), information only:** bolt pump (100 kJ) x strike rate (5 a year (u)) x "
+      "retention (7 to 150 years, Neel-Arrhenius at 40 to 43 kT, tau_0 1e-9 s (u)) against e_cap x M for deposits of 1 kg to "
+      "1e4 kg.  New inputs e1_pick, r_pick, E_pump_O5b, strike_rate_yr, tau0_s.")
+    a("3. **Information, not an edge:** a 0.1 kg gem holds 40 kJ, 1.3 Q12 bursts (O1 and O3 agree).")
+    a("4. **Housekeeping:** the dead input f_cast_ref is deleted; the check_other comment cites N28 (n <= c/v_e); A1 is "
+      "UNBOUNDED in sheet and solver alike (no edge gives one number by default); A4p carries the label 'route is a G6 knife in "
+      "spectral width (F9)' wherever its verdict is shown; version labels refreshed; the store-law rows use the owner pick.")
+    a("")
+
     # ---- windows ----
+    a("## 0.4 Run 4 to run 5")
+    a("")
+    a("Run 5 applies three owner decisions of 2026-12-02 (sheet and notes already updated; records O2, O3, O4).  "
+      "Nothing is tuned.")
+    a("")
+    a("1. **O3 settled (c): a 30 kJ burst from the body alone may take about 60 s.**  t_burst = 60 s is now a settled input "
+      "(ASM, source 'owner O3'), as e1_pick is for O1.  The O3 options (a), (b), (c) are removed from the option table, "
+      "the item list and the item titles.  A3 [0.2, 0.9987] (lower edge E_burst/(P_peak_max x 60 s); upper the "
+      "no-fireball ceiling), factor 5, owner pick 0.45 (geometric middle 0.447), margins 2.25 and 2.22.  The A3 window is "
+      "no longer ONE-SIDED.  Why: 30 s left a margin of 1.6, below G6's 2.")
+    a("2. **O4 settled (d): the f_k dial A12 is deleted.**  A crack dumps the whole store energy as heat through P1.  "
+      "Removed: the dial A12, its bounds A12.L1, A12.U1 and A12.U2, and the f_k sensitivity table; every report line that "
+      "named A12 as open or sourced.  Why: a snapping crystal moves shards with its elastic strain energy only (about "
+      "1e-3 of the store), so no explosive fraction exists to dial.")
+    a("3. **O2 settled (a): no solver dial changes.**  Slow bolts come from the ring-up tell, slow ordinary payloads and "
+      "carried knots.  A4p (the slow-air pack check) stays as a recorded G6-knife reference and is labelled as "
+      "retired by O2.")
+    a("4. **Other windows:** none changed (the run 4 windows for every other dial are reproduced).")
+    a("")
     a("## 1. Windows")
     a("")
-    hdr = ("Dial", "min", "max", "max/min", "pick (middle; A2: joint pick)", "G6 verdict", "binding lower",
+    hdr = ("Dial", "min", "max", "max/min", "pick (middle; A2: owner pick)", "G6 verdict", "binding lower",
            "binding upper", "sheet pick", "sheet pick margins (low / high)")
     rows = []
     for d, w in default.items():
         sp = SHEET_DEFAULT_PICKS.get(d)
-        rows.append((f"{d} {DIALS[d].symbol}", _fmt(w.lo), _fmt(w.hi), _fmt(w.ratio), _fmt(solver_pick(d, None, w)), w.verdict,
+        rows.append((f"{d} {DIALS[d].symbol}", _fmt(w.lo), _fmt(w.hi), _fmt(w.ratio), _fmt(solver_pick(d, None, w)), _verdict(d, w),
                      w.lo_id or "-", w.hi_id or "-", _fmt(sp) if sp is not None else "none",
                      _margins(w, sp) if sp is not None else "-"))
     a(_table(hdr, rows))
     a("")
     a("Units: " + "; ".join(f"{d}: {DIALS[d].unit}" for d in DIALS) + ".  A7's sheet pick 1e-4 is the O5(b) pick, "
-      "so under the default (E_allow OPEN) its margin is read against the leak edge.")
+      "so under the default (E_allow OPEN) its margin is read against the leak edge.  A2 rows are ONE-SIDED by decision "
+      "(O1): the pick is the owner's and its margins are over the lower edges only.  A3's sheet pick 0.45 is the owner pick "
+      "of O3 (c).  A4p is not a sheet dial: its wide "
+      "window is a knife in spectral width (F9), kept as a recorded reference and retired by O2.")
     a("")
     a("### 1.1 Strict windows (only fully sourced bounds, status SRC)")
     a("")
     rows = []
     for d, w in strict.items():
-        rows.append((d, _fmt(w.lo), _fmt(w.hi), _fmt(w.ratio), w.verdict, w.lo_id or "-", w.hi_id or "-"))
+        rows.append((d, _fmt(w.lo), _fmt(w.hi), _fmt(w.ratio), _verdict(d, w), w.lo_id or "-", w.hi_id or "-"))
     a(_table(("Dial", "min", "max", "max/min", "verdict", "lower from", "upper from"), rows))
     a("")
-    a("Only A2r (r >= 2, G6), A5 (brain 30 Hz, Q2.4) and A12 (f_k <= 1) have a fully sourced edge.  Everything else "
+    a("Only A2r (r >= 2, G6) and A5 (brain 30 Hz, Q2.4) have a fully sourced edge.  Everything else "
       "reads a sheet-ASSUMED or unverified number.")
     a("")
     a("### 1.2 Sheet picks against the solved windows (default and every option the sheet gives a pick for)")
@@ -1163,113 +1173,85 @@ def build_report() -> str:
     a(_table(("Option", "Dial", "sheet pick", "solver pick", "min", "max", "inside?"), rows))
     a("")
 
-    # ---- joint A2 ----
-    a("## 2. The joint A2 window (e_1, r, e_1 r M_ore <= E_bolt)")
+    # ---- A2 one-sided and natural accumulation ----
+    a("## 2. A2 one-sided (owner O1) and the natural-accumulation check")
     a("")
-    a("The three edges (all read from the bounds in section 5; margin 1):")
+    a("A2 has lower edges only (owner decision O1, settled 2026-12-02).  Each edge is read from the bounds in section 5:")
     a("")
-    a(_table(("Edge", "Inequality", "Value", "Status"), [
+    a(_table(("Edge", "Inequality", "Value", "Status", "Owner pick", "Margin"), [
         ("e_1 floor [use]", "e_1 >= E_spark / m_gem", f"{_fmt(j['e_lo'])} J/kg",
-         next(e.status for e in default['A2e'].evaluated if e.bound.id == "A2e.L1")),
+         next(e.status for e in default['A2e'].evaluated if e.bound.id == "A2e.L1"), f"{_fmt(j['e1'])} J/kg",
+         f"{j['margin_e']:.3g}"),
         ("r floor [use, G6]", "r >= G6 factor", _fmt(j['r_lo']),
-         next(e.status for e in default['A2r'].evaluated if e.bound.id == "A2r.L1")),
-        ("product ceiling [G4]", "e_1 r <= E_bolt / M_ore", f"{_fmt(j['P'])} J/kg",
-         next(e.status for e in default['A2p'].evaluated if e.bound.id == "A2p.U1")),
+         next(e.status for e in default['A2r'].evaluated if e.bound.id == "A2r.L1"), _fmt(j['r']), f"{j['margin_r']:.3g}"),
+        ("upper edge", "none (O1)", "-", "-", "-", "-"),
     ]))
     a("")
-    a(f"**Region.**  In log coordinates (ln e_1, ln r) it is a right triangle with corners (e_lo, r_lo) = "
-      f"({_fmt(j['e_lo'])}, {_fmt(j['r_lo'])}), (e_lo, P/e_lo) = ({_fmt(j['e_lo'])}, {_fmt(j['r_hi'])}) and "
-      f"(P/r_lo, r_lo) = ({_fmt(j['e_hi'])}, {_fmt(j['r_lo'])}).  Projections: e_1 in [{_fmt(j['e_lo'])}, "
-      f"{_fmt(j['e_hi'])}] J/kg, r in [{_fmt(j['r_lo'])}, {_fmt(j['r_hi'])}], e_cap in [{_fmt(j['e_lo'] * j['r_lo'])}, "
-      f"{_fmt(j['P'])}] J/kg.  Slack S = P/(e_lo r_lo) = {_fmt(j['S'])} (non-empty iff S >= 1); log-area "
-      f"(ln S)^2/2 = {_fmt(j['log_area'])}.  The one-dial projections are the corner windows of the table in "
-      f"section 1 (A2e, A2r, A2p).")
+    a(f"**A2 report line:** A2 ONE-SIDED, lower edges e_1 >= {_fmt(j['e_lo'])} J/kg and r >= {_fmt(j['r_lo'])}; owner pick "
+      f"e_1 = {_fmt(j['e1'])}, r = {_fmt(j['r'])}, e_cap = {_fmt(j['e_cap'])} J/kg; margins {j['margin_e']:.3g} and "
+      f"{j['margin_r']:.3g}; inside = {j['inside']}.")
     a("")
-    a(f"**Equal-margin pick.**  Margin m on every edge: m^3 = S, so m = {_fmt(j['m'])} (the centroid of the "
-      f"triangle).  e_1 = m e_lo = {_fmt(j['pick'][0])} J/kg, r = m r_lo = {_fmt(j['pick'][1])}, e_cap = "
-      f"{_fmt(j['pick'][0] * j['pick'][1])} J/kg.  Margins at this pick: e_1 floor {j['margins'][0]:.3f}, r floor "
-      f"{j['margins'][1]:.3f}, product {j['margins'][2]:.3f}.")
+    a("**Why there is no upper edge.**  The old edge e_1 r M_ore <= E_bolt asked that a fully charged tonne of ore never "
+      "exceed a bolt.  C146 forbids runaway.  (i) No runaway: a crack releases at most the energy pumped in, as heat through P1 "
+      "and fragment motion through P3, and it pumps no neighbour store beyond that neighbour's own input.  (ii) One bolt pumps "
+      "at most 100 kJ (O5(b)), so no strike charges any deposit to a bomb; the table below is the check.  Real anchor: lodestones are "
+      "lightning-magnetised magnetite ore (Wasilewski and Kletetschka 1999); a random polycrystal keeps about half its "
+      "saturation remanence (Stoner and Wohlfarth 1948).")
     a("")
-    a(f"**The sheet's joint pick** e_1 = 3.7e4 J/kg, r = 7.4, e_cap = 2.7e5 J/kg (rounded): inside = "
-      f"{j['sheet_inside']}.  Margins {j['sheet_margins'][0]:.3f} on the e_1 floor, {j['sheet_margins'][1]:.3f} on the "
-      f"r floor, {j['sheet_margins'][2]:.3f} on the product (the rounding lowers the product margin from "
-      f"{_fmt(j['m'])}).  The gem holds e_1 m_gem = {_fmt(j['sheet_energy_J'])} J at s = 1; it cracks at "
-      f"{_fmt(j['sheet_e_cap'] * INPUTS['m_gem'].value)} J.  Against the sheet's margin-2 edges (e_1 >= "
-      f"{_fmt(j['margin2_edges'][0])}, r >= {_fmt(j['margin2_edges'][1])}, e_1 r <= {_fmt(j['margin2_edges'][2])}) the "
-      f"sheet pick has {j['sheet_pick'][0] / j['margin2_edges'][0]:.2f}, {j['sheet_pick'][1] / j['margin2_edges'][1]:.2f} "
-      f"and {j['margin2_edges'][2] / j['sheet_e_cap']:.2f}.  The margin-2 region is non-empty: "
-      f"{j['margin2_nonempty']}.")
+    a("**Information, not an edge: the gem at the pick.**")
     a("")
-    a(f"**G6 slices through the pick.**  With r at its pick, e_1 may range over [{_fmt(j['slice_e'][0])}, "
-      f"{_fmt(j['slice_e'][1])}] (factor {_fmt(j['slice_e'][1] / j['slice_e'][0])}); with e_1 at its pick, r may range "
-      f"over [{_fmt(j['slice_r'][0])}, {_fmt(j['slice_r'][1])}] (factor {_fmt(j['slice_r'][1] / j['slice_r'][0])}).  "
-      f"Both pass G6 (10 or more).")
+    a(_table(("Quantity", "Value"), [
+        ("energy of a 0.1 kg gem at s = 1", f"{_fmt(j['gem_full_J'])} J"),
+        ("Q12 bursts (30 kJ) held at s = 1", f"{j['bursts_full']:.2g}"),
+        ("crack energy of the 0.1 kg gem", f"{_fmt(j['gem_crack_J'])} J"),
+        ("Q12 bursts at the crack", f"{j['bursts_crack']:.2g}"),
+        ("e_1 against TNT (4.6 MJ/kg) and wood (16 MJ/kg)", f"{j['tnt_ratio']:.2g} and {j['wood_ratio']:.2g} times weaker (C10 holds)"),
+    ]))
     a("")
-    a("**Owner item O1 (gem class and sizes).**  The window under each option:")
+    a("**Natural accumulation (information, not an edge).**  Stored energy that lightning can build up in one deposit is at "
+      f"most E rate tau: E = {_fmt(INPUTS['E_pump_O5b'].value)} J per strike (O5(b)), {_fmt(INPUTS['strike_rate_yr'].value)} "
+      f"strikes a year on a peak (u), retention tau = tau_0 exp(E_b/kT) = {nat['tau_yr'][0]:.3g} to {nat['tau_yr'][1]:.3g} years "
+      f"at 40 to 43 kT with tau_0 = {_fmt(INPUTS['tau0_s'].value)} s (u).  That is {_fmt(nat['acc_J'][0])} to "
+      f"{_fmt(nat['acc_J'][1])} J whatever the deposit's size, because one bolt strikes one deposit.  A deposit of mass M "
+      f"cracks only if e_cap M = {_fmt(nat['e_cap'])} M J is below it.")
     a("")
-    rows = []
-    for o in OPTIONS:
-        if o.item != "O1":
-            continue
-        ov = {i.name: i for i in o.overrides}
-        sp = dict(o.sheet_picks)
-        jo = joint_a2(ov, sheet_pick=(sp["A2e"], sp["A2r"]))
-        pick = jo["pick"]
-        rows.append((f"O1({o.key})" + (" *" if o.recommended else ""), _fmt(jo["e_lo"]), _fmt(jo["r_lo"]), _fmt(jo["P"]),
-                     _fmt(jo["S"]), "yes" if jo["nonempty"] else "EMPTY",
-                     f"{_fmt(pick[0])}, {_fmt(pick[1])}" if pick and pick[1] else "none",
-                     _fmt(jo["m"]),
-                     f"{jo['sheet_margins'][0]:.2f} / {jo['sheet_margins'][1]:.2f} / {jo['sheet_margins'][2]:.2f}"))
-    a(_table(("Option", "e_1 floor", "r floor", "e_1 r ceiling", "S", "non-empty", "pick (e_1, r)", "margin m",
-              "sheet pick margins (e_1, r, product)"), rows))
+    hdr = ("Deposit (kg)", "crack energy e_cap M (J)", "crack / accumulation (short tau)", "crack / accumulation (long tau)",
+           "years to crack (short tau)", "years to crack (long tau)", "s after one strike")
+    rws = []
+    for r in nat["rows"]:
+        tc = ["never" if t is None else f"{t:.3g}" for t in r["t_crack_yr"]]
+        rws.append((f"{r['M']:g}", _fmt(r["crack_J"]), f"{r['ratio_lo']:.3g}", f"{r['ratio_hi']:.3g}", tc[0], tc[1],
+                    f"{r['s_one_strike']:.3g}"))
+    a(_table(hdr, rws))
     a("")
-    jc_default_ore = joint_a2({**option_overrides("O1", "c"), "M_ore": _o("M_ore", 1.0e3, "kg", "O1(c) at the default ore")})
-    a(f"Option (c) pins e_1 = 1e6 J/kg.  At the sheet's default 1e3 kg of ore the window is "
-      f"{'non-empty' if jc_default_ore['nonempty'] else 'EMPTY'} (r would have to stay under "
-      f"{_fmt(jc_default_ore['r_hi'])}, below the floor {_fmt(jc_default_ore['r_lo'])}).  It is non-empty only for "
-      f"ore of at most E_bolt/(e_1 r_lo) = {_fmt(INPUTS['E_G4_bolt'].value / (1e6 * 2.0))} kg, and the sheet's 125 kg "
-      f"keeps margin 2 on both r and the product.  In the table the (c) row uses 125 kg.  In (c) the r window is "
-      f"[2, 8], factor 4: NARROW (G6 margin 2 on each side, no more).  The e_1 row of (c) is KNIFE because the option "
-      f"pins e_1 on purpose; it is a choice, not a failure.  In the O1 rows of section 3 the pick column is the "
-      f"joint equal-margin pick, not the middle of the one-dial projection.")
+    a(f"**Key numbers.**  The crossover deposit (the largest that can ever crack naturally) is {nat['M_cross'][0]:.3g} kg at "
+      f"the short retention and {nat['M_cross'][1]:.3g} kg at the long one; any deposit under {nat['M_one_strike']:.3g} kg "
+      f"cracks in one strike, releasing at most the 100 kJ put in.  Smaller deposits crack sooner: a 1 kg deposit in "
+      f"{nat['rows'][0]['t_crack_yr'][0]:.3g} to {nat['rows'][0]['t_crack_yr'][1]:.3g} years.  A tonne of ore holds "
+      f"{_fmt(nat['rows'][6]['crack_J'])} J at its crack, {nat['rows'][6]['ratio_hi']:.3g} times the best-case accumulation "
+      f"({_fmt(nat['acc_J'][1])} J), so it never cracks naturally.  The smallest-deposit reading of 'smallest deposit that "
+      "could crack within the retention time' is the 1 kg row; the crossover mass is the size limit above which none can.")
     a("")
-    a("**Owner sizes: equal-margin factor m = (E_bolt m_gem / (M_ore E_spark r_lo))^(1/3)** for the 1 kJ spark "
-      "(m < 1 means EMPTY; G6 margin 2 on every edge needs m >= 2, i.e. m^3 >= 8):")
-    a("")
-    rows = []
-    for mg in (0.01, 0.1, 1.0):
-        row = [f"{mg:g} kg"]
-        for mo in (1.0e2, 1.0e3, 1.0e4):
-            m3 = margin_cube(mg, mo)
-            row.append(f"{m3 ** (1.0 / 3.0):.2f}")
-        rows.append(tuple(row))
-    a(_table(("gem mass", "ore 1e2 kg", "ore 1e3 kg", "ore 1e4 kg"), rows))
-    a("")
-    a("Heavier gems and smaller ore bodies help; the window is non-empty iff m_gem >= M_ore E_spark r_lo / E_bolt "
-      f"({_fmt(INPUTS['M_ore'].value * INPUTS['E_spark_min'].value * 2.0 / INPUTS['E_G4_bolt'].value)} kg at the "
-      "defaults).  The spark itself is the other owner number: the sheet uses the 1 kJ end of 'a kJ to 100 kJ'.  "
-      "Smallest gem for a spark of E_s at 1e3 kg of ore:")
-    a("")
-    a(_table(("spark", "gem, raw edges (m = 1)", "gem, G6 margin 2 on every edge (m = 2)"),
-             [(f"{E:g} J", f"{g1:.3g} kg", f"{g2:.3g} kg") for E, g1, g2 in spark]))
-    a("")
-
     # ---- owner items ----
     a("## 3. Owner items: windows under each option")
+    a("")
+    a("O1 (section 2), O2, O3 and O4 are settled, so they have no options here.  O3 (c): t_burst = 60 s is an input "
+      f"(ASM, owner); A3 is [{_fmt(default['A3'].lo)}, {_fmt(default['A3'].hi)}], pick {_fmt(SHEET_DEFAULT_PICKS['A3'])}.  "
+      "O2 (a) and O4 (d) change no solver dial; A12 is deleted.")
     a("")
     a("Columns: option (* = sheet recommendation), dial, min, max, max/min, verdict, geometric middle, the sheet's own "
       "pick for that option (none when the sheet gives none), whether the sheet's pick is inside, and the margins of "
       "the sheet's pick (or, with none, of the middle) from the lower and the upper edge.")
     a("")
     hdr = ("Option", "Dial", "min", "max", "max/min", "G6 verdict", "pick", "sheet pick", "inside?", "margins")
-    for item in ("O1", "O3", "O5", "O6"):
+    for item in ("O5", "O6"):
         a(f"**{item}: {ITEM_TITLE[item]}**")
         a("")
         a(_table(hdr, _option_rows(item)))
         a("")
-    a("O3 reading: at the 2.5 kW peak, 10 s needs eta_b >= 1.2, above the 0.9987 no-fireball ceiling: EMPTY, as the "
-      "sheet says ('impossible without a store').  30 s gives [0.4, 0.9987], factor 2.5 (NARROW, passes G6 by a "
-      "little); 60 s gives [0.2, 0.9987], factor 5.  P_peak is (u) (B2), so these are U windows.")
+    a("A3 reading (O3 settled (c)): at the 2.5 kW peak, 60 s needs eta_b >= 0.2, below the 0.9987 no-fireball ceiling: "
+      "[0.2, 0.9987], factor 5, pick 0.45, margins 2.25 and 2.22.  P_peak is (u) (B2), so the window is U.  The earlier "
+      "readings are history: 10 s needed eta_b >= 1.2 (EMPTY) and 30 s gave [0.4, 0.9987], factor 2.5.")
     a("")
     a("O5 reading: the picks 3.3e-5, 1.1e-4 and 3.3e-4 the solver finds match the sheet's 3e-5, 1e-4, 3e-4.  The "
       "pump bounds k_x g_M, not g_M: for A1 it matters only through the k_x pick (table under A1.U2 in section 5).  "
@@ -1277,33 +1259,33 @@ def build_report() -> str:
       "sheet assumes they do not.")
     a("")
     a("O6 reading: the solver's middles for A4 and A5 match the sheet's hand picks under all three options (section "
-      "1.2).  The band edge reading in section 4 (F3) is stricter.")
+      "1.2).  The band-bottom reading (run 2 F3) is now the sheet's own.")
     a("")
 
     # ---- findings ----
     a("## 4. Findings for the owner (each is arithmetic on the inputs, not a choice)")
     a("")
-    a(f"**F1. The A2 joint window is the strongest result of the run, and it rests on two assumed sizes.**  m = "
-      f"{_fmt(j['m'])} on three edges at 0.1 kg and 1e3 kg.  A 100 kJ spark from the same pair is EMPTY (smallest gem "
-      f"{_fmt(spark[2][1])} kg at 1e3 kg of ore, raw edges; {_fmt(spark[2][2])} kg with margin 2).  The window "
-      f"depends on gem and ore size only through m_gem / M_ore; the sheet's O1 picks one point on that line.")
+    a(f"**F1. A2 is one-sided by decision (O1).**  Only lower edges remain (e_1 >= {_fmt(j['e_lo'])} J/kg, r >= "
+      f"{_fmt(j['r_lo'])}); the owner pick has margins {j['margin_e']:.3g} and {j['margin_r']:.3g}.  The old product edge "
+      f"depended on an assumed tonne of ore and ignored that a bolt pumps at most 100 kJ.  A 0.1 kg gem holds "
+      f"{j['bursts_full']:.2g} Q12 bursts, so O1 and O3 agree (information).")
     a("")
-    a(f"**F2. Option O1(c) (chemical-like e_1) cannot coexist with a tonne of ore.**  At 1e3 kg the joint window is "
-      f"EMPTY; the ore cap of 125 kg in the sheet is the consequence of margin 2, and the raw ceiling is 500 kg.  The "
-      f"sheet states the cap; the solver confirms it.")
+    a(f"**F2. Natural accumulation caps what lightning can charge.**  At most {_fmt(nat['acc_J'][0])} to "
+      f"{_fmt(nat['acc_J'][1])} J builds up in one deposit; only deposits under {nat['M_cross'][0]:.3g} to "
+      f"{nat['M_cross'][1]:.3g} kg can crack naturally, and each releases no more than was pumped in.  Every input of the "
+      f"check is (u) or assumed (strike rate, tau_0, O5(b)); a 10-fold rate or a 1e3-fold tau_0 changes the crossover "
+      f"mass proportionally and never makes a tonne crack at a tonne's crack energy {_fmt(nat['rows'][6]['crack_J'])} J "
+      f"unless the accumulation reaches about {nat['rows'][6]['ratio_hi']:.0f} times the best case.")
     a("")
-    a(f"**F3. A4's light-like edge reads the reference frequency, not the band bottom.**  Light-like at 0.99 c must "
-      f"hold at the lowest casting frequency, where omega_0/omega is larger.  In absolute omega_0 the window is "
-      f"[f_hum, f_band_bot sqrt(1 - beta^2)]:")
+    a("**F3. A4 now reads the band bottom (sheet v1.5, closes run 2 F3).**  The dial is x = omega_0/omega_bot.  "
+      "In absolute omega_0 the same window is [f_hum, f_band_bot sqrt(1 - beta^2)] (Hz):")
     a("")
-    a(_table(("Option", "window (Hz)", "factor", "G6 verdict", "middle (Hz)", "sheet's A4 factor"),
+    a(_table(("Option", "window (Hz)", "factor", "G6 verdict", "middle (Hz)", "dial factor", "dial middle x"),
              [(f"O6({r['key']})", f"[{_fmt(r['lo_Hz'])}, {_fmt(r['hi_Hz'])}]", _fmt(r["ratio"]), r["verdict"],
-               _fmt(r["mid_Hz"]), _fmt(r["sheet_ratio"])) for r in a4b]))
+               _fmt(r["mid_Hz"]), _fmt(r["sheet_ratio"]), _fmt(r["x_mid"])) for r in a4b]))
     a("")
-    a("O6(b) (kilometre wavelengths) is NARROW on the band-bottom reading, a factor 4.4, where the sheet's own "
-      "arithmetic says 440.  O6(a) and O6(c) stay wide.  The sheet's window is correct if 'omega_cast' means the "
-      "frequency of the cast in question; it fails for a cast at the low end of the band unless omega_0 is chosen "
-      "per frequency.  Decision for the sheet: state which.")
+    a("O6(b) (kilometre wavelengths) is NARROW, a factor 4.4.  O6(a) and O6(c) stay wide.  The two columns agree: the "
+      "dial and the absolute window are the same window.")
     a("")
     a(f"**F4. The old A6 window [9.1e9, 1.3e13] is gone, honestly.**  Its lower edge was the raw flux of a bolt, which "
       f"the organisation gate (i) makes irrelevant: every G4 environment fails gate (i) at T_pair < "
@@ -1311,12 +1293,11 @@ def build_report() -> str:
       f"edges the sheet's A6 row does not list follow from T7: surgery (A6.U2, CR8) and the wire's critical current "
       f"(A6.U3, B9).  The human-ring edge {_fmt(a6['W_human'])} is an upper bound that the surgery cost only lowers.")
     a("")
-    a(f"**F5. A1's quoted 6.3 is the leak at k_x = 1e-2, which is not a pick under any O5 option.**  At the picks "
-      f"3e-5, 1e-4, 3e-4 the leak edge is {math.sqrt(4*math.pi*math.sqrt(1e-3)/3e-5):.3g}, "
-      f"{math.sqrt(4*math.pi*math.sqrt(1e-3)/1e-4):.3g}, {math.sqrt(4*math.pi*math.sqrt(1e-3)/3e-4):.3g}; the pump edge "
-      f"under the matching option is {1e-3/3e-5:.3g}, {1e-2/1e-4:.3g}, {0.1/3e-4:.3g} (g_M <= sqrt(E_allow/E_bolt)/k_x).  At k_x = 1e-2 the pump would allow only g_M <= 0.1 "
-      f"under (a) and 1 under (b): the quote is consistent only with (c).  A1 stays ONE-SIDED either way (its lower "
-      f"edge needs p_ref, OQ15).")
+    a(f"**F5. A1's leak edge is g_M <= 0.63/sqrt(k_x), reported at each O5 pick (sheet v1.5).**  At k_x = 3e-5, 1e-4, "
+      f"3e-4 it is {0.6304/math.sqrt(3e-5):.3g}, {0.6304/math.sqrt(1e-4):.3g}, {0.6304/math.sqrt(3e-4):.3g}; the pump edge "
+      f"under the matching option is {1e-3/3e-5:.3g}, {1e-2/1e-4:.3g}, {0.1/3e-4:.3g} (g_M <= sqrt(E_allow/E_bolt)/k_x), "
+      f"so the pump binds at (a) and (b) and the leak at (c) is 36 against 333.  The default A1 window has no numeric upper edge "
+      f"(it depends on the k_x pick) and its lower edge needs p_ref (OQ15), so the solver reads it UNBOUNDED, and the sheet says UNBOUNDED too (run 4).")
     a("")
     a(f"**F6. Quoted ambient-charge numbers are T near 0 values.**  The sheet's s = 1.5e-7 (65 microtesla) and 8e-4 "
       f"(0.35 T) for a gem class are the target at T = 0.  Over temperature the unlimited target peaks near T_c at "
@@ -1330,18 +1311,19 @@ def build_report() -> str:
       f"saturating law and the limiter in the planetary field (65 microtesla) it holds {_fmt(sl['lava_limited_J'])} J.  "
       f"(Flow mass is (u); in a 0.35 T region magnetite saturates, s = 1, and the first number applies.)")
     a("")
-    a("**F8. Windows that stay OPEN after the sheet's updates:** A1 lower (OQ15), A3 lower and A7 upper until O3 and "
-      "O5 are chosen, A6 lower (CR12) and both new upper edges, A8 (W8), A9 (W9, OQ34), A10 T_pair lower (W10) and "
-      "lambda_L lower (W10b), A11 upper (W11), A12 lower and the cap (O4).  None is tuned; each names its question.")
+    a("**F8. Windows that stay OPEN after the sheet's updates:** A1 lower (OQ15), A7 upper until O5 "
+      "is chosen, A6 lower (CR12) and both new upper edges, A8 (W8), A9 (W9, OQ34), A10 T_pair lower (W10) and "
+      "lambda_L lower (W10b), A11 upper (W11).  None is tuned; each names its question.")
     a("")
     a("**F9. O2 knife confirmed.**  The slow-air cutoff pack needs omega_0/omega held to a width of "
       f"{_fmt(a4t['width'])} ({a4t['ulps']:.0f} double-precision units); a spectrum that narrow is a pulse of "
       + "; ".join(f"{t:.3g} s at {f:g} Hz" for f, t in a4t["pulse_s"]) +
-      " (49 minutes at 1 GHz).  G6 rules it out, as the sheet says.")
+      " (49 minutes at 1 GHz).  G6 rules it out, as the sheet says; owner O2 (a) retires the route and A4p stays only as a recorded reference.")
     a("")
     fl = [(d, w) for d, w in default.items() if w.verdict in ("EMPTY", "KNIFE", "NARROW")]
     a("**Automatic flags from the default windows:** " +
-      ("; ".join(f"{d} {w.verdict} {_fmt(w.ratio)}" for d, w in fl) if fl else "none (no EMPTY, KNIFE or NARROW window)") + ".")
+      ("; ".join(f"{d} {w.verdict} {_fmt(w.ratio)}" for d, w in fl) if fl else "none (no EMPTY, KNIFE or NARROW window)") +
+      ".  A4p reads OK only as a width in delta: " + VERDICT_NOTE["A4p"] + ".")
     a("")
 
     # ---- bounds ----
@@ -1351,7 +1333,7 @@ def build_report() -> str:
         w = default[d]
         a(f"### {d}  {dd.symbol}")
         a("")
-        a(f"Sheet row: {dd.sheet_row}.  Window (default): [{_fmt(w.lo)}, {_fmt(w.hi)}] {dd.unit}; verdict {w.verdict}.")
+        a(f"Sheet row: {dd.sheet_row}.  Window (default): [{_fmt(w.lo)}, {_fmt(w.hi)}] {dd.unit}; verdict {_verdict(d, w)}.")
         a("")
         rows = []
         for e in sorted(w.evaluated, key=lambda e: (e.bound.side, e.bound.id)):
@@ -1388,7 +1370,7 @@ def build_report() -> str:
     a("### 6.1 Store law IR5 v1.4 (signed, saturating, amplitude near T_c)")
     a("")
     a("s_* = (1 - T/T_c)^(1/2) tanh(B/B_c(T)), B_c(T) = B_c0 (1 - T/T_c).  Magnetite uses sheet B8 (all (u)); the gem "
-      f"class uses the A2 pick (e_1 = {_fmt(joint_a2()['pick'][0])} J/kg) with rho = 3e3, M_s = 5e5 (u), "
+      f"class uses the O1 pick (e_1 = {_fmt(INPUTS['e1_pick'].value)} J/kg) with rho = 3e3, M_s = 5e5 (u), "
       f"B_c0 = 2 e_1 rho / M_s = {_fmt(sl['Bc0_gem'])} T.  e_dm: magnetite {_fmt(sl['e_dm_magnetite'])} J/kg, gem "
       f"{_fmt(sl['e_dm_gem'])} J/kg.")
     a("")
@@ -1438,7 +1420,8 @@ def build_report() -> str:
             seen.setdefault(b.open_q, []).append(b.id)
     for q, ids in seen.items():
         a(f"- {q}  (bounds: {', '.join(ids)})")
-    a("- O1, O3, O5, O6, O4: owner choices.  Under each option the windows are in section 3; no option is adopted here.")
+    a("- O5, O6: owner choices.  Under each option the windows are in section 3; no option is adopted here.  "
+      "O1 (section 2), O2, O3 and O4 are settled; its natural-accumulation inputs (strike rate, tau_0) are (u).")
     a("")
 
     # ---- inputs ----
@@ -1474,10 +1457,13 @@ def main(argv=None):
     print(f"wrote {out} ({len(text)} bytes)")
     for d in DIALS:
         w = solve(d)
-        print(f"{d:5s} [{_fmt(w.lo)}, {_fmt(w.hi)}] ratio={_fmt(w.ratio)} mid={_fmt(w.geomid)} {w.verdict}")
-    j = joint_a2(sheet_pick=(3.7e4, 7.4))
-    print(f"A2 joint: S={_fmt(j['S'])} m={_fmt(j['m'])} pick=({_fmt(j['pick'][0])}, {_fmt(j['pick'][1])}) "
-          f"sheet margins={tuple(round(x, 3) for x in j['sheet_margins'])}")
+        print(f"{d:5s} [{_fmt(w.lo)}, {_fmt(w.hi)}] ratio={_fmt(w.ratio)} mid={_fmt(w.geomid)} {_verdict(d, w)}")
+    j = a2_owner()
+    nat = natural_accumulation()
+    print(f"A2 ONE-SIDED: lower edges e_1 >= {_fmt(j['e_lo'])}, r >= {_fmt(j['r_lo'])}; owner pick ({_fmt(j['e1'])}, "
+          f"{_fmt(j['r'])}), margins {j['margin_e']:.3g} and {j['margin_r']:.3g}")
+    print(f"natural accumulation: {_fmt(nat['acc_J'][0])} to {_fmt(nat['acc_J'][1])} J; crossover deposit "
+          f"{nat['M_cross'][0]:.3g} to {nat['M_cross'][1]:.3g} kg")
     return 0
 
 
