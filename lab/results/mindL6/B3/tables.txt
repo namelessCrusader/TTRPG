@@ -1,0 +1,82 @@
+MINDL6 B3 TABLES. 15 seeds 11-25, 105 lives an arm, lethal family inn, body2. Intervals: seed bootstrap 95 percent. Arms present: ['rules', 'full', 'fixed', 'fixed_nocn'].
+
+M1 DEATHS (share of lives; thirst share per seed with interval; median first death night, none = 91)
+arm            dead  thirst  hunger   other  thirst per seed (CI)          dead per seed (CI)            median first  households all dead
+rules         0.019   0.019   0.000   0.000  0.019 [0.000, 0.048]          0.019 [0.000, 0.048]             91   0   causes {'thirst': 2}
+full          0.267   0.229   0.038   0.000  0.229 [0.181, 0.276]          0.267 [0.219, 0.324]             26   0   causes {'thirst': 24, 'hunger': 4}
+fixed         0.019   0.019   0.000   0.000  0.019 [0.000, 0.048]          0.019 [0.000, 0.048]             91   0   causes {'thirst': 2}
+fixed_nocn    0.000   0.000   0.000   0.000  0.000 [0.000, 0.000]          0.000 [0.000, 0.000]             91   0   causes {}
+
+M2 THE FOOD STEP (per household, mean over seeds)
+arm         depletion                    burn/living night            X1                           X2                           drinks/living night
+rules       0.0259 [0.0110, 0.0446]      0.1618 [0.1336, 0.1928]      47.247 [38.923, 56.747]      0.0005 [0.0000, 0.0013]      4.82
+full        0.1699 [0.1336, 0.2054]      0.3290 [0.2699, 0.3871]      58.005 [49.716, 65.531]      0.0268 [0.0169, 0.0371]      8.33
+fixed       0.0514 [0.0336, 0.0717]      0.3064 [0.2707, 0.3453]      79.006 [71.084, 87.388]      0.0166 [0.0014, 0.0363]      8.09
+fixed_nocn  0.0573 [0.0410, 0.0758]      0.3455 [0.3117, 0.3853]      89.234 [82.001, 97.318]      0.0125 [0.0023, 0.0259]      6.20
+
+PAIRED DIFFERENCES (first minus second, by seed). A difference EXCLUDES 0 when its interval does.
+  thirst share
+    fixed       minus rules       +0.0000 [-0.0381, +0.0381]         includes 0
+    fixed       minus full        -0.2095 [-0.2667, -0.1524]         excludes 0
+    fixed       minus fixed_nocn  +0.0190 [+0.0000, +0.0476]         includes 0
+    fixed_nocn  minus rules       -0.0190 [-0.0476, +0.0000]         includes 0
+    full        minus rules       +0.2095 [+0.1429, +0.2762]         excludes 0
+  dead share
+    fixed       minus rules       +0.0000 [-0.0381, +0.0381]         includes 0
+    fixed       minus full        -0.2476 [-0.3048, -0.1905]         excludes 0
+    fixed       minus fixed_nocn  +0.0190 [+0.0000, +0.0476]         includes 0
+    fixed_nocn  minus rules       -0.0190 [-0.0476, +0.0000]         includes 0
+    full        minus rules       +0.2476 [+0.1810, +0.3143]         excludes 0
+  depletion
+    fixed       minus rules       +0.0255 [-0.0021, +0.0490]         includes 0
+    fixed       minus full        -0.1185 [-0.1493, -0.0876]         excludes 0
+    fixed       minus fixed_nocn  -0.0060 [-0.0188, +0.0060]         includes 0
+    fixed_nocn  minus rules       +0.0315 [+0.0086, +0.0514]         excludes 0
+    full        minus rules       +0.1440 [+0.1080, +0.1814]         excludes 0
+  burn
+    fixed       minus rules       +0.1446 [+0.1280, +0.1597]         excludes 0
+    fixed       minus full        -0.0226 [-0.0714, +0.0248]         includes 0
+    fixed       minus fixed_nocn  -0.0392 [-0.0558, -0.0216]         excludes 0
+    fixed_nocn  minus rules       +0.1838 [+0.1655, +0.2027]         excludes 0
+    full        minus rules       +0.1672 [+0.1199, +0.2141]         excludes 0
+  X1
+    fixed       minus rules       +31.7593 [+28.0823, +35.3803]      excludes 0
+    fixed       minus full        +21.0009 [+13.7856, +28.5514]      excludes 0
+    fixed       minus fixed_nocn  -10.2282 [-12.8919, -7.7332]       excludes 0
+    fixed_nocn  minus rules       +41.9874 [+38.0376, +45.1022]      excludes 0
+    full        minus rules       +10.7583 [+2.7108, +18.7660]       excludes 0
+  X2
+    fixed       minus rules       +0.0162 [+0.0008, +0.0361]         excludes 0
+    fixed       minus full        -0.0102 [-0.0268, +0.0073]         includes 0
+    fixed       minus fixed_nocn  +0.0041 [-0.0081, +0.0174]         includes 0
+    fixed_nocn  minus rules       +0.0120 [+0.0017, +0.0256]         excludes 0
+    full        minus rules       +0.0263 [+0.0160, +0.0368]         excludes 0
+
+M3 KIN CARE (family actors; chance 0.5; testable at 500 family-actor acts pooled)
+  rules       family acts  32102, lodger acts  30767; share 0.519 [0.489, 0.558]; ratio 1.04 [0.94, 1.18]; testable
+  full        family acts   3136, lodger acts   2463; share 0.487 [0.414, 0.565]; ratio 1.27 [0.82, 1.81]; testable
+  fixed       family acts  25015, lodger acts  18798; share 0.566 [0.548, 0.583]; ratio 1.33 [1.24, 1.42]; testable
+  fixed_nocn  family acts  14890, lodger acts  12847; share 0.535 [0.521, 0.550]; ratio 1.16 [1.09, 1.23]; testable
+  share full minus rules (paired) -0.032 [-0.107, +0.047]
+  share fixed minus rules (paired) +0.047 [+0.002, +0.083]
+  share fixed_nocn minus rules (paired) +0.017 [-0.025, +0.047]
+
+M4 households that all died: rules 0, full 0, fixed 0, fixed_nocn 0
+
+THE OWNER'S BAR (AQ4)
+  [fixed] B-DEP depletion minus rules +0.0255 [-0.0021, +0.0490]: entirely below 0? False
+  [fixed] B-DEAD dead share minus rules +0.0000 [-0.0381, +0.0381]: lower bound at or below 0? True
+  [fixed] B-KIN ratio 1.33 [1.24, 1.42] (lower > 1), share 0.566 [0.548, 0.583] (lower > 0.5), testable True: True
+  [fixed] VERDICT: beats the rules: NO
+  [full] B-DEP depletion minus rules +0.1440 [+0.1080, +0.1814]: entirely below 0? False
+  [full] B-DEAD dead share minus rules +0.2476 [+0.1810, +0.3143]: lower bound at or below 0? False
+  [full] B-KIN ratio 1.27 [0.82, 1.81] (lower > 1), share 0.487 [0.414, 0.565] (lower > 0.5), testable True: False
+  [full] VERDICT: beats the rules: NO
+
+MECHANISM CHECKS
+  (L) fixed       reversals with relief offered per living person-night 0.3981 [0.3496, 0.4472]; all reversals 3.4938 [3.1448, 3.8663]; walks 6.90 [6.31, 7.53]
+  (L) fixed_nocn  reversals with relief offered per living person-night 0.4922 [0.4156, 0.5834]; all reversals 5.3078 [4.7057, 5.9138]; walks 10.82 [9.79, 11.83]
+  (C) fixed       serves to the laid up per laid-up person-night 0.000 [0.000, 0.000] over 10 seeds with laid-up time; laid person-nights 5.1, serves 0
+  (C) fixed_nocn  serves to the laid up per laid-up person-night 0.000 [0.000, 0.000] over 13 seeds with laid-up time; laid person-nights 11.8, serves 0
+  (C) fixed minus fixed_nocn (paired, 9 seeds): +0.000 [+0.000, +0.000]   MET (interval entirely above 0)? False
+  (T) reading, not a gate: fixed dead share 0.019 [0.000, 0.048] against the reviewer's 0.01-0.03; inside the range: True

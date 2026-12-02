@@ -128,7 +128,9 @@ class Childhood:
         if self.rng.random() < errand_chance(self.sex, age):
             self.errand_turn = int(self.rng.integers(30, 271))
             self.stats["errand_nights"] += 1
-        self.mind.agent(w.people[self.person])                      # made now so that told() can write to it
+        ag = self.mind.agent(w.people[self.person])                 # made now so that told() can write to it
+        if getattr(ag, "cn", None) is not None and hasattr(ag.cn, "age"):    # B3: a childhood with concerns lives them at the child's age (B1, B2: no concerns, no change)
+            ag.cn.age = float(age)
         hook(self.mind, "night_start", w, night)
 
     def night_end(self, w, night):

@@ -98,7 +98,18 @@ DEFAULT = dict(modules="AKVWPEC", tau=0.01, gamma=0.98,
                # the letter B of drives2 is the staged felt ladder; watch_age: the weight of a watched act follows the watcher's AGE (drives2.watch_weight: 0 at birth,
                # the child's outcome weight, falling to the adult's) instead of w_obs; taste: the first valence of what is consumed is the world's signed taste (sweet good,
                # bitter bad) times taste_gain (u), a prior that experience overrides at the valence's own rate.
-               watch_age=False, taste=False, taste_gain=0.3)
+               watch_age=False, taste=False, taste_gain=0.3,
+               # B3 (mindL6 stage B3; every one default OFF so every older run reproduces bit for bit; SPEC in WORK/mindL6/B3/SPEC.md). Each is generic: it applies to
+               # every need, act and person.
+               # f1: the destination's credit is MARGINAL: max(0, gamma**dur * relief_at(dest) - relief_here), relief_here = the best relief this mind predicts from the
+               #     live options of the room it is in (the same D.drop through its world model).
+               # f2: relief_at's rescale of a remembered option by need now / need then is clipped to [0, f2_max] (f2_max = 1: no inflation; off = 4).
+               # f3: confidence on remembered options: 1 when seen on offer, 0 when I am in the room and it is not on offer (negative evidence), decaying toward the
+               #     prior f3_p0 (u 0.05) with half-life f3_half nights (u 2); relief_at weights each remembered entry by it.
+               # f4: tau a per-person dial, uniform on [f4_lo, f4_hi] (u: 0.08-0.12, the reviewer's range), seeded by (seed, name), in place of cfg tau.
+               # f5: habituation: each act key keeps h in (0, 1]; choosing it multiplies h by (1 - f5_drop) (u 0.2); h recovers as 1 - (1 - h) exp(-dt / f5_rec nights)
+               #     (u 1); h multiplies that option's valence, partner, curiosity and episodic terms (not the world term, not habit, not concern).
+               f1=False, f2=False, f2_max=1.0, f3=False, f3_p0=0.05, f3_half=2.0, f4=False, f4_lo=0.08, f4_hi=0.12, f5=False, f5_drop=0.2, f5_rec=1.0)
 # THE FIXES (user, 2026-10-29), "mind2" in lab/mindL/experiments.py: the partner models weigh in the
 # choice (the one-step lookahead gets four times the weight, and the person's recent treatment of me
 # is part of its valence: kind acts toward one who treats me well pull more, harsh acts toward one
@@ -106,6 +117,7 @@ DEFAULT = dict(modules="AKVWPEC", tau=0.01, gamma=0.98,
 # lab/mindL/partners.py). The world side is the flags reprisal and wear (flags "all2").
 FIXES = dict(b_partner=2.0, b_trust=1.0, pm_forget=0.02, pm_detect=True)
 # the acts toward a person that open a partner-model window
+DAY_TURNS = 300.0            # turns in a night: the clock of F3 and F5 is nights
 SOCIAL = {"give", "praise", "insult", "threaten", "strike", "shove", "search", "accuse", "tell", "gossip", "ask",
           "offer", "accept", "refuse", "help up", "bandage", "defend", "steal"}
 
@@ -234,6 +246,11 @@ class Mind(Agent):
             dix = {d: i for i, d in enumerate(self.D.DRIVES)}
             self.wm.set_prior(reader.VI[verb], {dix[d]: x for d, x in b.get("const", {}).items()}, {dix[d]: x for d, x in b.get("slope", {}).items()},
                               b.get("n0", 3.0), reader.NK)
+        self.tau = float(np.random.default_rng([seed, zlib.crc32(name.encode()), 8008]).uniform(c["f4_lo"], c["f4_hi"])) if c["f4"] else c["tau"]
+        self._conf: dict = {}        # F3: room -> {act key: (confidence at last update, time of it in nights)}
+        self._hab: dict = {}         # F5: act key -> (h, time of it in nights)
+        self._nights = 0             # nights lived (the clock of F3 and F5: night + turn / 300)
+        self._rh = 0.0               # F1: the relief I predict from the live options here, for the choice now
         self._aff: dict = {}         # drives2 D: room -> {act: (verb, z, strongest need then)}: what I have seen on offer there
         self._ww, self._wptr, self._sign0, self.watched = None, 0, {}, 0
         self.pm = PartnerModels(c["lr_partner"], forget=c["pm_forget"], detect=c["pm_detect"])
@@ -269,11 +286,22 @@ class Mind(Agent):
         """An option moves me by its EFFECT: its target is a place other than the one I am in (not by the name of its verb: walk to, flee to, or any other)."""
         return o["target"] in ROOMS and o["target"] != room
 
+    def _now(self, w):
+        return self._nights + w.t / DAY_TURNS
+
     def make_menu(self, w, p, opts, need):
         if not self.use_dest:
             return reader.encode(opts, need)
         menu = reader.encode(opts, need, extra=1)
         raw = self.D.raw_needs(w, p)
+        self._now_t = self._now(w)
+        if self.cfg["f1"]:
+            here = [i for i, o in enumerate(opts) if not self.moves_me(o, p.room)]
+            self._rh = float(max(0.0, self.D.drop(p.kind, need, self.wm.predict(menu))[here].max())) if here else 0.0
+        else:
+            self._rh = 0.0
+        if self.cfg["f3"]:
+            self._see(p.room, opts, self._now_t)
         self._remember(p.room, opts, menu, need, raw)
         rel: dict = {}
         for i, o in enumerate(opts):
@@ -282,6 +310,23 @@ class Mind(Agent):
                     rel[o["target"]] = self.relief_at(o["target"], p.kind, need, raw)
                 menu.Z[i, -1] = rel[o["target"]]
         return menu
+
+    def _see(self, room, opts, now):
+        """F3: what I see on offer here is confirmed (1); what I remember of this room and do not see on offer now is contradicted (0)."""
+        if room not in ROOMS:
+            return
+        cf = self._conf.setdefault(room, {})
+        seen = {reader.key(o) for o in opts if not self.moves_me(o, room)}
+        for k in self._aff.get(room, {}):
+            if k not in seen:
+                cf[k] = (0.0, now)
+        for k in seen:
+            cf[k] = (1.0, now)
+
+    def _confidence(self, room, key, now):
+        c0, t0 = self._conf.get(room, {}).get(key, (1.0, now))
+        p0 = self.cfg["f3_p0"]
+        return p0 + (c0 - p0) * 0.5 ** (max(0.0, now - t0) / self.cfg["f3_half"])
 
     def _remember(self, room, opts, menu, need, raw=None):
         """What I see on offer here, kept for what it could do for me later (not movement: a place is what can be DONE in it). Each entry keeps the option's own
@@ -311,6 +356,7 @@ class Mind(Agent):
             return 0.0
         raw = need if raw is None else raw
         ents = list(mem.values())
+        keys = list(mem.keys())
         vs = np.array([x[0] for x in ents])
         Z = np.array([x[1] for x in ents])
         c0 = 1 + reader.NK
@@ -322,10 +368,14 @@ class Mind(Agent):
         for r, x in enumerate(ents):
             col = x[3] if len(x) > 3 else None
             if col is not None:
-                scale[r] = np.clip(float(raw[col]) / max(float(x[2]), 0.1), 0.0, 4.0)
+                scale[r] = np.clip(float(raw[col]) / max(float(x[2]), 0.1), 0.0, self.cfg["f2_max"] if self.cfg["f2"] else 4.0)
         Z[:, k] *= scale
         pred = np.einsum("ndz,nz->nd", self.wm.M[vs], Z)
-        return float(max(0.0, self.D.drop(kind, need, pred).max()))
+        dr = self.D.drop(kind, need, pred)
+        if self.cfg["f3"]:
+            now = getattr(self, "_now_t", self._nights)
+            dr = dr * np.array([self._confidence(room, k, now) for k in keys])
+        return float(max(0.0, dr.max()))
 
     # ------------------------------------------------------------ drives2: learning by watching (W)
     def _watch(self, w, p):
@@ -376,7 +426,7 @@ class Mind(Agent):
         self.watched += 1
 
     # ------------------------------------------------------------ save and load (the whole learner)
-    PARTS = ("ac", "habit", "val", "wm", "pm", "ep", "cur", "fx", "cn", "_aff", "_sign0", "decisions", "watched", "_rd", "_got")
+    PARTS = ("ac", "habit", "val", "wm", "pm", "ep", "cur", "fx", "cn", "_aff", "_sign0", "decisions", "watched", "_rd", "_got", "_conf", "_hab", "_nights")
 
     def dump(self):
         """The whole learner as bytes (actor, critic, world model with its priors, effects, concerns, valence, habit, partner models, memory, curiosity,
@@ -424,6 +474,8 @@ class Mind(Agent):
         if self.use_dest:
             T["dest"] = c["b_dest"] * np.array([c["gamma"] ** o.get("dur", DUR.get(o["verb"], 1)) * menu.Z[i, -1] if self.moves_me(o, p.room) else 0.0
                                                 for i, o in enumerate(opts)])
+            if c["f1"]:                                    # the marginal credit: what the destination adds beyond what is on offer here
+                T["dest"] = np.where(T["dest"] != 0.0, np.maximum(0.0, T["dest"] - c["b_dest"] * self._rh), 0.0)
         if "P" in m and self.fx is not None:
             T["partner"] = c["b_partner"] * self.fx_term(opts, need, p.kind)
         elif "P" in m:
@@ -450,7 +502,17 @@ class Mind(Agent):
             T["curiosity"] = c["b_cur"] * np.array([
                 self.cur.bonus(o["verb"], o["target"] if o["target"] in reader.PEOPLE else None, a)
                 for o, a in zip(opts, acts)])
+        if c["f5"]:
+            h = np.array([self._h(a, self._now(w)) for a in acts])
+            for k in ("valence", "partner", "curiosity", "episodic"):
+                if k in T:
+                    T[k] = T[k] * h
         return T
+
+    def _h(self, act, now):
+        """F5: the habituation of an act key now: 1 - (1 - h) exp(-dt / f5_rec nights) since it was last set."""
+        h0, t0 = self._hab.get(act, (1.0, now))
+        return 1.0 - (1.0 - h0) * float(np.exp(-max(0.0, now - t0) / self.cfg["f5_rec"]))
 
     def fx_term(self, opts, need, kind):
         """The partner term from effects: for an act at a person, the sum over their likely answers of (chance of the answer
@@ -471,7 +533,7 @@ class Mind(Agent):
     def pick(self, w, p, opts, menu, need, s):
         T = self.terms(w, p, opts, menu, need)
         score = sum(T.values())
-        pi = softmax(score / self.cfg["tau"])
+        pi = softmax(score / self.tau)
         a = int(self.rng.choice(len(opts), p=pi))
         self.last = {"terms": T, "pi": pi, "a": a}
         return a, pi
@@ -483,6 +545,9 @@ class Mind(Agent):
             self.step.cn = dict(self._rd)
             if o["target"] in reader.PEOPLE:
                 self.cn.did(o["target"], o["verb"], w.t, self._rd.get(o["target"]))
+        if self.cfg["f5"]:
+            now = self._now(w)
+            self._hab[act] = (self._h(act, now) * (1.0 - self.cfg["f5_drop"]), now)
         self.habit.update(p.room, [reader.key(x) for x in opts], act)
         self.cur.visit(act)
         if self.fx is not None:
@@ -598,6 +663,7 @@ class Mind(Agent):
 
     def night_end(self, w, p):
         self.finish(w, p)
+        self._nights += 1
         if self.cn is not None:
             self.cn.flush()
             if isinstance(self.cn, KinConcerns):

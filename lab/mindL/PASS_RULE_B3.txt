@@ -1,0 +1,61 @@
+MINDL6 STAGE B3: PASS RULE, written 2026-12-01 BEFORE any B3 run it judges, never edited after. Plain text. Intervals 95%, bootstrap over SEEDS (2,000 draws, the generator of PASS_RULE_B2: numpy
+default_rng(2026), one fixed set of resamples for every interval, differences paired by seed). (u) = unsourced. The spec is WORK/mindL6/B3/SPEC.md; the reviewer's benchmark is
+references/mark_1_reply_9-com.md (Fix 1: marginal destination credit, no memory inflation, confidence on remembered options, tau raised; concerns on).
+
+WHY B3 EXISTS. B2's full mind died 0.267 of 105 lives against the rules' 0.019. The traced causes (docs/review-context-2.md section 3): Gran's two-room loop (destination credit not offset by the relief
+here, remembered options inflated up to 4 times and never invalidated, tau = 0.01 makes a small gap decisive); and the laid-up dying with no one bringing water (B2's full arm had concerns OFF, so no
+carer was rewarded for another's relief).
+
+THE FIXES (each a mind option, DEFAULT OFF; each generic: every need, act and person; constants fixed here, nothing is tuned after a run):
+  F1 marginal destination credit: dest = max(0, gamma**dur * relief_at(destination) - relief_here); relief_here = the best relief the mind predicts from the live options of the room it is in.
+  F2 no memory inflation: relief_at's rescale (need now / need then) clipped to [0, 1] instead of [0, 4].
+  F3 confidence on remembered options: 1 when seen on offer; 0 when the mind is in the room and the option is not on offer; decays toward p0 = 0.05 (u) with a half-life of 2 nights (u); relief_at
+     weights each remembered entry by it.
+  F4 tau a per-person dial, uniform on [0.08, 0.12] (u: the reviewer's range), seeded by (seed, name), in place of 0.01.
+  F5 habituation: h per act key; choosing multiplies h by 0.8 (u); h recovers as 1 - (1 - h) exp(-dt / 1 night) (u); h multiplies that option's valence, partner, curiosity and episodic terms
+     (not the world term, not habit, not concern). (Thompson and Spencer 1966; Rankin et al. 2009.)
+  CARE: concerns on (KinConcerns, "cn2"). The care decision, read from concerns2.py and Mind.cn_learn BEFORE any run: a carer DOES get an immediate internal signal. The step reward adds
+     pull(T) x (need of T perceived at the step's start - perceived at its end), need_of summing every sign channel above the just-noticeable difference, and under the world flag drives2 the signs
+     carry thirst (and body2 the cry); so a thirsty kin who drinks brought water, seen in the room at the step's close, pays the carer at once, in proportion to the concern weight pull(T).
+     The signal needs pull(T) > 0, which familiarity from engaged contact builds. So cn2 is used as it is; the option "empathy" (E_eff) is NOT added. If the care check (C) below fails, the
+     report says that the immediate signal was present and the walk to the water (steps with no visible change of the kin) was the gap.
+  One thing is harness, not mind: a mind with concerns loaded from a childhood has its concern clock (cn.age) set to the person's real age at the adult's first choice (the childhood sets it to
+  the child's age each night); without it the adult would count every housemate as co-resident in childhood.
+
+THE RUN. The lethal family inn exactly as B2 (flags of mindL5 stage B: family, field, hard, lethal, perma, signs; body2 in EVERY arm; drives2 for the drives2 minds), 90 nights, 15 seeds (11-25),
+7 people a household = 105 lives an arm; the same seeds and nights for every arm.
+ARMS
+  rules       REUSED from B2 (WORK/mindL6/B2/b2_rules_*.json).
+  full        REUSED from B2 (b2_full_*.json), AFTER the unchanged check: with every new option off, seed 11 for 10 nights re-run from the B2 childhood must match the stored B2 nights exactly
+              (deaths, reserves, drinks). A mismatch voids the reuse.
+  fixed       full + F1-F5 + care (cn2), with a NEW 30-night childhood made with the SAME mind (same fixes and concerns, same teaching and watching as B2's full: letter W, 7 episodes an hour,
+              75 percent through another child, told cap 9, the carers the rules).
+  fixed_nocn  fixed without concerns (isolates care); its own new childhood without concerns.
+  full_rec    (mechanism check only, not an arm of the bar) the B2 full arm re-run with the recorder on so that (L) has a "full" to compare to. The recorder only reads; the run is the B2 full run
+              (the unchanged check is the proof it is the same run). If it differs from the stored B2 full on deaths, it is reported and (L) is read against full_rec only.
+
+MEASURES (pooled over 105 lives an arm unless a per-seed value is said): M1 deaths by cause, median first-death night, thirst share per seed; M2 depletion, burn, X1, X2 (per household, paired by
+seed); M3 kin care (family actors' share and pooled ratio, testable at 500 pooled family-actor care acts); M4 a household that all died stated. All as in PASS_RULE_B2, for the arms
+rules, full, fixed, fixed_nocn; paired differences fixed minus rules, fixed minus full, fixed minus fixed_nocn (thirst share, dead share, depletion, burn, X1, X2, kin share).
+
+THE OWNER'S BAR (AQ4), for the FIXED arm (the same three conditions as B2, with fixed in place of full):
+  B-DEP  depletion lower than the rules': paired (fixed minus rules) interval of household depletion entirely BELOW 0;
+  B-DEAD deaths not higher: the paired (fixed minus rules) interval of the household dead share has its LOWER bound at or below 0;
+  B-KIN  kin care emerges: family actors' pooled ratio family/lodger has its interval entirely above 1 AND the mean share has its interval entirely above 0.5, AND M3 is testable.
+  Verdict YES if all three, NO otherwise; the report says which failed. A PARTIAL is not a pass. The bar is also computed for full (a repeat of B2's) for reference.
+
+MECHANISM CHECKS (read with the bar; a check is "met" only as stated):
+  (L) TWO-ROOM LOOPS. Per living person-night: walks that REVERSE the last walk of that person that night (the last walk was A -> B, this one is B -> A) while an option on offer in the room
+      being left (B) would have relieved the top need. Top need = the drive with the greatest weighted error at the decision; an option relieves a need when its own need number is that need's
+      raw value (the identification the mind itself uses for remembered options). Counted by the recorder at every decision. Per-seed rate (reversals / living person-nights from the reserve
+      recorder), arm mean with seed interval, paired fixed minus full (and fixed minus full_rec). MET if the paired fixed minus full interval is entirely below 0.
+  (C) CARE OF THE LAID UP. Drinks and portions brought to laid-up persons per laid-up person-night: "serve" acts done (a bring-a-drink or a serve-a-portion) whose target is down at that turn,
+      by anyone other than the target, divided by laid-up person-nights (turns down and not dead, over 300). Per seed; seeds with no laid-up time are left out of that comparison and counted.
+      Arm mean with seed interval; paired fixed minus fixed_nocn over the seeds that have laid-up time in both. MET if that interval is entirely above 0.
+  (T) THE REVIEWER'S TARGET, a READING not a gate: fixed's dead share within 0.01-0.03 (the pooled share and its seed interval are shown against it).
+
+WHAT FAILURES POINT AT (stated from the numbers): if (L) is not met, the fixes did not remove the loop (read the recorder's reversal sites); if (C) is not met with the immediate signal present, the gap is
+credit over the multi-step bring (walk, fill, walk, give), which the 1-step TD does not carry (the reviewer's 16a/16b point), not the lack of an empathy signal; if the dead share stays high with
+food and water in reach, the mind is still at fault; if fixed lives and kin care does not appear, the PAST (history) is short, not the mechanism.
+RUN HYGIENE. One worker, arm by arm in the foreground, lab.lock, cap.sh, nice -n 19, resumable (finished seeds skipped); childhoods cached per (variant, seed, person). Every new option off = as before:
+the unit tests of lab/mindL include the unchanged check.
