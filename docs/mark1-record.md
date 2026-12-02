@@ -885,3 +885,47 @@ The reviewer's assessment is references/mark_1_reply_9-com.md. Its final positio
 3. one-trial aversion;
 4. risk sensitivity under scarcity;
 5. social learning and order effects (L1-L5).
+
+## 17. Reviewer reply 10: a code audit (2026-12-02)
+
+The reply is references/mark_1_reply_10.md. The reviewer read the code itself. The main session verified the main claims against the code before acting on them.
+
+**Engine, confirmed in the code** (src/voxel/heat.py, matterchange.py):
+1. **Mass bookkeeping on internal conversions.** Charring (two calls), melting and setting call the matter-change gate without `book_mass=False`; "burns out" passes it. So melting iron books the iron to `gone` and cancels the molten metal's fluid total. Charring does the same to wood and char.
+2. **The face overlay.** A face with an overlay row and no natural-convection value falls back to the old constant h (`H_CONV`) instead of the new convection law, so a default row changes the physics.
+3. **Replacement.** The matter-change gate keeps the old matter's heat in place: a 500 °C wood cell overwritten by 20 °C stone becomes about 140 °C stone.
+
+The reviewer names these as the real bugs behind most of the 16 red tests. The remaining four are wiring drift: the manifest, the mixin MRO, the snapshot attributes and the probe defaults.
+
+**Efficiency (the reviewer):**
+- float64's +16% is mostly `_matter_scan`'s whole-array shadow comparison (57.6 MB a scan, about 51 MB extra per world). Delete it with version counters and bricks.
+- Gravitational potential energy belongs as a state function of matter height, or at least body PE should be separate from held-object PE; F2 pools both in one wallet per person.
+- Fick transport in solids should be one backward-Euler sparse solve, not an explicit loop truncated at 50,000 substeps.
+
+**Mind lab B3, confirmed in the code** (lab/mindL/mind.py). These explain the hunger regression (79 turns a night at the hunger cap, against 58 for B2 full and 47 for the rules):
+1. **F3** zeroes a remembered option whenever it is missing from the menu, including when it is missing only because the agent is sated or the cook stepped out. Negative evidence should come only from a missing room fixture.
+2. **F2** clips the rescale at 1, so food remembered when slightly hungry is undervalued when starving. Assign the remembered need directly.
+3. **F4** fixes τ per person, so a moderate hunger drop cannot stand out. Make τ adaptive to the drive, τ_eff = τ / (1 + k D), which is generic.
+
+Do not run the 67-minute loop check against the superseded baseline. Run seeds in parallel.
+
+**Magic lab:**
+- Do not run a standalone L1 just to rediscover a 2012 paper. Design the SSE code for L2 (two coupled copies and the charge-2 condensate, where dimensionless ratios feed Level 1), with a one-copy V = 0 point as its unit test.
+- **A physics error in PASS_RULE_L1 item (d).** A Coulomb fit on a periodic L = 6 torus has only two separations and 30-50% image distortion; fit the periodic lattice Green's function (Ewald) or 1/k̂² in momentum space instead.
+- Measure the diagonal S_E(k, τ), not the off-diagonal S_B(k).
+- Nonzero-winding ground states on the 16- and 32-site clusters are an artefact (a torus circumference of 4 bonds against the 6-bond hexagon) that disappears at L ≥ 3.
+- Two nits in the ED: dead code, and memory (int32 indices would cut the peak 3-4 times).
+
+**Answers to the seven questions:**
+- The reconciliation is strongly endorsed.
+- New magic runs and new mind features are frozen until three things are done:
+  - the 16 red tests are fixed and base27 is committed, with the stray root files cleaned;
+  - Level 1 sheet v1 exists, with three contents: (a) the macroscopic equations stepped on the 5 cm grid; (b) the ledger terms and ports; (c) every dimensionless constant entering src/voxel, with its provisional value, the lab step that measures it, and its cases. Any lab step that exports no engine constant is cut;
+  - the build map and the interfaces are recorded.
+- The minds' first step is the three B3 bug fixes; k-step rollouts only if depletion still loses.
+- The voxel transfer test is MVP-1: one room, 2-3 bodies, one water source, one food source, one illness, with the actual lab learner wired through mindlink against the rules. lab/mindL and src/mind should not keep diverging.
+- The fire test keeps both checks.
+- The brine fact is redefined against the energy injected.
+- float64 is accepted, with no float32 path.
+
+**Process:** pytest-xdist and test tiers, so a full suite takes about 5-10 minutes, not 72; small commits per lane.
