@@ -62,6 +62,14 @@ def test_the_facts_of_a_case_are_the_same_run_after_run_and_say_what_happened(go
     assert a["mass_drift_rel"] < 1e-9
 
 
+def test_the_energy_drift_fact_is_the_drift_left_after_the_energy_put_in_is_taken_off(golden):
+    # R3: energy_drift_rel is the books' closure error relative to the energy injected, not to sum |E|.
+    # The brine pot has 120 J a tick written straight into one cell for 300 ticks (36 kJ); the books close
+    # to about 4e-4 J of it. MUTATION: a drift that forgets the driver's injection reads 3.6 here.
+    f = golden.facts_case("w13_brine_pot")
+    assert f["energy_drift_rel"] < 1e-3
+
+
 def test_the_jammed_door_case_has_a_kick_and_no_open_done(golden):
     f = golden.facts_case("door_jam_learn")
     assert "ev_first.kicks" in f and "ev_first.opens" not in f

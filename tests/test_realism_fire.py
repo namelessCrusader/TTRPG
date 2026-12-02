@@ -283,6 +283,36 @@ def test_F_T11_AN_OIL_POOL_BURNS_AT_POOL_RATES_and_a_spill_slower():
         f"the spill burns at {thin:.1f} g/(m²·s), {thin / pool:.2f}x the pool"
 
 
+def _bucket_on_a_crib(burn_s, frac):
+    """The F-T9 wood scene: (hrr0, per-second mean heat release for 40 s after the bucket)."""
+    w = World(14, 14, 14, voxel_cm=5)
+    w.fill(0, 14, 0, 14, 0, 1, STONE)
+    for z in range(1, 5):
+        for i in (4, 6, 8):
+            if z % 2:
+                w.fill(4, 9, i, i + 1, z, z + 1, WOOD, frac=frac)
+            else:
+                w.fill(i, i + 1, 4, 9, z, z + 1, WOOD, frac=frac)
+    crib = w.mat == WOOD                         # burning hard: the sticks'
+    w.E[crib] = (150.0 - AMBIENT) * w.heat_capacity()[crib]   # surfaces at
+    w._skin_field()[crib] = 350.0                # 500 °C, their insides at 150
+    before = []
+    for _ in range(int(burn_s * S)):
+        w.step()
+        before.append(w.hrr)
+    hrr0 = float(np.mean(before[-int(3 * S):]))
+    assert hrr0 > 0, "precondition: the crib is burning"
+    for x in range(4, 9):                        # a bucket spreads as it falls:
+        for y in range(4, 9):                    # 13 ml over each of the 25
+            w.pour(x, y, 11, WATER, 13.0)        # cells above the crib
+    after = []
+    for _ in range(int(40 * S)):
+        w.step()
+        after.append(w.hrr)
+    sec = [float(np.mean(after[int(i * S):int((i + 1) * S)])) for i in range(40)]
+    return hrr0, sec
+
+
 @pytest.mark.parametrize("burn_s, frac", [(4, 0.45), (5, 0.50), (7, 0.55)])
 def test_F_T9_WATER_ON_BURNING_WOOD_puts_it_out(burn_s, frac):
     """F-T9, the wood half (sources 77, 78, 141, 102; rows F21, F22): a bucket
@@ -316,31 +346,7 @@ def test_F_T9_WATER_ON_BURNING_WOOD_puts_it_out(burn_s, frac):
     surfaces at 500 °C and their insides at 150 °C, a crib some minutes into
     its fire) under open sky, and 0.32 L of water poured over it from 30 cm.
     Whole steps: the water has to fall and run."""
-    w = World(14, 14, 14, voxel_cm=5)
-    w.fill(0, 14, 0, 14, 0, 1, STONE)
-    for z in range(1, 5):
-        for i in (4, 6, 8):
-            if z % 2:
-                w.fill(4, 9, i, i + 1, z, z + 1, WOOD, frac=frac)
-            else:
-                w.fill(i, i + 1, 4, 9, z, z + 1, WOOD, frac=frac)
-    crib = w.mat == WOOD                         # burning hard: the sticks'
-    w.E[crib] = (150.0 - AMBIENT) * w.heat_capacity()[crib]   # surfaces at
-    w._skin_field()[crib] = 350.0                # 500 °C, their insides at 150
-    before = []
-    for _ in range(int(burn_s * S)):
-        w.step()
-        before.append(w.hrr)
-    hrr0 = float(np.mean(before[-int(3 * S):]))
-    assert hrr0 > 0, "precondition: the crib is burning"
-    for x in range(4, 9):                        # a bucket spreads as it falls:
-        for y in range(4, 9):                    # 13 ml over each of the 25
-            w.pour(x, y, 11, WATER, 13.0)        # cells above the crib
-    after = []
-    for _ in range(int(40 * S)):
-        w.step()
-        after.append(w.hrr)
-    sec = [float(np.mean(after[int(i * S):int((i + 1) * S)])) for i in range(40)]
+    hrr0, sec = _bucket_on_a_crib(burn_s, frac)
     assert sec[2] > 0.05 * hrr0, \
         f"the fire died in 3 s, faster than the source's 3.3 s: {sec[2]:.0f} W"
     assert sec[9] <= (1 - 0.5 / 3) * hrr0, \
@@ -349,6 +355,22 @@ def test_F_T9_WATER_ON_BURNING_WOOD_puts_it_out(burn_s, frac):
         f"and it stays down: {max(sec[10:]):.0f} W of {hrr0:.0f} W after 10 s"
     assert sec[39] <= 1.1 * sec[9], \
         f"the fire is rising again: {sec[9]:.0f} W at 10 s, {sec[39]:.0f} W at 40 s"
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError,
+                   reason="the fluid law has no cling and no soak: the bucket's water runs through "
+                          "the crib's gaps to the floor in about 3 s and puts out only the bottom "
+                          "layer, so the fire halves in 32-33 s, not within the source's 10 s / 3 x 3 = 30 s "
+                          "(it would pass when water wets and soaks the sticks it runs past)")
+@pytest.mark.parametrize("burn_s, frac", [(4, 0.45), (5, 0.50), (7, 0.55)])
+def test_F_T9_WATER_ON_BURNING_WOOD_halves_the_fire_within_30_s(burn_s, frac):
+    """F-T9 (sources 77, 78, 141, 102; rows F21, F22), the time half: the same bucket on the same crib
+    halves the heat release within 30 s (the sources' 10 s, x3). Measured today: 32-33 s in all
+    three runs. A strict xfail, so the day the fluid law gains cling and soak this test flips and
+    has to be promoted to a plain test."""
+    hrr0, sec = _bucket_on_a_crib(burn_s, frac)
+    first = next((i + 1 for i, v in enumerate(sec) if v <= 0.5 * hrr0), None)
+    assert first is not None and first <= 30, f"the fire halves at {first} s (30 s allowed)"
 
 
 def test_F_T13_THE_FLAME_CEILING_holds_between_two_burning_boards():

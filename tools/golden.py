@@ -378,6 +378,7 @@ def _flee():
             for t in range(140):
                 if t < 20:
                     w.E[31, 10, 3] += 2500.0
+                    _injected(2500.0)
                 w.step()
                 p["events"].clear()
                 if t % 35 == 0:
@@ -594,6 +595,12 @@ def _proof(mods, build, ticks, every=10, drive=None):
     return run
 
 
+def _injected(J):
+    """Tell a fact recorder that the driver just wrote J joules straight into E."""
+    if hasattr(REC, "inject"):
+        REC.inject(J)
+
+
 def _b_kettle():
     """A 108 C cup of water on the wet world: it boils, the steam is kept as vapour."""
     from src.voxel import wetworld
@@ -669,6 +676,7 @@ def _b_brine():
 
 def _d_brine(w, got, t):
     w.E[1, 2, 1] += 120.0
+    _injected(120.0)
 
 
 def _b_bodyheat():
@@ -917,6 +925,11 @@ class _FactRec(_Recorder):
     def tap(self, w, name, value):
         pass
 
+    def inject(self, J):
+        """Joules a case's driver wrote straight into E (or a held flame put in): not in any book."""
+        if self.st is not None:
+            self.st["unbooked"] += float(J)
+
     def note(self, w):
         n = self.worlds.setdefault(id(w), len(self.worlds))
         if n != 0:
@@ -928,9 +941,21 @@ class _FactRec(_Recorder):
                             "bcells": 0, "ev_id": -1, "ev": {}, "t_death": None, "core": None, "burn": 0.0,
                             "hurt": 0.0, "o2": 1.0, "n0": len(w.persons), "t0": tick, "series": []}
             st["m0"], st["f0"], st["e0"], st["escale"] = _totals(w)
+            st["shed"], st["booked"], st["unbooked"] = float(getattr(w, "shed", 0.0)), 0.0, 0.0
+            st["hrr_t"], st["chem"] = None, float(getattr(w, "chem_J", 0.0))
         if tick == st["last"]:
             return
         st["last"] = tick
+        sh = float(getattr(w, "shed", 0.0))      # a fall of `shed` is a booked injection from outside
+        st["booked"] += max(0.0, st["shed"] - sh)
+        st["shed"] = sh
+        h = w.__dict__.get("_hrr")               # heat the fire released last tick (chemical store -> heat)
+        if h is not None and h[0] != st["hrr_t"]:
+            st["hrr_t"] = h[0]
+            st["unbooked"] += float(h[1]) * sim.TICK_S
+        ch = float(getattr(w, "chem_J", 0.0))    # the reactions book's chemical heat
+        st["unbooked"] += max(0.0, ch - st["chem"])
+        st["chem"] = ch
         try:
             T = w.T()
             tm = float(T.max())
@@ -992,7 +1017,11 @@ class _FactRec(_Recorder):
         if st["f0"] is not None and f1 is not None:
             out["fluid_drift_rel"] = abs(f1 - st["f0"]) / max(st["f0"], 1.0)
         if st["e0"] is not None and e1 is not None:
-            out["energy_drift_rel"] = abs(e1 - st["e0"]) / max(st["escale"], esc1, 1e4)
+            # the drift left after the energy put in is taken off (fire heat, chemical heat, held flames and a
+            # driver's direct writes, which total_energy does not see; booked falls of `shed` it already nets),
+            # relative to all that was put in: a closure measure that
+            # is ~0 when the books close; floored at 10 kJ so a case that injects nothing is not divided by 0
+            out["energy_drift_rel"] = abs(e1 - st["e0"] - st["unbooked"]) / max(st["unbooked"] + st["booked"], 1e4)
         for verb, t in sorted(st["ev"].items()):
             out["ev_first." + verb] = sec(t)
         return out
@@ -1023,10 +1052,19 @@ def facts_case(name):
     REC, KNOWN = _FactRec(), None
     NAMES.clear()
     NEW.clear()
+    flame = sim.World.flame
+    rec = REC
+
+    def counted(self, x, y, z, watts):        # a held flame puts watts * tick into each cell it is given
+        sl = tuple(c if isinstance(c, slice) else slice(c, c + 1) for c in (x, y, z))
+        rec.inject(float(watts) * sim.TICK_S * np.empty(self.shape, bool)[sl].size)
+        return flame(self, x, y, z, watts)
+    sim.World.flame = counted
     try:
         ALL[name]()
         return REC.facts()
     finally:
+        sim.World.flame = flame
         REC, KNOWN = None, None
 
 
