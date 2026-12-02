@@ -21,11 +21,12 @@ import numpy as np
 import pytest
 
 from src.voxel import faceenv as FE
-from src.voxel.heat import _hboil
+from src.voxel.heat import _hboil, _hconv
 from src.voxel.materials import H_CONV, IRON, STONE, TICK_S, WATER, WOOD
 from src.voxel.sim import HAVE_NUMBA, World
 
 f32 = np.float32
+FC_NONE, FM_NONE = np.array([0.664] * 4), np.array([0.5] * 4)
 
 
 # ── worlds ───────────────────────────────────────────────────────────────────
@@ -226,6 +227,12 @@ def _hot_stone(row, hot=60.0):
 
 
 A_FACE = float(f32(0.05) * f32(0.05))
+# The readout is the flux the face law APPLIED: the exact relaxation of the two skin nodes over the tick,
+# q = G dt dT (1 - xr/2 + ...), xr = G dt / Ceff (batch 3's law), not the bare G dt dT these formulas write. For a
+# hot stone cell in air xr is about 0.003 (0.03 at the 380 K gas of the radiation test), so a formula that
+# leaves it out is within RELAX of the readout, and the ratio between two conductances is off by the difference
+# of their relaxations. Where one formula is compared with another through the law, the bound is RELAX.
+RELAX = 5e-3
 
 
 def _into_the_air(fx):
@@ -235,40 +242,59 @@ def _into_the_air(fx):
     return float(fx[0][3, 3, 3])
 
 
+def _no_bundle_flux(hot=60.0):
+    """The flux of the same hot stone with NO bundle: the plain law, the convection law (`_hconv`) film."""
+    w = World(7, 7, 7, voxel_cm=5)
+    w.fill(3, 4, 3, 4, 3, 4, STONE)
+    w.E[3, 3, 3] = hot * float(w.heat_capacity()[3, 3, 3])
+    w.face_env = FE.FaceEnv(bz=w.ensure_bzone(), ov=FE.overlay_table([{}]), ff=True)   # (no cell has a row: the plain law)
+    return _conduct_once(w)
+
+
 def _plain(hot=60.0):
-    return A_FACE * H_CONV * float(f32(TICK_S)) * hot
+    return float(_no_bundle_flux(hot)[0][3, 3, 3])
 
 
-def test_the_default_row_is_the_constant_film():
+def _film(hot=60.0):
+    """W/m2K of the plain law on that stone's side face (a vertical surface in still air): the film a
+    default overlay row must reproduce (until 2026-12, a row with no h of its own took the constant
+    H_CONV instead, which this test then encoded)."""
+    return _plain(hot) / (A_FACE * float(f32(TICK_S)) * hot)
+
+
+def test_the_default_row_is_the_convection_law_film():
+    """A row with no h of its own (OV_HNAT = 0) takes the same film the no-bundle path takes, the convection
+    law (`_hconv`); it is not the old constant H_CONV (repair lane R1, the reviewer's finding)."""
     w, fx = _hot_stone({})
     assert _into_the_air(fx) == pytest.approx(_plain(), rel=1e-5)
+    assert _film() != pytest.approx(H_CONV, rel=0.05)             # (the law is not the constant, or this tests nothing)
 
 
 def test_the_natural_convection_law_replaces_the_constant_film():
     w, fx = _hot_stone({"hnat": 2.38})
     hc = 2.38 * 60.0 ** 0.25
-    assert _into_the_air(fx) == pytest.approx(A_FACE * hc * TICK_S * 60.0, rel=1e-5)
+    assert _into_the_air(fx) == pytest.approx(A_FACE * hc * TICK_S * 60.0, rel=RELAX)
     assert hc != pytest.approx(H_CONV, rel=0.05)                  # (a different number, or this tests nothing)
 
 
 def test_an_area_factor_multiplies_the_exchange_with_the_air():
     w, fx = _hot_stone({"az": 1.5})
-    assert _into_the_air(fx) == pytest.approx(1.5 * _plain(), rel=1e-5)
+    assert _into_the_air(fx) == pytest.approx(1.5 * _plain(), rel=RELAX)
 
 
 def test_a_resistance_in_series_is_one_over_the_sum_of_the_resistances():
     r = 0.2
     w, fx = _hot_stone({"rser": r})
-    g = H_CONV * A_FACE                                           # W/K
+    g = _film() * A_FACE                                          # W/K
     g_series = 1.0 / (1.0 / g + r / A_FACE)
-    assert _into_the_air(fx) == pytest.approx(g_series * TICK_S * 60.0, rel=1e-5)
+    assert _into_the_air(fx) == pytest.approx(g_series * TICK_S * 60.0, rel=RELAX)
 
 
 def test_the_area_factor_comes_after_the_series_resistance():
     w, fx = _hot_stone({"rser": 0.2, "az": 2.0})
-    g = H_CONV * A_FACE
+    g = _film() * A_FACE
     assert _into_the_air(fx) == pytest.approx(
-        2.0 / (1.0 / g + 0.2 / A_FACE) * TICK_S * 60.0, rel=1e-5)
+        2.0 / (1.0 / g + 0.2 / A_FACE) * TICK_S * 60.0, rel=RELAX)
 
 
 def test_the_weight_on_gas_radiation_turns_the_linear_radiation_of_hot_gas_off():
@@ -286,7 +312,8 @@ def test_the_weight_on_gas_radiation_turns_the_linear_radiation_of_hot_gas_off()
     with_rad, without = run({}), run({"radw": 0.0})
     # the gas gave heat to the stone: the flux is negative (from the higher cell to the lower)
     assert with_rad < without < 0.0
-    assert without == pytest.approx(-A_FACE * H_CONV * TICK_S * 380.0, rel=1e-4)
+    h = _hconv(380.0, 0.05, 0, False, 0, 0.0, FC_NONE, FM_NONE)   # a vertical face, dT = 380 K, L = one cell
+    assert without == pytest.approx(-A_FACE * h * TICK_S * 380.0, rel=2e-2)   # (RELAX is larger here: xr ~ 0.03)
 
 
 def test_the_core_to_skin_conductance_of_the_overlay_is_open_area_over_the_resistance():
@@ -340,7 +367,7 @@ def test_a_boiling_point_per_cell_moves_where_the_boiling_curve_acts():
     assert plain == same                                            # a plain boiling point IS the default
     cold = face(400.0)
     assert plain > cold > 0.0
-    assert cold == pytest.approx(_hl_water() * A_FACE * TICK_S * 200.0, rel=1e-5)
+    assert cold == pytest.approx(_hl_water() * A_FACE * TICK_S * 200.0, rel=RELAX)
 
 
 def _hl_water():
@@ -405,7 +432,7 @@ def test_the_boiling_point_acts_on_every_water_face_whichever_cell_is_the_lower(
 
 def test_the_boiling_curve_helper_keeps_its_old_name_and_its_old_answer():
     """`_hboil` is still the curve at the plain boiling point; `_hboil_t` takes the point."""
-    from src.voxel.heat import _hboil_t
+    from src.voxel.heat import _hboil, _hboil_t
     args = (f32(1500.0), f32(130.0), f32(60.0), f32(14000.0), f32(1600.0), f32(0.8),
             f32(4 * 5.670374e-8), f32(273.15))
     assert _hboil(*args) == _hboil_t(*args, f32(100.0))
@@ -419,11 +446,14 @@ def test_the_flux_readout_has_one_array_per_axis_shaped_like_the_faces_and_signe
     nx, ny, nz = w.shape
     assert [f.shape for f in fx] == [(nx - 1, ny, nz), (nx, ny - 1, nz), (nx, ny, nz - 1)]
     assert all(f.dtype == np.float32 for f in fx)
-    hot = _plain()
+    plain = _no_bundle_flux()          # the plain law, face by face (a side face and the top and bottom films differ)
     for axis, idx_hi, idx_lo in ((0, (3, 3, 3), (2, 3, 3)), (1, (3, 3, 3), (3, 2, 3)),
                                  (2, (3, 3, 3), (3, 3, 2))):
+        hot = float(plain[axis][idx_hi])
+        assert hot > 0.0
         assert float(fx[axis][idx_hi]) == pytest.approx(hot, rel=1e-5)     # hot cell is the lower one
-        assert float(fx[axis][idx_lo]) == pytest.approx(-hot, rel=1e-5)    # hot cell is the higher one
+        assert float(fx[axis][idx_lo]) == pytest.approx(float(plain[axis][idx_lo]), rel=1e-5)  # the higher one
+        assert float(fx[axis][idx_lo]) < 0.0
 
 
 def test_a_bundle_cut_for_other_cells_is_refused_before_the_compiled_law_reads_it():

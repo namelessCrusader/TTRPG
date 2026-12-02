@@ -204,11 +204,11 @@ def ids_np(bz, nrows):
 def film_np(ov, oid, d, h_const, rad):
     """The film coefficient plus the radiation weight of faces whose surface
     cell has overlay row `oid`: (hc, rad * radw), float32, where
-    hc = OV_HNAT * sqrt(sqrt(|d|)) when OV_HNAT > 0 else `h_const`."""
+    hc = OV_HNAT * sqrt(sqrt(|d|)) when OV_HNAT > 0 else `h_const` (the convection law's film, an array or a scalar)."""
     f32 = np.float32
     hn = ov[oid, OV_HNAT]
     rw = ov[oid, OV_RADW]
-    hc = np.where(hn > 0, hn * np.sqrt(np.sqrt(np.abs(d))), f32(h_const))
+    hc = np.where(hn > 0, hn * np.sqrt(np.sqrt(np.abs(d))), np.asarray(h_const, f32))
     return hc, rad * rw
 
 

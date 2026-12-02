@@ -409,25 +409,25 @@ def _face_heat(Ts, Tb, Csur, Ccor, k, hl, kind, lit, void, eps, af, bc, eff, qs,
                             oid = bz[i2, j2, l2] if ka == 1 else bz[i, j, l]
                             if oid >= nrows:
                                 oid = 0
+                        if ka == 1:             # the gas is below: the surface (the higher cell) faces down
+                            dts = tc - ta
+                            sp = zero
+                            if hgs:
+                                sp = gsp[i, j, l]
+                            hcn = np.float32(_hconv(np.float64(dts), np.float64(Lc[i2, j2, l2]), dl * 2 + dj,
+                                                   False, kcl[i2, j2, l2], np.float64(sp), fcv, fmv))
+                        else:                   # the surface (the lower cell) faces up
+                            dts = ta - tc
+                            sp = zero
+                            if hgs:
+                                sp = gsp[i2, j2, l2]
+                            hcn = np.float32(_hconv(np.float64(dts), np.float64(Lc[i, j, l]), dl * 2 + dj,
+                                                   True, kcl[i, j, l], np.float64(sp), fcv, fmv))
                         if oid == 0:
-                            if ka == 1:         # the gas is below: the surface (the higher cell) faces down
-                                dts = tc - ta
-                                sp = zero
-                                if hgs:
-                                    sp = gsp[i, j, l]
-                                hcn = np.float32(_hconv(np.float64(dts), np.float64(Lc[i2, j2, l2]), dl * 2 + dj,
-                                                       False, kcl[i2, j2, l2], np.float64(sp), fcv, fmv))
-                            else:               # the surface (the lower cell) faces up
-                                dts = ta - tc
-                                sp = zero
-                                if hgs:
-                                    sp = gsp[i2, j2, l2]
-                                hcn = np.float32(_hconv(np.float64(dts), np.float64(Lc[i, j, l]), dl * 2 + dj,
-                                                       True, kcl[i, j, l], np.float64(sp), fcv, fmv))
                             g = (hcn + rad) * A * af[i, j, l] * af[i2, j2, l2]
                         else:
                             hn = ov[oid, OV_HNAT]
-                            hc = hconv
+                            hc = hcn                # a row with no h of its own takes the convection law
                             if hn > zero:
                                 dd = ta - tc
                                 if dd < zero:
@@ -1939,7 +1939,7 @@ class HeatMixin:
                                               (hca + rad) * A * af[a] * af[b]), G)
                 else:                                    # the surface cell's overlay (BH2, BH3)
                     oid = ids_np(np.where(ga, env.bz[b], env.bz[a]), env.ov.shape[0])
-                    hc, radw = film_np(env.ov, oid, Ta - Tc, H_CONV, rad)
+                    hc, radw = film_np(env.ov, oid, Ta - Tc, hca, rad)
                     hc = np.where(oid == 0, hca, hc)
                     Ga = (hc + radw) * A * af[a] * af[b]
                     Ga = np.where(oid != 0, exchange_np(
@@ -2508,7 +2508,7 @@ class HeatMixin:
                     if ok_flat is not None:
                         charring = charring[ok_flat[charring]]
                     cm_ = np.unravel_index(charring, self.shape)
-                    _MC.matter_change(self, cm_, mat=CHAR, cause="chars",     # the char keeps its temperature;
+                    _MC.matter_change(self, cm_, mat=CHAR, cause="chars", book_mass=False,   # the char keeps its temperature;
                                       to=_to_gas(gas_heat, cm_))              # the capacity it gave up warms the gas
                     chd[cm_] = 0.0                                          # (it IS char now)
                 else:
@@ -2517,7 +2517,7 @@ class HeatMixin:
                                 & (self.smass > 0))
                     if ok_s is not None:
                         charring &= ok_s
-                    _MC.matter_change(self, charring, mat=CHAR, cause="chars",   # black forever, embers
+                    _MC.matter_change(self, charring, mat=CHAR, cause="chars", book_mass=False,   # black forever, embers
                                       to=_to_gas(gas_heat, charring))
                     chd[charring] = 0.0
             gone = (self.mat == m) & (self.smass < 0.05 * dens * self.vox_l)
@@ -2869,7 +2869,7 @@ class HeatMixin:
                 dm = np.minimum(self.smass[w], (T[w] - mt) * C[w] / lat)
                 _MC.matter_change(self, w, smass=self.smass[w] - dm, fl=fl_id,        # the melt stays in the cell
                                   fvol=self.fvol[w] + dm / FLUID[fl_id][0],           # at the cell's temperature;
-                                  extra_J=-dm * lat, cause="melts")                   # the latent heat is spent
+                                  extra_J=-dm * lat, cause="melts", book_mass=False)   # the latent heat is spent
                 gone = (self.mat == m) & (self.smass <= 0.01)
                 if ok is not None:
                     gone &= ok
@@ -2890,7 +2890,7 @@ class HeatMixin:
                                (mt - 2.0 - T[w]) * C[w] / lat)
                 _MC.matter_change(self, w, mat=m, smass=self.smass[w] + g,          # the solid sets where it lies,
                                   fvol=self.fvol[w] - g / FLUID[fl_id][0],        # at the cell's temperature,
-                                  extra_J=g * lat, cause="sets")                  # and gives its latent heat back
+                                  extra_J=g * lat, cause="sets", book_mass=False)     # and gives its latent heat back
                 dry = (self.fl == fl_id) & (self.fvol <= 0.01)
                 if ok is not None:
                     dry &= ok

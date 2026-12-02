@@ -412,7 +412,7 @@ class FieldsMixin:
             if material is None:
                 material = int(self.mixes.mat_view(np.array([row]))[0])
             self.scomp[sl] = 0                       # (the gate refuses a cell that still holds a mix)
-            _MC.matter_change(self, sl, mat=material, t_in=AMBIENT, book_mass=False, cause="fills",
+            _MC.matter_change(self, sl, mat=material, t_in=AMBIENT, book_mass=False, replace=True, cause="fills",
                               smass=float(self.mixes.prop("rho", np.array([row]))[0]) * frac * self.vox_l)
             self.set_solid(sl, row)
         else:
@@ -424,7 +424,7 @@ class FieldsMixin:
                 material_to = material
             # the new matter comes at 20 C (a fill is a build, not a heat source) and what it replaces
             # takes its heat with it (matterchange); the mass is the scene's own to count
-            _MC.matter_change(self, sl, mat=material_to, t_in=AMBIENT, book_mass=False, cause="fills",
+            _MC.matter_change(self, sl, mat=material_to, t_in=AMBIENT, book_mass=False, replace=True, cause="fills",
                               smass=rho * frac * self.vox_l)
         self.edge[sl] = edge
         self._things_moved(self.eid[sl])

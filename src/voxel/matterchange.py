@@ -73,7 +73,7 @@ def _capacity(w, mat, smass, fl, fvol, scomp=None, fcomp=None):
 
 
 def matter_change(w, mask, *, mat=None, smass=None, fl=None, fvol=None, t_in=None, extra_J=0.0, cause="",
-                  book_mass=True, to=None):
+                  book_mass=True, to=None, replace=False):
     """Change the matter in the cells `mask` (a boolean array, or any numpy index) to the given material `mat`,
     solid grams `smass`, fluid `fl` and fluid ml `fvol` (each a scalar or an array of the selection's shape; None
     keeps what is there), moving the heat with the matter and booking it (see the module doc).
@@ -85,6 +85,9 @@ def matter_change(w, mask, *, mat=None, smass=None, fl=None, fvol=None, t_in=Non
     to        a function that takes the joules that left, per cell (an array in the selection's order), and
               puts them where the matter went (a burning cell's leaving gas heats the air beside it). Then the
               gate does not book them to `gone["E"]`: the caller's destination is their book. Default: `gone`.
+    replace   the new matter REPLACES the old (a fill, a build): the old matter leaves with all its heat (to `to`
+              or `gone["E"]`) and the new enters whole at `t_in`. Default False: an in-place change keeps
+              min(c1, c0)/c0 of the heat, and only the capacity gained arrives at `t_in`.
     Returns a Receipt."""
     mat0, sm0 = np.array(w.mat[mask]), np.array(w.smass[mask])
     fl0, fv0 = np.array(w.fl[mask]), np.array(w.fvol[mask])
@@ -106,7 +109,10 @@ def matter_change(w, mask, *, mat=None, smass=None, fl=None, fvol=None, t_in=Non
     c0s = np.where(has, c0, 1.0)
     d_in = np.where(has, E0 / c0s, 0.0) if t_in is None else np.broadcast_to(np.asarray(t_in, np.float64) - AMBIENT, E0.shape)
     extra = np.broadcast_to(np.asarray(extra_J, np.float64), E0.shape)
-    E_new = np.where(has, E0 * (np.minimum(c1, c0) / c0s), 0.0) + np.maximum(c1 - c0, 0.0) * d_in + extra
+    if replace:
+        E_new = c1 * d_in + extra
+    else:
+        E_new = np.where(has, E0 * (np.minimum(c1, c0) / c0s), 0.0) + np.maximum(c1 - c0, 0.0) * d_in + extra
     stored = E_new.astype(w.E.dtype)                       # what the lattice can hold: the rounding is booked too
     w.mat[mask], w.smass[mask], w.fl[mask], w.fvol[mask] = mat1, sm1, fl1, fv1
     w.E[mask] = stored
