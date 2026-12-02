@@ -113,6 +113,45 @@ SLOW = {
     'test_gasflow.py::test_the_SMOKE_LAYER_falls_the_way_a_plume_fills_a_room',                   #   9.4s
     'test_cold_world.py::test_R1b_a_hot_closed_forge_differs_from_the_ghost_world_by_the_radiant_star_and_by_no_more', # 8.8s
     'test_fluids.py::test_L_T1_MOLTEN_LEAD_SPLATS_to_its_film_and_freezes',                       #   8.4s
+    # WAVE 15 REPAIR (R4, 2026-12-02): every test of 20 s or more in the full run at -n 2
+    # (w15r/R4/full_n2.log, 41 min wall, 16 known red). T1 (fast) is everything not listed;
+    # these run in T2. Measured call+setup seconds, a parametrised test summed over its cases.
+    'test_bodyheat_world.py::test_voxel_vs_compact_agree_after_20_minutes_on_the_real_lattice',    # 571s (was 408s)
+    'test_realism_sound.py::test_N_IDLE_people_for_TEN_SIM_MINUTES_never_leave_their_room',        # 367s
+    'test_cold_world.py::test_W5_clear_night_wood_plank_drops_toward_the_radiative_steady_state',  # 231s
+    'test_gasflow.py::test_the_BURNING_ROOM_is_HOTTER_UNDER_THE_CEILING_than_near_the_floor_at_30_s', # 194s
+    'test_bodyheat_world.py::test_mrt_the_skin_that_faces_a_hot_wall_is_warmer_than_the_back',     #  90s
+    'test_quiet.py::test_soundness_fuzz_finds_no_quiet_but_changed',                               #  85s
+    'test_quiet.py::test_a_furnished_room_with_two_sleepers_jumps_20000_ticks_exactly',            #  37s
+    'test_slownet.py::test_hearth_cool_down_for_10_minutes_agrees_within_15_percent_of_the_drop',  #  36s
+    'test_cold_world.py::test_W3_an_iron_cube_at_80_in_minus_10_air_follows_lumped_capacitance',   #  36s
+    'test_slowtwins.py::test_breath_twin_jump_equals_44000_real_ticks_for_an_unconscious_man_at_cohb_0_30', # 35s
+    'test_c12_crafts.py::test_brine_ends_under_fresh_water_and_stays_there_for_ten_minutes',       #  59s (2 cases)
+    'test_cold_world.py::test_W13_a_hut_with_a_hole_in_the_wall_and_a_500W_block_still_warms',     #  28s
+    'test_gasflow_ke.py::test_a_flow_that_dies_hands_its_energy_back_as_heat',                     #  27s
+    'test_beliefs_voxel.py::test_the_KEY_COUNT_stays_within_64_over_2000_TICKS',                   #  27s
+    'test_bonds.py::test_the_REAL_SCENE_crown_a_dry_one_sheds_a_green_one_breaks_into_boughs',     #  26s
+    'test_cold_world.py::test_R1_reference_climate_matches_the_no_climate_world_on_golden_scenes', #  25s
+    'test_cold_world.py::test_W4_wall_flux_at_steady_state_is_within_20_percent_of_the_series_resistance', # 25s
+    'test_gasflow.py::test_a_DOORWAY_HAS_A_NEUTRAL_PLANE_hot_gas_out_above_it_cool_air_in_below',  #  23s
+    'test_wood_pools.py::test_step_size_does_not_change_the_curve',                                #  22s
+    'test_slownet.py::test_constant_source_room_agrees_with_ticks_within_15_percent_of_the_rise',  #  39s (2 cases)
+}
+
+# T0, THE SMOKE TIER (R4): whole files that are cheap (about 80 s under the machine's
+# usual load, 25 s of it in test bodies) and cover the wiring every lane breaks first: module
+# hygiene, the ledgers and switch ledger, the tag registry, the wave 13 wiring (cross,
+# mixins, snapshot, probes), the material and mixture tables, the mind core, the records
+# core, locks. test_w13_face_env.py (35 s of compiled kernels) and the matter-change lint
+# are left to T1. A smoke test that is also in SLOW is not smoke. `tools/suite.sh T0` runs
+# `-m smoke`.
+SMOKE_FILES = {
+    'test_module_hygiene.py', 'test_ledger_books.py', 'test_switch_ledger.py',
+    'test_tag_registry.py', 'test_w13_cross.py', 'test_w13_mixins.py',
+    'test_w13_snapshot.py', 'test_w13_probes_smoke.py', 'test_mattables.py',
+    'test_mixrules.py', 'test_mixtures_data.py', 'test_mind_core.py',
+    'test_records_core.py', 'test_locks.py', 'test_label.py', 'test_couplings.py',
+    'test_matter_change_gate.py',
 }
 
 
@@ -129,7 +168,9 @@ def _free_the_worlds():
 
 def pytest_configure(config):
     config.addinivalue_line(
-        "markers", "slow: not run by FAST (tools/golden.py 4.2); still runs by node id")
+        "markers", "slow: T2, not run by FAST (tools/golden.py 4.2); still runs by node id")
+    config.addinivalue_line(
+        "markers", "smoke: T0, the quick first look (tools/suite.sh T0)")
 
 
 def _undefined(slow):
@@ -158,3 +199,5 @@ def pytest_collection_modifyitems(config, items):
         name = getattr(item, "originalname", None) or item.name.split("[")[0]
         if f"{item.path.name}::{name}" in SLOW:
             item.add_marker(pytest.mark.slow)
+        elif item.path.name in SMOKE_FILES:
+            item.add_marker(pytest.mark.smoke)
