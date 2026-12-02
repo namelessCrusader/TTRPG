@@ -644,7 +644,7 @@ records:
   status: needs-recheck
   entrenchment: null  # open: nothing decided, so no rank yet
   decides: [C17]
-  discriminates: {"radiated push as a light-like force bolt": "C17 (holding 50 kg would take about 5 GW: force = power / speed)"}
+  discriminates: {"radiated push as a light-like force bolt": "C17 (holding 50 kg would take about 147 GW absorbed, about 74 GW reflected: force = power / speed at c; first recorded as 5 GW, an arithmetic slip corrected 2026-12-02, O7)"}
   cost: "paused; a light-like force bolt acts through heat or a gas blast"
   would_reopen_if: "the library's correction applies: a static grip is field stress (setup energy and losses), not radiated power; R0 T9 asks for it"
   rederived_under_FQ1: "no: paused before FQ1; the METHOD CHANGE was made because of it"
@@ -652,6 +652,7 @@ records:
     - {date: 2026-11-24, change: "PAUSED by the owner"}
     - {date: 2026-11-24, change: "CORRECTION recorded: radiated push is weak at light-like speeds (5 GW for 50 kg)"}
     - {date: 2026-11-24, change: "CAN REOPEN: a static grip is field stress", trigger: LIB-frameworks}
+    - {date: 2026-12-02, change: "ARITHMETIC CORRECTED (owner, O7): 490 N x c = 147 GW absorbed (74 GW reflected), not 5 GW; the conclusion stands and is stronger", trigger: O7}
 
 - id: Q6
   kind: decision
@@ -2064,6 +2065,23 @@ records:
   - A4
   - A5
   - C185
+- id: O7
+  statement: 'Approvals: (a) P1 `deposit` gets an explicit `store=` route; the one-flow rule becomes exactly one of work_out, mech_in or store per act, enforced by an assertion and the ledger tests. (b) The radiated-push figure is corrected from 5 GW to 147 GW at c (74 GW with a mirror).'
+  rests_on:
+  - Q5.5
+  - CONST2
+  status: settled
+  entrenchment: 3
+  decides: []
+  discriminates: 'an explicit route is checked by tests/test_ledger_books.py; a store credit hidden in a debit tag invites silent double booking'
+  cost: 'the one-flow rule and its tests change (three routes instead of two)'
+  would_reopen_if: 'a fourth kind of joule flow appears that is neither work, release nor store'
+  rederived_under_FQ1: 'n/a'
+  history:
+  - '2026-12-02: owner with the reviewer approved both; this closes the owner list O1-O7'
+  label:
+  - Q5.5
+  - N5
 # ---------------------------------------------------------------- NOGOODS
 
 nogoods:
@@ -2076,7 +2094,7 @@ nogoods:
   - combination: [chameleon-type screening by bulk density, A2]
     evidence: "LIB-frameworks: A2 rejects it; kept only for field walls and the density-dependent index."
   - combination: [radiated push at light-like speed, holding 50 kg at modest power]
-    evidence: "Q5.5 correction: force = power / speed, about 5 GW. A static grip is field stress, a different mechanism."
+    evidence: "Q5.5 correction: force = power / speed, 490 N x c = 147 GW absorbed (74 GW reflected; first recorded as 5 GW, corrected 2026-12-02, O7). A static grip is field stress, a different mechanism."
   - combination: [explicit field update on 5 cm voxels at 25 ms, light-like speed in air]
     evidence: "LIB-frameworks: stable only up to about 1.15 m/s; needs a quasi-static solve plus ray-marched pulses, or an implicit solver (R0 T14)."
   - combination: [perfectly returned uncorrelated catalyst, an enabled change, exact conservation]

@@ -1,4 +1,4 @@
-> v1.5 FROZEN 2026-12-02 (reply 12). The laws are frozen; further checks are executable, in M-Lab 2 (lab/magicL/l1_toy.py). Owner picks O1-O6 settled; O7 pending.
+> v1.5 FROZEN 2026-12-02 (reply 12). The laws are frozen; further checks are executable, in M-Lab 2 (lab/magicL/l1_toy.py). Owner decisions O1-O7 all settled.
 
 # Magic Level 1 target sheet v1.5 (2026-12-02)
 
@@ -84,7 +84,7 @@ GENERIC: dx/dt = L dE/dx + M dS/dx, L dS/dx = 0, M dE/dx = 0. **E is internal en
 
 ## 5. Ports (SI; cells are flat int64 indices; z up)
 
-**P1 deposit.** `deposit(w, cells: int64[n], joules: float, actor=None, heat=None, debit=None, work_out=None, *, store=None) -> "work_out" | "mech_in" | "store"` (`store` is new, OQ13, O7): joules move between the payer and `magic_E`, crediting neither book. 
+**P1 deposit.** `deposit(w, cells: int64[n], joules: float, actor=None, heat=None, debit=None, work_out=None, *, store=None) -> "work_out" | "mech_in" | "store"` (`store` approved, O7: exactly one of work_out, mech_in, store per act): joules move between the payer and `magic_E`, crediting neither book. 
 
 **P2 fuel draw.** `draw_fuel(person, J_chem, dt) -> float` joules taken, no magic cap (Q6, Q12). `couple(person) -> (Q_M [A m, 3], P_drive [W])`, Q_M = g_M p_ref c_b g_b sigma (OQ15).
 

@@ -299,7 +299,7 @@ Settled, not asked: M-Lab 2 stays. Reply 11 names it after M-Lab 1, CONST2 keeps
 
 ## 9. Owner decisions
 
-Only world-feel dials, conflicts between decisions, and approvals the records ask for; nothing that physics or the records settle. One open item (O7). **Settled: O2 (slow bolts), O3 (body burst time), O4 (cracked store, no dial), 2026-12-02; see their items below. Settled: O1 (gem energy class), 2026-12-02, owner with reviewer 12:** e_1 = 4e5 J/kg, r = 4, e_cap = 1.6e6 J/kg, no cap on ore deposits, assumes O5(b); record O1 in `docs/magic-records.yaml`, text in `docs/magic-science.md`; see notes 5. Numbers changed in v1.4: old O1 and O4 are now O1; old O6 is O4; old O7 is O5; old O8 is O7; old O5 is removed (a consequence, notes 3); O6 is new.
+Only world-feel dials, conflicts between decisions, and approvals the records ask for; nothing that physics or the records settle. No open items: O1-O7 are settled. **Settled: O2 (slow bolts), O3 (body burst time), O4 (cracked store, no dial), 2026-12-02; see their items below. Settled: O1 (gem energy class), 2026-12-02, owner with reviewer 12:** e_1 = 4e5 J/kg, r = 4, e_cap = 1.6e6 J/kg, no cap on ore deposits, assumes O5(b); record O1 in `docs/magic-records.yaml`, text in `docs/magic-science.md`; see notes 5. Numbers changed in v1.4: old O1 and O4 are now O1; old O6 is O4; old O7 is O5; old O8 is O7; old O5 is removed (a consequence, notes 3); O6 is new.
 
 **O2. Slow bolts (C187).** The cutoff pack in air is a G6 knife, which the records forbid, so only a world choice remains.
 - (a) Crawling bolts exist only as self-bound massive packets (C186, D6); air keeps n = 1 and a small omega_0 for hums (C188).
@@ -337,6 +337,7 @@ Only world-feel dials, conflicts between decisions, and approvals the records as
 - (a) P1 `store` keyword (OQ13): it touches the one-flow rule. Approve, or route store credit through a debit tag on the existing `deposit`.
 - (b) Correct the record's "about 5 GW" (Q5.5, N5) to 147 GW at c, or state a speed (5 GW is 490 N at 1e7 m/s) (OQ16).
 - Recommendation: approve (a); correct the record in (b) to 147 GW at c.
+- **SETTLED 2026-12-02: both approved** (record O7). The records now say 147 GW at c (74 GW reflected).
 
 ---
 
@@ -522,3 +523,5 @@ Window-solver findings (v1.1 run): F1 and W7 removed by section 3. F2 and the sl
 **Round 8 change log (2026-12-02).** O5 settled: neutral carriers, pump (b). A7 pick 1e-4 with margins; A1 one-sided, upper 63. Solver run 6 removes the O5 options.
 
 **Round 9 change log (2026-12-02).** O6 settled (c): band 1-100 GHz, hum 100 Hz, light-like 0.999 c; A4 and A5 picks moved; ray packets need a diffraction spread at the band bottom (M3). Solver run 7 settles O6.
+
+**Round 10 change log (2026-12-02).** O7 settled: the `store` route approved, the 5 GW figure corrected to 147 GW in the records. The owner list is closed.
