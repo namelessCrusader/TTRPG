@@ -1985,12 +1985,12 @@ records:
   - C187
   - D6
 - id: O3
-  statement: 'Body-only burst time: a 30 kJ burst (Q12) from the body alone may take up to about 60 s; eta_b in [0.2, 1.0], pick 0.45 (geometric middle, margin 2.2 each side); about 27 s at full effort with P_peak about 2.5 kW (u).'
+  statement: 'Body-only burst time (revised 2026-12-02): a fit adult makes a 30 kJ burst (Q12) within about 2 minutes; with 1.5 kW sustained fuel power eta_b lies in [0.17, 1.0], pick 0.41 (margin 2.4); about 37 s trained (2.0 kW), 49 s fit.'
   rests_on:
   - Q12
   - O1
   - CONST2
-  status: needs-recheck
+  status: settled
   entrenchment: 3
   decides: []
   discriminates: 'about 10 s gives an empty window and about 30 s a margin of 1.6 (below G6); 60 s is the only option with margin 2 or more'
@@ -2000,6 +2000,7 @@ records:
   history:
   - '2026-12-02: owner chose (c) after the main session showed (b) fails the G6 margin and O1 already puts bursts in gems'
   - '2026-12-02 (library, Library responses/2026-12-02-mark1-magic-window-inputs.md): P_peak 2.5 kW is a peak of a few seconds; fuel power over about 60 s is about 2.0 kW trained (31 W/kg over 49 s) and 1.5 kW fit. The A3 lower edge moves from 0.20 to 0.25-0.33, so the 0.45 pick keeps a margin of only 1.35-1.8 (below G6''s 2). Reopened for the owner. Also c_body 3.0 kJ/(kg K), Q_body_max about 0.7 MJ (core to 40 C), A3 upper 0.9992.'
+  - '2026-12-02: re-settled by the owner with the reviewer (reply 13 Q5): a fit adult within about 2 minutes; eta_b 0.41, margin 2.4'
   label:
   - A3
   - Q12
