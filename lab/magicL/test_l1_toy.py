@@ -84,6 +84,24 @@ class HandCases(unittest.TestCase):
         self.assertFalse(bool(ok['refused'][0]))
         self.assertTrue(bool(no['refused'][0]))
 
+    def test_epair_whole_energy(self):           # errata 3: kp = 1e-6, W = 2000: E_pair = 4 J (the whole ring energy), 0 at W = 0; drawable = 3 J above W_th
+        self.assertAlmostEqual(float(L.epair(2000.0)), 4.0, places=12)
+        self.assertEqual(float(L.epair(0.0)), 0.0)
+        self.assertAlmostEqual(float(L.epair(2000.0) - L.epair(L.WTH)), 3.0, places=12)
+
+    def test_w_max_sheet_illustration(self):     # 3.86e-7 H, 1e10 A/m^2, 1 mm^2: 1.87e12 (3 digits)
+        self.assertAlmostEqual(float(L.w_max(3.86e-7, 1e10, 1e-6)) / 1.87e12, 1.0, delta=0.005)
+
+    def test_gamma_ch_lorentzian(self):          # half width: omega_r/(2 Q_ch) detuning gives half the resonant rate; resonant rate omega_r/Q_ch
+        self.assertAlmostEqual(float(L.gamma_ch(100.0, 10.0, 0.0)), 10.0, places=12)
+        self.assertAlmostEqual(float(L.gamma_ch(100.0, 10.0, 5.0)), 5.0, places=12)
+
+    def test_store_tick_hand(self):              # no drive, no loss/rad, resonant store: all of E_0 leaves by the store when T >> tau; eta = 0.5: half is write heat
+        d = L.store_tick(np.array([1.0]), np.array([0.0]), 1.0, np.array([1e30]), np.array([1e30]), np.array([1.0]), np.array([0.0]), np.array([50.0]), np.array([0.0]), np.array([1.0]), np.array([0.5]))
+        self.assertAlmostEqual(float(d['dWw'][0]), 1.0, places=9)
+        self.assertAlmostEqual(float(d['Qw'][0]), 0.5, places=9)
+        self.assertAlmostEqual(float(L.F(d['s2'], 0.0, L.GEM)[0]), 0.5, places=9)
+
     def test_ring_E_steady_state(self):          # dE/dt = Pin - E wr/Ql: E* = Pin Ql/wr
         self.assertAlmostEqual(float(L.ring_E(0.0, 2.0, 4.0, 8.0, 1e9)), 4.0, places=9)
 
@@ -120,14 +138,13 @@ class TestM2(Base):
         self.branches(r)
 
     def test_c6_store_cycles(self):
-        # C6 FAILS at the rule's literal 1e-3 on the sheet's printed T5 digits: a Level 1 finding (report finding A), recorded here, not hidden.
-        # Every other part must pass.  If the sheet is corrected this test fails and must be flipped to a plain verdict.
+        # Finding A (the sheet's printed T5 digits) was fixed by the v1.5.1 errata (1.354e-8, 7.29e-5); the test is flipped to a plain verdict,
+        # at the rule's literal 1e-3 (not loosened).
         r = run('c6')
         self.assertLessEqual(r['resid'], 1e-12)
-        for part in ('passive', 'write_erase', 'reversal', 'overcharge', 't5_law'):
+        for part in ('passive', 'write_erase', 'reversal', 'overcharge', 't5_law', 't5_printed_digits'):
             self.assertTrue(r['parts'][part], part)
-        self.assertFalse(r['parts']['t5_printed_digits'], 'the printed T5 digits now agree: remove finding A and flip this test')
-        self.assertFalse(r['passed'])
+        self.assertTrue(r['passed'])
 
     def test_c7_ring_quench(self):
         r = run('c7')
@@ -196,6 +213,14 @@ class TestM2(Base):
         self.branches(r)
         self.assertGreaterEqual(r['control']['draws_failing_closure_with_no_loss_row'], 0.01 * r['draws'])
 
+    def test_c9_paid_charging(self):
+        r = run('c9')
+        self.verdict(r)
+        self.assertLessEqual(r['resid'], 1e-12)
+        self.assertTrue(all(r['parts'].values()), r['parts'])
+        self.assertGreaterEqual(r['control']['draws_failing_closure_with_undetuned_Q_ch'], 0.01 * r['draws'])
+        self.assertGreaterEqual(r['refused'], 0.01 * r['draws'], 'crack-cut branch untested')
+
 
 def _kin1_no_quadratic(p, v, iM):
     return p * v
@@ -225,12 +250,23 @@ def _bad_transition_gate_ignores_pulse(d, Lat, T, Tm, pg, pay):
     return t
 
 
+def _undetuned_rates(wr, Qloss, Qrad, Qch, dels):       # reply 13 as written: the loaded Q uses omega_r/Q_ch while the store receives the detuned rate
+    kl, kr, G = wr / Qloss, wr / Qrad, L.gamma_ch(wr, Qch, dels)
+    return kl, kr, G, kl + kr + wr / Qch
+
+
+def _store_tick_no_write_heat(*a, **k):
+    d = _ORIG['store_tick'](*a, **k)
+    d['Qw'] = 0.0 * d['Qw']
+    return d
+
+
 def _bad_lens(x, k, X, med):
     w, dw = _ORIG['omega_ray'](x, k, X, med)
     return w, 2 * dw
 
 
-_ORIG = dict(quench=L.quench, transition=L.transition, omega_ray=L.omega_ray)
+_ORIG = dict(store_tick=L.store_tick, quench=L.quench, transition=L.transition, omega_ray=L.omega_ray)
 
 
 class Mutations(Base):
@@ -275,6 +311,15 @@ class Mutations(Base):
 
     def test_gate_without_pulse_term_fails_c4(self):
         self.fails_under('c4', dict(transition=_bad_transition_gate_ignores_pulse), N=3000)
+
+    def test_undetuned_loaded_Q_fails_c9(self):           # the one detuned rate must be in both places (errata 1)
+        self.fails_under('c9_tick', dict(ring_rates=_undetuned_rates), N=3000)
+
+    def test_store_without_write_heat_fails_c9(self):
+        self.fails_under('c9_tick', dict(store_tick=_store_tick_no_write_heat), N=3000)
+
+    def test_epair_with_floor_offset_fails_c7(self):      # the pre-errata form k (W - W_th)(W + W_th) leaves a joule at W = 0
+        self.fails_under('c7', dict(epair=lambda W, kp=L.KPAIR: kp * (W - L.WTH) * (W + L.WTH)), N=3000)
 
     def test_wrong_lens_force_fails_r1(self):
         self.fails_under('r1_ray', dict(omega_ray=_bad_lens), N=300, nsteps=1500)

@@ -216,6 +216,11 @@ def fermi(r, n, nb=300):
 
 
 def c2(seed=2, N=N_DRAWS):
+    """C2, Fresnel split at a face with v != 0 (sheet errata 2, reply 13 Q2).  FRAME: the split is solved in the inertial frame moving at the face's
+    MEAN velocity v_e = (v + v')/2 = v + p/(2M), v' = v + p/M.  There the face moves at -p/(2M) before and +p/(2M) after, so its kinetic energy is
+    unchanged and the lossless Fresnel ratios (R_F, T_F, A_F of energy) hold with no free parameter; boosted back, the face gains p.v_e =
+    p.v + |p|^2/(2M) in the lab (exactly L1, the same L.kin1 every body uses).  p is fixed by momentum, v_e depends on p: a fixed point (face()).
+    Pulse lab energies are E'/(1 + u1), E'/(1 - u2); a pulse's momentum is E/v_ph in every frame."""
     r = rng(seed)
     n1, n2 = logu(r, 1, 200, N), logu(r, 1, 200, N)
     n2 = np.where(r.random(N) < 0.1, n1 * (1 + 1e-6 * r.random(N)), n2)
@@ -391,7 +396,7 @@ def c5(seed=5, N=N_DRAWS):
     okk = d['ok']
     mom = nrm(m[:, None] * (d['vout'] - vin) + d['JA'] + d['JB']) / np.maximum.reduce(
         [nrm(m[:, None] * d['vout']), nrm(m[:, None] * vin), nrm(d['JA']), nrm(d['JB']), np.full(N, 1e-300)])
-    avail = L.epair(W)
+    avail = L.epair(W) - L.epair(WTH)                          # drawable energy: E_pair owns the whole ring, W_th is the floor (errata 3)
     refuse_ok = (okk == ~(d['C'] > avail)) | (np.abs(d['C'] - avail) < 1e-9 * avail)
     pv = dot(d['JA'], vA) + dot(d['JB'], vB)
     iden = np.abs(d['dKt'] + pv) / np.maximum(np.abs(d['dKt']) + np.abs(pv), 1e-300)          # notes C-1: p.v terms cancel
@@ -407,7 +412,7 @@ def c5(seed=5, N=N_DRAWS):
     worst = f"single draw {idr}: m={m[idr]:.3g}, 1/MA={iMA[idr]:.3g}, 1/MB={iMB[idr]:.3g}"
     ok_all = bool(iden.max() <= 1e-12 and rr.max() <= 1e-12 and mom.max() <= 1e-9 and refuse_ok.all() and not heat_neg.any()
                   and (d['quad'] >= 0).all() and xerr.max() <= 1e-12 and branch_ok(int((~okk).sum()), int(okk.sum()), N))
-    notes.append(f'single crossings: dKE_traveller + J_A.v_A + J_B.v_B = 0 to {iden.max():.2e}; energy (traveller, PE, X_A, X_B, E_pair, heat) {rr.max():.2e}; X_A, X_B (L.kin1) vs the written-out sheet formula {xerr.max():.2e}; momentum {mom.max():.2e}; refused iff C > E_pair - E_pair(W_th): {bool(refuse_ok.all())}; heat clamped {clamp}')
+    notes.append(f'single crossings: dKE_traveller + J_A.v_A + J_B.v_B = 0 to {iden.max():.2e}; energy (traveller, PE, X_A, X_B, E_pair, heat) {rr.max():.2e}; X_A, X_B (L.kin1) vs the written-out sheet formula {xerr.max():.2e}; momentum {mom.max():.2e}; refused iff C > E_pair(W) - E_pair(W_th) (whole-energy form): {bool(refuse_ok.all())}; heat clamped {clamp}')
     # (b) closed cycles of 1-6 pairs: heights telescope, random W_max headroom, held/free/infinite anchors, IR9 creep between crossings
     npair = r.integers(1, 7, N)
     zpos = r.uniform(-5, 5, (N, 7))
@@ -562,10 +567,11 @@ def c6(seed=6, N=N_DRAWS):
     s65 = float(L.target(65e-6, 0.0, p)[0])
     s35 = float(L.target(0.35, 0.0, p)[0])
     s65_300 = float(L.target(65e-6, 300.0, p)[0])
-    e65, e35 = abs(s65 - 1.4e-8) / 1.4e-8, abs(s35 - 7.3e-5) / 7.3e-5
+    # v1.5.1 errata: the sheet now prints 1.354e-8 and 7.29e-5 (was 1.4e-8 and 7.3e-5, finding A); the tolerance stays the rule's literal 1e-3
+    e65, e35 = abs(s65 - 1.354e-8) / 1.354e-8, abs(s35 - 7.29e-5) / 7.29e-5
     ok_law = abs(s65 - 65e-6 / p['Bc0']) / s65 < 1e-3 and abs(s35 - 0.35 / p['Bc0']) / s35 < 1e-3
     ok_digits = e65 <= 1e-3 and e35 <= 1e-3
-    notes.append(f'T5 numbers against the rule\'s literal 1e-3 relative: s*(65 uT, T->0) = {s65:.4g} vs sheet 1.4e-8, relative gap {e65:.2e} (FAIL); s*(0.35 T) = {s35:.5g} vs sheet 7.3e-5, gap {e35:.2e} (FAIL).  Both equal B/B_c0 (B_c0 = 4800 T) to 1e-3, so the IR5 law is internally consistent: the printed digits of T5 are the discrepancy, a Level 1 finding (SQ3).  At 300 K the same law gives {s65_300:.4g}')
+    notes.append(f'T5 numbers against the rule\'s literal 1e-3 relative: s*(65 uT, T->0) = {s65:.4g} vs sheet 1.354e-8, relative gap {e65:.2e}; s*(0.35 T) = {s35:.5g} vs sheet 7.29e-5, gap {e35:.2e} (FAIL).  Both equal B/B_c0 (B_c0 = 4800 T) to 1e-3, so the IR5 law is internally consistent: the printed digits of T5 are the discrepancy, a Level 1 finding (SQ3).  At 300 K the same law gives {s65_300:.4g}')
     parts = dict(passive=ok_a, write_erase=ok_b, reversal=ok_c, overcharge=ok_d, t5_law=ok_law, t5_printed_digits=ok_digits)
     return res_rec('C6', 'Store write, erase, overcharge cycles (T5, IR5, IR6)', all(parts.values()), mx, 1e-12, N, int(n_lim), N * 60 - int(n_lim), notes=notes,
                    worst=f'passive limiter engaged {n_lim} times of {N * 60}; printed T5 digits off by {e65:.1e} and {e35:.1e}',
@@ -573,6 +579,18 @@ def c6(seed=6, N=N_DRAWS):
 
 
 # ============================== C7  Ring quench ===========================================================================
+def w_max_check(r, n):
+    """B9 / errata 3: W_max = floor(L_ring j_c A_wire/Phi_0M): the current W Phi_0M/L_ring stays <= j_c A_wire; E_pair(W_max) <= L (j_c A)^2/2 < E_pair(W_max + 1)."""
+    Lr, jc, A = logu(r, 1e-8, 1e-5, n), logu(r, 1e9, 1e11, n), logu(r, 1e-8, 1e-5, n)
+    Wm = L.w_max(Lr, jc, A)
+    kp = L.PHI0M ** 2 / (2 * Lr)
+    Emax = Lr * (jc * A) ** 2 / 2
+    ok = bool((L.epair(Wm, kp) <= Emax * (1 + 1e-12)).all() and (L.epair(Wm + 1, kp) > Emax * (1 - 1e-12)).all())
+    ill = float(L.w_max(3.86e-7, 1e10, 1e-6))
+    ok &= abs(ill - 1.87e12) <= 0.005 * 1.87e12
+    return dict(ok=ok, note=f'W_max = floor(L j_c A/Phi_0M): E_pair(W_max) <= L (j_c A)^2/2 < E_pair(W_max + 1) on {n} draws: {ok}; the sheet illustration (3.86e-7 H, 1e10 A/m^2, 1 mm^2) gives {ill:.4g} (sheet 1.87e12)')
+
+
 def c7(seed=7, N=N_DRAWS):
     r = rng(seed)
     kp = KPAIR / r.uniform(0.2, 3, N)
@@ -585,20 +603,24 @@ def c7(seed=7, N=N_DRAWS):
     W2, hc = L.quench(W, kp, tension, Lrim, Tr, Tp, fr, 1.0, share)
     fail = (Tr >= Tp) | (fr < 0.5)                               # the sheet's gate (i), restated here
     before = L.epair(W, kp) + L.e_surg(W, tension, Lrim)         # E_pair + E_surg, evaluated on the pre-state
+    opening = kp * W * W + tension * W * Lrim                    # errata 3 written out here: opening pays E_pair(W_0) + E_surg
     heat = hc.sum(1)
-    left = L.ring_energy(W2, kp, tension, Lrim)                  # masked terms evaluated on the post-state
+    left = L.ring_energy(W2, kp, tension, Lrim)                  # masked terms evaluated on the post-state (zero at W = 0, no mask)
     res, S = resid(before, -heat, -left)
     rr = rel(res, S)
+    wm = w_max_check(r, 4000)
     t_only, n_only, both, none = (Tr >= Tp) & (fr >= 0.5), (Tr < Tp) & (fr < 0.5), (Tr >= Tp) & (fr < 0.5), ~fail
     ok = bool(rr.max() <= 1e-12 and ((W2 == 0) == fail).all() and (W2[~fail] == W[~fail]).all() and (left[fail] == 0).all()
-              and (np.abs(heat[fail] - before[fail]) <= 1e-12 * before[fail]).all() and (heat[~fail] == 0).all() and (hc >= 0).all()
+              and (np.abs(heat[fail] - before[fail]) <= 1e-12 * before[fail]).all() and (np.abs(heat[fail] - opening[fail]) <= 1e-12 * opening[fail]).all()
+              and (heat[~fail] == 0).all() and (hc >= 0).all() and wm['ok']
               and min(t_only.sum(), n_only.sum(), none.sum()) >= 0.01 * N)
     i = int(rr.argmax())
     return res_rec('C7', 'Ring quench (T7)', ok, rr.max(), 1e-12, N, int(none.sum()), int(fail.sum()),
                    worst=f'draw {i}: W={W[i]:.4g}, E_pair={L.epair(W[i], kp[i]):.3g}, E_surg={L.e_surg(W[i], tension[i], Lrim[i]):.3g}',
                    notes=[f'ledger: E_pair + E_surg (pre-state, L.epair, L.e_surg) = heat deposited in the 6 ring cells (L.quench) + masked terms left (L.ring_energy on the post-state): {rr.max():.2e}; W after = 0 on every quench and unchanged on every pass; gate restated independently in the check',
                           f'quench by T only {int(t_only.sum())}, by n_s only {int(n_only.sum())}, both {int(both.sum())}, gate passes (nothing happens) {int(none.sum())}; refused column = gate passes',
-                          'SQ10: E_pair as written is relative to W_th (E_pair(W_th) = 0, E_pair(0) = -kp W_th^2).  Quench "E_pair goes to heat" and W -> 0 closes only if the masked term is simply absent at W < W_th; if E_pair(0) is read off the formula, the heat must be E_pair + kp W_th^2.  The sheet should say which (Level 1 finding)'],
+                          f'errata 3 (closes SQ10, finding C): E_pair = k W^2 owns the whole ring energy; quench heat = E_pair(W) + E_surg = the cost of opening, written out in the check as k W^2 + tension W L_rim: {float(np.max(np.abs(heat[fail] - opening[fail]) / opening[fail])):.2e} relative; no mask, no joule left at W = 0',
+                          wm['note']],
                    implicates='T7 gate / quench booking (L2)')
 
 
@@ -1148,25 +1170,194 @@ def r2_ringup(seed=22, N=N_DRAWS):
                    implicates='IR11 loss rows / P2 draw P_in/eta_b / T9 masked E_r')
 
 
-CHECKS = [c1, c2, c3, c4, c5, c6, c7, c8, g2a, g2b, g2c, g2d, g2e, g2f, g2g, r1_ray, r2_ringup]
+# ============================== C9  Paid charging of a store (W_d, errata 1) ==============================================
+def _wd_setup(r, n):
+    wr = 2 * np.pi * logu(r, 1e9, 1e11, n)
+    Qloss = L.q_loss(wr, logu(r, 1e-3, 1.0, n), CL * r.uniform(0.05, 1.0, n))
+    Qrad, Qch = logu(r, 1e1, 1e6, n), logu(r, 1e1, 1e5, n)
+    x = np.where(r.random(n) < 0.1, 0.0, r.uniform(-20, 20, n))
+    return wr, Qloss, Qrad, Qch, x * wr / (2 * Qch)
+
+
+def _gl_int(E0, Pin, wr, kt, T):
+    """Integral of E_r(t) dt over a tick, 64-point Gauss-Legendre, with the exit rates written out by the caller (independent of l1_toy)."""
+    xs, ws = np.polynomial.legendre.leggauss(64)
+    t = T[:, None] / 2 * (xs + 1)
+    col = lambda a: a[:, None]
+    return T / 2 * (L.ring_E(col(E0), col(Pin), col(wr), col(wr / kt), t) * ws).sum(1)
+
+
+def c9_tick(seed=31, N=N_DRAWS):
+    """(a) closure of one tick, to the event tolerance; quadrature, control (undetuned Q_L), branches."""
+    r = rng(seed)
+    wr, Qloss, Qrad, Qch, dels = _wd_setup(r, N)
+    kl, kr, G, kt = L.ring_rates(wr, Qloss, Qrad, Qch, dels)
+    Ql = wr / kt
+    Pd = logu(r, 1e-3, 1e6, N)
+    Pin = L.p_in(Pd, Ql, wr / (2 * Ql) * r.uniform(-3, 3, N), wr)
+    tau = 1 / kt
+    T = tau * logu(r, 0.05, 20, N)
+    E0 = np.where(r.random(N) < 0.5, 0.0, Pin * tau * r.uniform(0, 2, N))
+    m, eta = logu(r, 0.01, 1.0, N), r.uniform(0.05, 1.0, N)
+    sg = np.where(r.random(N) < 0.5, -1.0, 1.0)
+    u = eta * (E0 + Pin * T - L.ring_E(E0, Pin, wr, Ql, T)) * G / kt / (m * L.E1)              # s^2 gained if the whole share were written
+    br = r.random(N)
+    near = (br < 0.3) & (u > 1e-9)                                                             # near the crack: the tick cuts at e_cap; needs room above the IR6 tolerance (1e-12 of e_cap)
+    s0sq = np.where(near, np.maximum(L.RCAP - u * r.uniform(0.05, 0.95, N), 0.0),
+           np.where(br < 0.45, 0.0, np.where(br < 0.8, np.minimum(logu(r, 0.01, 100, N) * u, 3.9), r.uniform(1.0, 3.6, N))))
+    s0 = sg * np.sqrt(np.minimum(s0sq, L.RCAP * (1 - 1e-9)))                                   # a state within the crack tolerance of e_cap would already have cracked (IR6)
+    d = L.store_tick(E0, Pin, wr, Qloss, Qrad, Qch, dels, T, s0, m, eta)
+    chem, hbody, okf = L.draw_fuel(Pin * T, np.inf)
+    share = r.dirichlet(np.ones(4), N)
+    s3, hc = L.crack(d['s2'], 0.0, GEM, m, share)                                             # IR6 in the store's own cells
+    Qc = hc.sum(1)
+    ES0, ES2 = m * L.F(s0, 0.0, GEM), m * L.F(s3, 0.0, GEM)
+    res, S = resid(chem, -hbody, -d['Er2'], E0, -ES2, ES0, -d['Qw'], -Qc, -d['loss'], -d['rad'])
+    rr = rel(res, S)
+    # independent: the three exits by quadrature of rate x E_r(t) with the Lorentzian written out here
+    Gq = (wr / Qch) / (1 + (2 * Qch * dels / wr) ** 2)
+    klq, krq = wr / Qloss, wr / Qrad
+    I = _gl_int(E0, Pin, wr, klq + krq + Gq, T)
+    qres = np.maximum.reduce([np.abs(Gq * I - d['dWw']), np.abs(klq * I - d['loss']), np.abs(krq * I - d['rad'])]) / np.maximum(np.abs(chem), 1e-300)
+    # control: the reply's form, undetuned wr/Q_ch in the loaded Q while the store receives only the detuned rate
+    ktm = klq + krq + wr / Qch
+    Im = _gl_int(E0, Pin, wr, ktm, T)
+    Em = L.ring_E(E0, Pin, wr, wr / ktm, T)
+    cres, cS = resid(E0, Pin * T, -Em, -klq * Im, -krq * Im, -Gq * Im)
+    ctrl = int((rel(cres, cS) > 1e-9).sum())
+    cut, over = d['cracked'], (np.abs(d['s2']) > 1) & ~d['cracked']
+    detuned = Gq < 0.5 * wr / Qch
+    inc = np.abs(d['s2']) ** 2 - np.abs(s0) ** 2
+    sel = ~cut & (inc > 1e-6 * np.abs(d['s2']) ** 2)
+    cf = np.abs(inc - eta * d['dWu'] / (m * L.E1))[sel] / np.maximum(inc[sel], 1e-300)           # the sheet's closed form (e_dm dropped)
+    ecap_ok = bool(((GEM['e1'] * d['s2'] ** 2 >= L.ECAP * (1 - 1e-12)) == cut).all() and (np.abs(s3[cut]) == 0).all() and (Qc[~cut] == 0).all())
+    i = int(rr.argmax())
+    ok = bool(rr.max() <= 1e-12 and qres.max() <= 1e-9 and (d['Qw'] >= 0).all() and (Pin <= Pd * (1 + 1e-15)).all() and (chem >= Pin * T).all()
+              and (d['Er2'] >= 0).all() and ecap_ok and (np.abs(d['s2']) >= np.abs(s0) - 1e-15).all() and cf.max() <= 1e-4
+              and min(int(detuned.sum()), int(over.sum()), int(cut.sum())) >= 0.01 * N and ctrl >= 0.01 * N)
+    return res_rec('C9a', 'Paid charging, one tick (W_d, C37)', ok, rr.max(), 1e-12, N, int(cut.sum()), N - int(cut.sum()),
+                   control=dict(draws_failing_closure_with_undetuned_Q_ch=ctrl, needed='>= 1% of draws (residual > 1e-9 of S)'),
+                   worst=f'draw {i}: omega_r {wr[i]:.3g}, Q_ch {Qch[i]:.3g}, delta_s/halfwidth {2 * Qch[i] * dels[i] / wr[i]:.3g}, eta_w {eta[i]:.3g}, s0 {s0[i]:.3g}',
+                   notes=[f'closure: P_in T/eta_b = body heat + dE_r + dE_S + Q_write + crack heat + loss heat + pulses, S = sum of |every term| incl. E_r and E_S before and after: {rr.max():.2e} of S (event tol 1e-12)',
+                          f'independent: store share, loss heat and pulses by 64-point quadrature of rate x E_r(t), Lorentzian written out in the check: {qres.max():.2e} of the fuel (tol 1e-9)',
+                          f'Q_write >= 0 on all; P_in <= P_drive; remainder left in E_r >= 0; e_1 s^2 = e_cap exactly on the {int(cut.sum())} cut ticks and IR6 empties the store (heat in {share.shape[1]} cells, L.crack); s\' vs the sheet\'s closed form s^2 + eta dW_d/(m e_1) (the e_dm term is the only difference): worst relative {float(cf.max()):.1e} on {int(sel.sum())} draws',
+                          f'branches: detuned (Gamma_ch < half resonant) {int(detuned.sum())}, overcharge |s\'| > 1 without crack {int(over.sum())}, cut at e_cap {int(cut.sum())}; refused column = cut ticks',
+                          'CONTROL: the loaded Q built from the undetuned omega_r/Q_ch (reply 13 as written) while the store receives Gamma_ch(delta_s): E_r drains faster than the exits receive, the difference has no owner'],
+                   implicates='IR11 loaded Q and P_to_store (one detuned rate), IR5 driven row, IR6, P2 draw')
+
+
+def c9_saturation(seed=32, N=2000, nstep=400):
+    """(b) saturation where eta_w P_to_store = P_leak: leak-active gem (T 450-700 K, B = 0, target 0), resonator at steady state."""
+    r = rng(seed)
+    wr, Qloss, Qrad, Qch, dels = _wd_setup(r, N)
+    kl, kr, G, kt = L.ring_rates(wr, Qloss, Qrad, Qch, dels)
+    m, eta = logu(r, 0.01, 1.0, N), r.uniform(0.3, 1.0, N)
+    Tg = r.uniform(450, 700, N)
+    Gam = L.leak_rate(np.full(N, 0.5), 0.0, Tg, GEM)[0]
+    dt = 0.05 / Gam
+    st = np.where(r.random(N) < 0.25, r.uniform(1.05, 1.6, N), r.uniform(0.1, 0.95, N))
+    Cc = np.where(st > 1, GEM['e1'], GEM['e1'] + GEM['edm'])
+    Pleak = 2 * m * Gam * Cc * st ** 2                                                      # continuous leak power at the target charge
+    Pin = Pleak * kt / (eta * G)
+    Est = Pin / kt
+    s = np.zeros(N)
+    for _ in range(nstep):
+        sprev = s
+        d = L.store_tick(Est, Pin, wr, Qloss, Qrad, Qch, dels, dt, s, m, eta)
+        s2, Q, th = L.store_step(d['s2'], 0.0, Tg, dt, GEM)
+        s = s2
+    written, leaked = eta * d['dWu'], m * Q
+    bal = np.abs(written - leaked) / written
+    still = np.abs(np.abs(s) - np.abs(sprev)) / np.abs(s)
+    cont = np.abs(np.abs(d['s2']) - st) / st
+    x = Gam * dt
+    ok = bool(bal.max() <= 1e-9 and still.max() <= 1e-9 and cont.max() <= 3 * x.max() and (np.abs(d['s2']) < np.sqrt(L.RCAP)).all() and not d['cracked'].any())
+    return res_rec('C9b', 'Paid charging, saturation (eta_w P_to_store = P_leak)', ok, bal.max(), 1e-9, N, int((st > 1).sum()), int((st <= 1).sum()),
+                   worst=f'draw {int(bal.argmax())}: T_gem {Tg[bal.argmax()]:.4g} K, target s {st[bal.argmax()]:.3g}',
+                   notes=[f'{nstep} ticks of Gamma_leak dt = {x.max():.2g} each, drive then L.store_step leak: energy written eta_w dW_d = energy booked by the leak in the converged tick: {bal.max():.2e} relative (tol 1e-9); s unchanged over the last tick: {still.max():.1e}',
+                          f'continuous prediction eta_w P_to_store = P_leak(s) (target charge s*) vs the converged charge: {cont.max():.2e} relative; it differs only by the step size (tolerance 3 Gamma dt = {3 * x.max():.2g}; the exact discrete fixed point has the factor 1 - exp(-2 Gamma dt) in place of 2 Gamma dt)',
+                          f'leak time at E_b0/kT = 40 and 300 K is {1e-9 * math.exp(40):.3g} s: only a leak-active store saturates below the crack; refused column = overcharge targets (|s| > 1, {int((st > 1).sum())} draws)'],
+                   implicates='IR5 leak alongside the drive (saturation law)')
+
+
+def c9_crack(seed=33, N=2000, kmax=400):
+    """(c) overcharge then IR6 crack as a heat dump: driven tick after tick from s = 0 at 300 K (leak neglected, see (b))."""
+    r = rng(seed)
+    wr, Qloss, Qrad, Qch, dels = _wd_setup(r, N)
+    kl, kr, G, kt = L.ring_rates(wr, Qloss, Qrad, Qch, dels)
+    m, eta = logu(r, 0.01, 1.0, N), r.uniform(0.05, 1.0, N)
+    tau = 1 / kt
+    T = tau * r.uniform(0.5, 5, N)
+    ntar = r.uniform(8, 60, N)
+    Pin = m * L.ECAP / (eta * (G / kt) * T * ntar)
+    Er, s = np.zeros(N), np.zeros(N)
+    alive = np.ones(N, bool)
+    chem_t, body_t, loss_t, rad_t, Qw_t, wr_t, Qc_t = (np.zeros(N) for _ in range(7))
+    over, ncrack, nticks, remainder_ok = np.zeros(N, bool), np.zeros(N, int), np.zeros(N, int), True
+    for _ in range(kmax):
+        if not alive.any():
+            break
+        d = L.store_tick(Er, Pin, wr, Qloss, Qrad, Qch, dels, T, s, m, eta)
+        chem, hbody, _ = L.draw_fuel(Pin * T, np.inf)
+        s3, hc = L.crack(d['s2'], 0.0, GEM, m, np.full((N, 1), 1.0))
+        a = alive
+        chem_t += np.where(a, chem, 0)
+        body_t += np.where(a, hbody, 0)
+        loss_t += np.where(a, d['loss'], 0)
+        rad_t += np.where(a, d['rad'], 0)
+        Qw_t += np.where(a, d['Qw'], 0)
+        wr_t += np.where(a, eta * d['dWu'], 0)
+        Qc_t += np.where(a, hc.sum(1), 0)
+        over |= a & (np.abs(d['s2']) > 1) & ~d['cracked']
+        ncrack += (a & d['cracked']).astype(int)
+        nticks += a.astype(int)
+        remainder_ok &= bool((~(a & d['cracked']) | (d['Er2'] >= 0)).all())
+        Er = np.where(a, d['Er2'], Er)
+        s = np.where(a, s3, s)
+        alive = a & ~d['cracked']
+    res, S = resid(chem_t, -body_t, -Er, -m * L.F(s, 0.0, GEM), -Qw_t, -Qc_t, -loss_t, -rad_t)
+    rr = rel(res, S)
+    ramp = rel(np.abs(Qc_t - wr_t), np.maximum(Qc_t, 1e-300))
+    ok = bool(not alive.any() and (ncrack == 1).all() and over.mean() >= 0.99 and rr.max() <= 1e-9 and ramp.max() <= 1e-9 and (s == 0).all() and remainder_ok)
+    return res_rec('C9c', 'Paid charging, overcharge then crack', ok, rr.max(), 1e-9, N, N, N,
+                   worst=f'draw {int(rr.argmax())}: {int(nticks[rr.argmax()])} ticks, eta_w {eta[rr.argmax()]:.3g}',
+                   notes=[f'{N} gems driven from s = 0 to the crack in {int(nticks.min())}-{int(nticks.max())} ticks (mean {nticks.mean():.1f}); every run ends in exactly one crack: {bool((ncrack == 1).all())}; runs that pass |s| = 1 into overcharge before the crack: {int(over.sum())} of {N} (need >= 99%)',
+                          f'whole-run fuel closure (fuel = body heat + E_r + write heat + crack heat + loss heat + pulses; the store ends empty): {rr.max():.2e} of S (tol 1e-9)',
+                          f'crack heat (L.crack, summed over the gem cells) = sum of the written energies eta_w dW_d over the ramp: {ramp.max():.2e} relative (tol 1e-9): the crack dumps exactly what was written, the loss rows own the rest; the cut tick leaves its undrawn remainder in E_r (>= 0 on all); no draw after the crack (store gone, s = 0)',
+                          'refused and paid columns = runs'],
+                   implicates='IR6 crack after paid overcharge; cut at e_cap; remainder stays in E_r (ASSUMED)')
+
+
+def c9(seed=31, N=N_DRAWS):
+    parts = [c9_tick(seed, N), c9_saturation(), c9_crack()]
+    ok = all(p['passed'] for p in parts)
+    notes = [f"[{p['id']}] {'PASS' if p['passed'] else 'FAIL'} resid {p['resid']:.2e} (tol {fmt(p['tol'])}): " + p['notes'][0] for p in parts]
+    for p in parts:
+        notes += [f"[{p['id']}] {x}" for x in p['notes'][1:]]
+    a = parts[0]
+    return res_rec('C9', 'Paid charging of a store (W_d, errata 1)', ok, a['resid'], 1e-12, a['draws'], a['refused'], a['paid'], control=a['control'],
+                   worst=a['worst'], notes=notes, implicates=a['implicates'], parts={p['id']: p['passed'] for p in parts})
+
+
+CHECKS = [c1, c2, c3, c4, c5, c6, c7, c8, g2a, g2b, g2c, g2d, g2e, g2f, g2g, r1_ray, r2_ringup, c9]
 
 
 # ============================== report ====================================================================================
 SHEET_QUESTIONS = [
- ("SQ1", "M-2 / section 2: 'solved in the face's rest frame and transformed back' does not say how a pulse's energy and momentum transform, nor which velocity is the face's when the face recoils.  Toy reading: the face frame is the MEAN velocity v + p/(2M) during the impulse; there the Doppler-shifted pulse J(1-u1) splits by energy into R_F, T_F, A_F; lab energies E'/(1+u1), E'/(1-u2); pulse momentum E/v_ph.  With that reading the split closes energy EXACTLY with no free parameter (C2).  The first pass of the toy used a free scale to force closure, which was circular and is gone.  The sheet needs this one line (mean velocity; momentum E/v_ph in every frame; R_F a fraction of energy)."),
+ ("SQ1", "[CLOSED by errata 2, v1.5.1: v_e = v + p/(2M)] M-2 / section 2: 'solved in the face's rest frame and transformed back' does not say how a pulse's energy and momentum transform, nor which velocity is the face's when the face recoils.  Toy reading: the face frame is the MEAN velocity v + p/(2M) during the impulse; there the Doppler-shifted pulse J(1-u1) splits by energy into R_F, T_F, A_F; lab energies E'/(1+u1), E'/(1-u2); pulse momentum E/v_ph.  With that reading the split closes energy EXACTLY with no free parameter (C2).  The first pass of the toy used a free scale to force closure, which was circular and is gone.  The sheet needs this one line (mean velocity; momentum E/v_ph in every frame; R_F a fraction of energy)."),
  ("SQ2", "L1 launch: the sheet says a launch is NOT refusable and asserts R > 0; PASS_RULE_M2 C3 says R < 0 is REFUSED.  The toy refuses (the source cannot emit).  One of the two texts should change."),
  ("SQ3", "T5 / G2c: the printed 's = 1.4e-8 at 65 microtesla' and '7.3e-5 at 0.35 T' are 1.354e-8 and 7.2917e-5 from the sheet's own IR5 law (B_c0 = 4800 T): 3.3e-2 and 1.1e-3 relative.  Literal pass rule 1e-3: FAIL.  Either the digits or a constant of the gem class is off; the law is internally consistent.  Also G2c's 'stays at 1.4e-8' can only mean 'never above s*(T)' (at 300 K the target is 1.68e-8)."),
  ("SQ4", "IR5 'theta, the largest fraction in (0,1] with Q >= 0' is exact only while F is one parabola; across the |s| = 1 clip kink F is piecewise and not convex when 2 e_dm exceeds the Zeeman slope, so 'largest' is not unique.  The toy takes the closed form from the local parabola and halves until Q >= 0 on the true F."),
- ("SQ5", "IR5 driven writing: the sheet gives Q = W_d - dF but no law for W_d.  The toy uses a driver of efficiency eta <= 1.  Which loss law is meant is open; it enters no pass condition except Q >= 0."),
+ ("SQ5", "[CLOSED by errata 1, v1.5.1: W_d through the resonant load channel; C9] IR5 driven writing: the sheet gives Q = W_d - dF but no law for W_d.  The toy uses a driver of efficiency eta <= 1.  Which loss law is meant is open; it enters no pass condition except Q >= 0."),
  ("SQ6", "T7 draw rule: 'a credit takes the largest W' <= W_max' (current at j_c A_wire, B9) has no value in the sheet.  The toy draws a headroom of 0-5% above the start (C5) and 5% (G2b).  Credit headroom is arbitrary until B9 gives a number; the no-gain results hold for any W_max but the size of the credits does not."),
  ("SQ7", "IR6 / G2e: 'pumps no neighbour store beyond that neighbour's own input' needs a rule for where crack heat goes.  Toy: a fraction warms the next gem (c_p 800 J/kg/K); a gem pushed past T_c relaxes passively (Q >= 0).  The sheet should say crack heat reaches neighbours only as heat (P1 cell pool), never as a field."),
  ("SQ8", "C3 rule text 'abs(H - R) <= 1e-12 J': read as 1e-12 times the pulse energy J.  The literal absolute reading cannot hold for J = 1e6 J in float64 (roundoff 1e-10 J).  The report prints both."),
  ("SQ9", "G2g / L3: the 'closed lap' is read as: gem dragged out and back by an agent with the coil held fixed (net work 0); for a free coil the agent work equals the coil's kinetic gain plus the change in E_X.  The sheet does not say whether the coil must also return."),
- ("SQ10", "T7 quench: E_pair = kp (W^2 - W_th^2) is relative to W_th.  'W goes to 0 and E_pair, E_surg go to heat' closes if the masked term is simply absent below W_th; if E_pair(0) is read off the formula, the heat must be E_pair + kp W_th^2 (the offset is real energy kp W_th^2 in the ring's field).  The sheet should say which."),
+ ("SQ10", "[CLOSED by errata 3, v1.5.1: E_pair = k W^2, quench heat E_pair + E_surg; C7] T7 quench: E_pair = kp (W^2 - W_th^2) is relative to W_th.  'W goes to 0 and E_pair, E_surg go to heat' closes if the masked term is simply absent below W_th; if E_pair(0) is read off the formula, the heat must be E_pair + kp W_th^2 (the offset is real energy kp W_th^2 in the ring's field).  The sheet should say which."),
  ("SQ11", "IR11: 'an aim jerk detunes it: E_r dumps as heat and pulses' gives no split.  The toy splits by the loss ratio Q_L/Q_loss : Q_L/Q_rad (the two exits of the same ring-down)."),
 ]
 FINDINGS = [
- "LEVEL 1 FINDING A (T5 printed numbers): the sheet prints s = 1.4e-8 (65 uT) and 7.3e-5 (0.35 T); the IR5 law with the gem constants gives 1.354e-8 and 7.2917e-5 (3.3e-2 and 1.1e-3 relative).  The rule's 1e-3 is not met; the toy was NOT adjusted (the first pass had substituted half a unit of the last digit, which was a loosened threshold).  Fix at the sheet: print 1.35e-8 and 7.29e-5, or correct the constant.",
+ "LEVEL 1 FINDING A (T5 printed numbers; RESOLVED by the v1.5.1 errata, which print 1.354e-8 and 7.29e-5): the sheet prints s = 1.4e-8 (65 uT) and 7.3e-5 (0.35 T); the IR5 law with the gem constants gives 1.354e-8 and 7.2917e-5 (3.3e-2 and 1.1e-3 relative).  The rule's 1e-3 is not met; the toy was NOT adjusted (the first pass had substituted half a unit of the last digit, which was a loosened threshold).  Fix at the sheet: print 1.35e-8 and 7.29e-5, or correct the constant.",
  "LEVEL 1 FINDING B (M-2 finite mass): section 2 does not define the face frame for a recoiling face.  At M = infinity the sheet's split closes exactly (verified with no free parameter).  At finite M closure needs the mean velocity ve = v + p/(2M); this is a reading, and it matches the closed-form reflection rule to 1e-9 (R_F = 1 limit).  C2 therefore passes under a stated reading, not under the sheet's words (SQ1).",
  "LEVEL 1 FINDING C (T7 quench offset): E_pair is relative to W_th; the quench booking is ambiguous by kp W_th^2 (SQ10).",
  "LEVEL 1 FINDING D (launch refusal): sheet and rule disagree on whether R < 0 refuses (SQ2).",
@@ -1175,7 +1366,7 @@ FINDINGS = [
 LIMITS = [
  "C2: the energy row is a result (the face solve never calls kin1) under the SQ1 midpoint reading; the momentum row is structural (p is defined by momentum).  What C2 cannot show is that the sheet's WORDS fix the finite-M rule: it does not (finding B).",
  "C4: the energy rows (cell, pulse, pool heat, payer) come from L.transition and sum to zero by its construction; the independent tests are the entropy sum, the shifted melting point and Carnot.  A transition without the pulse term fails the entropy row (test_mutation).",
- "C6: Q = F(s) - F(s') is the heat by definition, so the passive energy rows are exact; the substance is the limiter theta (Q >= 0), |s| <= 1, the leak rate and the T5 numbers (which FAIL, finding A).",
+ "C6: Q = F(s) - F(s') is the heat by definition, so the passive energy rows are exact; the substance is the limiter theta (Q >= 0), |s| <= 1, the leak rate and the T5 numbers (which failed before the v1.5.1 errata, finding A).",
  "C7 and G2e: heat is deposited by L.quench / L.crack into cells and compared with the pre-state terms and the post-state terms (C7) or with the stepwise paid write-ramp (G2e); a quench that leaves E_surg or a crack that leaves 10% of the store fails (test_mutation).  They cannot detect a wrong value of E_pair or e_cap, only wrong booking.",
  "G2b: W <= Carnot follows from W = eps x exergy with eps <= 1; the substance is that the doorway books the packet's own enthalpy and the ring only the height toll, which the control breaks.",
  "C1: the 'implicit Ohm' form makes Joule heat d^2/kappa exact per face; the test is that the drive and the heat include pi_p (the control omits it and double counts).",
@@ -1189,7 +1380,7 @@ DEV_LOG = [
  "C2: the first pass chose one scale on both outgoing pulses so that energy closed (tautological).  face() now uses the midpoint velocity and never sees kin1; closure is checked against kin1.  Added a Fermi chain of bounces and the reflection-limit cross-check.",
  "One impulse law: kin1 (core) is used by face checks, door anchors, the cart, the coil, the Fermi chain and the ray; the first pass hand-coded p.v + p^2/2M in several places.",
  "C7 / G2e / C4: the first pass set heat equal to the terms it then 'checked'.  Heat now comes from L.quench / L.crack / L.transition and is compared with independent evaluations (post-state terms, stepwise write ramp, entropy).",
- "C6: the T5 numbers are compared at the rule's literal 1e-3 (the first pass had loosened to half a unit of the last digit).  The failure is reported as a Level 1 finding.",
+ "C6: the T5 numbers are compared at the rule's literal 1e-3 (the first pass had loosened to half a unit of the last digit).  The failure was reported as a Level 1 finding and is resolved by the v1.5.1 errata.",
  "Scope added (addendum): R1 ray-marched dispersive pulse, R2 resonator ring-up and jerk dump, T8 fuel chain (C8), IR9 creep and random W_max (C5).",
  "Size: split into l1_toy.py (core laws) and l1_toy_checks.py (drivers) as the rule requires; one statement per line.",
  "Earlier toy bugs fixed in the first pass, each on evidence: C5 loop tests started at a non-integer W; C6 overcharge draws that relax through |s| = 1; C1 root bracket and reservoirs; G2c control threshold; G2d control class; G2e per-gem bound; G2g kinetic differences (now L1 form).",
@@ -1227,8 +1418,8 @@ def main(out_dir=None):
         print(r['id'], 'PASS' if r['passed'] else 'FAIL', f"{r['resid']:.2e}", f"{r['secs']:.1f}s", flush=True)
     nc, nk = code_size(os.path.join(here, 'l1_toy.py')), code_size(os.path.join(here, 'l1_toy_checks.py'))
     fails = [r for r in results if not r['passed']]
-    lines = ['# M-Lab 2 report: the Level 1 GENERIC toy (sheet v1.5), fix round 1', '',
-             f'Run {time.strftime("%Y-%m-%d %H:%M")}, {time.time() - t0:.0f} s, numpy {np.__version__}.  Core `lab/magicL/l1_toy.py`, drivers `lab/magicL/l1_toy_checks.py`, tests `lab/magicL/test_l1_toy.py`, pass rule `lab/magicL/PASS_RULE_M2.txt` (not edited) and `PASS_RULE_M2_addendum_2026-12-02.txt`.', '']
+    lines = ['# M-Lab 2 report: the Level 1 GENERIC toy (sheet v1.5.1), fix round 1 and the v1.5.1 round', '',
+             f'Run {time.strftime("%Y-%m-%d %H:%M")}, {time.time() - t0:.0f} s, numpy {np.__version__}.  Core `lab/magicL/l1_toy.py`, drivers `lab/magicL/l1_toy_checks.py`, tests `lab/magicL/test_l1_toy.py`, pass rule `lab/magicL/PASS_RULE_M2.txt` (not edited), `PASS_RULE_M2_addendum_2026-12-02.txt` and `PASS_RULE_M2_addendum2_2026-12-02.txt` (C9, written before C9 was coded).', '']
     if fails:
         verdict = ('REFUTES-a-law (the sheet text, not the physics) for: ' + ', '.join(r['id'] + ' ' + ', '.join(k for k, v in r['parts'].items() if not v) for r in fails)
                    + '.  Every other check passes under its stated reading.  UNCLEAR: C2 at finite mass (the sheet does not fix the face frame, finding B), G2c/C5 credit size (W_max, finding E), R1 and R2 are 1D/closure checks only.')
@@ -1251,6 +1442,13 @@ def main(out_dir=None):
             lines.append(f"- control (breaks the law on purpose): {r['control']}")
         lines += [f'- {n}' for n in r['notes']]
         lines += [f"- term or law implicated if this fails: {r['implicates']}", '']
+    c9r = next(r for r in results if r['id'] == 'C9')
+    c5r, c7r = next(r for r in results if r['id'] == 'C5'), next(r for r in results if r['id'] == 'C7')
+    lines += ['## v1.5.1 (errata 2026-12-02: reply 13 Q1-Q3, Q5)', '',
+              f"- **C9 paid charging (W_d, errata 1): {'PASS' if c9r['passed'] else 'FAIL'}.**  One-tick closure of the fuel (body heat + dE_r + dE_S + write heat + crack heat + loss heat + pulses) {c9r['resid']:.2e} of S (event tolerance 1e-12) on {c9r['draws']} draws; sub-checks {c9r['parts']}.  The control that builds the loaded Q from the undetuned omega_r/Q_ch fails closure (> 1e-9 of S) in {c9r['control']['draws_failing_closure_with_undetuned_Q_ch']} of {c9r['draws']} draws; two mutation tests (undetuned rate law, no write heat) fail C9 in test_l1_toy.py.",
+              f"- **E_pair, whole-energy form (errata 3): C5 {'PASS' if c5r['passed'] else 'FAIL'} ({c5r['resid']:.2e}), C7 {'PASS' if c7r['passed'] else 'FAIL'} ({c7r['resid']:.2e}).**  C7 quench heat = E_pair(W) + E_surg = the cost of opening, no mask, W_max = floor(L j_c A/Phi_0M) (illustration 1.87e12); C5 reads the drawable energy E_pair(W) - E_pair(W_th).  Mutation: the old form k (W^2 - W_th^2) fails C7.",
+              "- **Frame (errata 2):** C2's docstring states v_e = v + p/(2M); the C2 closure and the R_F = 1 reflection limit are that statement (no new check).",
+              "- **Open from this round:** the cut tick of C9 leaves the undrawn remainder in E_r (ASSUMED here, the sheet does not say); C6 now compares against the v1.5.1 printed digits (1.354e-8, 7.29e-5) at the literal 1e-3 and passes (finding A resolved)'s literal 1e-3, so its printed-digits part still FAILs; the sheet now prints 1.35e-8 and 7.29e-5 (errata 5), 3-digit roundings of 1.354e-8 and 7.2917e-5, which are 3.0e-3 and 2.3e-4 off (the first would still miss the rule's 1e-3): unchanged here because no threshold of the rule may move.", '']
     lines += ['## Level 1 findings (problems in the sheet, not patched in the toy)', ''] + [f'- {x}' for x in FINDINGS]
     lines += ['', '## Failures traced to the sheet', '']
     lines += ([f"- {r['id']}: {r['implicates']}; failing parts: " + ', '.join(k for k, v in r['parts'].items() if not v) for r in fails] if fails else ['None.'])

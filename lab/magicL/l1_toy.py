@@ -1,6 +1,6 @@
-"""M-Lab 2, PART 1: the Level 1 core laws (numpy only, SI, no src/voxel).  Authority: docs/magic-level1-sheet.md v1.5 (frozen).
-Pass rule: lab/magicL/PASS_RULE_M2.txt (written before the code) and PASS_RULE_M2_addendum_2026-12-02.txt (the scope checks added in
-the fix round).  The check drivers, the draws, the ledgers and the report are in l1_toy_checks.py:  python l1_toy_checks.py [--out DIR].
+"""M-Lab 2, PART 1: the Level 1 core laws (numpy only, SI, no src/voxel).  Authority: docs/magic-level1-sheet.md v1.5.1 (frozen laws, errata 2026-12-02).
+Pass rule: lab/magicL/PASS_RULE_M2.txt (written before the code), PASS_RULE_M2_addendum_2026-12-02.txt (the scope checks added in
+the fix round) and PASS_RULE_M2_addendum2_2026-12-02.txt (C9 paid charging, whole-energy E_pair; written before C9).  The check drivers, the draws, the ledgers and the report are in l1_toy_checks.py:  python l1_toy_checks.py [--out DIR].
 
 Every law here is one small function.  There is ONE impulse law, kin1 (and its vector form kin): p.v + |p|^2/(2M).  Every body in
 every check (faces, anchors, the cart, the coil, the medium under a pulse) takes its kinetic energy from kin1, so one broken kinetic
@@ -16,7 +16,8 @@ E1 = 4e5
 RCAP = 4.0
 ECAP = E1 * RCAP
 ETA_B = 0.45
-KPAIR = 1e-6
+KPAIR = 1e-6                       # k = Phi_0M^2/(2 L_ring): E_pair(W) = k W^2 (errata 3)
+PHI0M = 6.62607015e-34 / (2 * 1.602176634e-19)      # h/(2 q_M), g_M = 1
 WTH = 1e3
 
 
@@ -73,7 +74,7 @@ def reflect_s(J, u, kap):
 
 
 def face(J, v, v1, v2, RF, aF, iM, iters=40):
-    """M-2, Fresnel split at a face moving at v (normal incidence, 1D).  SQ1 reading: the face frame is the face's MEAN velocity
+    """M-2, Fresnel split at a face moving at v (normal incidence, 1D).  Errata 2 (closes SQ1): the face frame is the face's MEAN velocity
     during the impulse, ve = v + p/(2M) (a midpoint rule, no free parameter); in that frame the Doppler-shifted pulse J(1-u1) splits
     by energy into RF, TF, AF; lab pulses are E'/(1 +- u); momentum of a pulse is E/v_ph.  p comes from momentum and is solved by
     fixed-point iteration.  Energy closure is NOT imposed here: it must follow (it is checked against kin1 by the caller)."""
@@ -94,7 +95,13 @@ def face(J, v, v1, v2, RF, aF, iM, iters=40):
 
 # ---- T7 / P3: the doorway, E_pair, the D13b crossing -----------------------------------------------------------------------
 def epair(W, kp=KPAIR):
-    return kp * (W - WTH) * (W + WTH)
+    """Errata 3: E_pair owns the WHOLE flux energy of the ring, k W^2 = L_ring I^2/2; W_th is only the floor on drawable winding."""
+    return kp * W * W
+
+
+def w_max(Lring, jc, Awire, phi0=PHI0M):
+    """B9: the wire stops carrying the flux at I = j_c A_wire, I = W Phi_0M/L_ring."""
+    return np.floor(Lring * jc * Awire / phi0)
 
 
 def e_surg(W, tension, Lrim):
@@ -156,12 +163,12 @@ def gate_i(Tring, Tpair, ns, ns0):
 
 
 def ring_energy(W, kp, tension, Lrim):
-    """The masked terms of a ring (E_pair, E_surg); both are absent below W_th."""
-    return np.where(W >= WTH, epair(W, kp) + e_surg(W, tension, Lrim), 0.0)
+    """The masked terms of a ring (E_pair, E_surg): both vanish at W = 0, so no mask is needed (errata 3)."""
+    return epair(W, kp) + e_surg(W, tension, Lrim)
 
 
 def quench(W, kp, tension, Lrim, Tring, Tpair, ns, ns0, share):
-    """T7 quench: gate (i) fails -> W goes to 0 and the masked terms go to heat in the ring cells (P1).  Returns W', heat per cell."""
+    """T7 quench: gate (i) fails -> W goes to 0 and E_pair(W) + E_surg go to heat in the ring cells (P1).  Returns W', heat per cell."""
     fail = ~gate_i(Tring, Tpair, ns, ns0)
     W2 = np.where(fail, 0.0, W)
     heat = np.where(fail, ring_energy(W, kp, tension, Lrim) - ring_energy(W2, kp, tension, Lrim), 0.0)
@@ -282,3 +289,36 @@ def ray_step(st, a, iM, dt, med, lens=1.0):
 def q_loss(wr, alpha, vg):
     """IR11: Q_loss = omega_r/(alpha v_g)."""
     return wr / (alpha * vg)
+
+
+# ---- W_d: paid charging of a store through a resonant load channel (errata 1, notes 12.1, closure row C37) ------------------------
+def gamma_ch(wr, Qch, dels):
+    """The store channel's rate (1/s): Lorentzian in dels = omega_drive - omega_store; omega_r/Q_ch on resonance."""
+    return (wr / Qch) / (1 + (2 * Qch * dels / wr) ** 2)
+
+
+def ring_rates(wr, Qloss, Qrad, Qch, dels):
+    """Exit rates of E_r (1/s): loss, radiation, store.  kt = their sum = omega_r/Q_L: ONE detuned rate in the loaded Q and in the transfer."""
+    kl, kr, G = wr / Qloss, wr / Qrad, gamma_ch(wr, Qch, dels)
+    return kl, kr, G, kl + kr + G
+
+
+def f_inv(Ft, p):
+    """|s| with F(s) = Ft per kg at B = 0 (contact gem): F = (e_1 + e_dm) s^2 up to |s| = 1, e_1 s^2 + e_dm above (clipped moment)."""
+    return np.where(Ft <= p['e1'] + p['edm'], np.sqrt(Ft / (p['e1'] + p['edm'])), np.sqrt(np.maximum(Ft - p['edm'], 0.0) / p['e1']))
+
+
+def store_tick(E0, Pin, wr, Qloss, Qrad, Qch, dels, T, s, m, eta, p=GEM):
+    """One tick of a driven resonator coupled to a store.  The energy that left E_r, E0 + P_in T - E_r(T), is split by the exit rates loss : radiation :
+    store.  dW_d = the store's share; eta dW_d is written (m [F(s') - F(s)] = eta dW_d on the driven side), (1 - eta) dW_d is write heat.  A step that
+    would pass e_cap is cut at e_cap (cracked = True) and the undrawn remainder stays in E_r.  Returns a dict; IR6 is applied by the caller (crack)."""
+    kl, kr, G, kt = ring_rates(wr, Qloss, Qrad, Qch, dels)
+    ET = ring_E(E0, Pin, wr, wr / kt, T)
+    out = E0 + Pin * T - ET
+    dWw, loss, rad = out * G / kt, out * kl / kt, out * kr / kt
+    room = np.maximum(m * (ECAP + p['edm'] - F(s, 0.0, p)), 0.0)
+    cracked = eta * dWw >= room
+    dWu = np.where(cracked, room / eta, dWw)
+    sg = np.where(s < 0, -1.0, 1.0)
+    s2 = sg * np.where(cracked, np.sqrt(RCAP), f_inv(F(s, 0.0, p) + eta * dWu / m, p))
+    return dict(Er2=ET + (dWw - dWu), loss=loss, rad=rad, dWw=dWw, dWu=dWu, Qw=(1 - eta) * dWu, s2=s2, cracked=cracked, kt=kt)

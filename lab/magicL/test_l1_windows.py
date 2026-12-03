@@ -388,46 +388,38 @@ class A3(unittest.TestCase):
 
     def test_settled_window(self):
         win = w.solve("A3")
-        # run 8: P_peak_max 2.0 kW (trained; was 2.5 kW -> 0.2) and Q_body_max 0.7 MJ (was 0.9987)
-        self.assertAlmostEqual(win.lo, 0.25)                         # 30 kJ / (2.0 kW x 60 s)
+        # run 9: O3 re-settled: t_burst 120 s, the fit person's 1.5 kW is the reference (run 8: 2.0 kW and 60 s gave 0.25)
+        self.assertAlmostEqual(win.lo, 3e4 / (1.5e3 * 120.0))        # 0.1667
+        self.assertAlmostEqual(win.lo, 1.0 / 6.0, places=12)
         self.assertEqual(win.lo_id, "A3.L1")
         self.assertAlmostEqual(win.hi, 0.9992, places=4)
         self.assertNotEqual(win.verdict, "ONE-SIDED")
-        self.assertEqual(win.verdict, "NARROW")
-        self.assertAlmostEqual(win.ratio, 0.9992 / 0.25, delta=1e-3)
-        self.assertAlmostEqual(win.geomid, 0.4998, places=3)
+        self.assertAlmostEqual(win.ratio, 0.9992 / (1.0 / 6.0), delta=2e-3)
+        self.assertAlmostEqual(win.geomid, math.sqrt(0.9992 / 6.0), places=3)
 
     def test_owner_pick_and_margins(self):
         win = w.solve("A3")
         pick = w.SHEET_DEFAULT_PICKS["A3"]
-        self.assertEqual(pick, 0.45)
-        # run 8: the pick is NOT changed.  The low margin was 2.25 at 2.5 kW; at the library's 2.0 kW it is 1.8, under the G6
-        # factor 2, which is why O3 is reopened.  The old assertion min(margins) >= G6 no longer holds and is replaced by the
-        # explicit statement of the reopened margin (the high margin must still clear it).
-        self.assertAlmostEqual(pick / win.lo, 1.8)
-        self.assertAlmostEqual(win.hi / pick, 2.22, places=2)
-        self.assertLess(pick / win.lo, w.INPUTS["G6_factor"].value)
-        self.assertGreaterEqual(win.hi / pick, w.INPUTS["G6_factor"].value)
-        self.assertEqual(w._margins(win, pick), "1.8 / 2.22")
+        self.assertEqual(pick, 0.41)
+        # the sheet: margin 2.4 each side, both over the G6 factor 2 (the old pick 0.45 and the reopened label are gone)
+        self.assertAlmostEqual(pick / win.lo, 2.46)
+        self.assertAlmostEqual(win.hi / pick, 2.437, places=2)
+        self.assertGreaterEqual(min(pick / win.lo, win.hi / pick), w.INPUTS["G6_factor"].value)
+        self.assertEqual(w._margins(win, pick), "2.46 / 2.44")
 
-    def test_o3_reopened_under_both_p_peak_values(self):
-        trained, fit = w.a3_p_peak_table()
-        self.assertEqual((trained["P"], fit["P"]), (2.0e3, 1.5e3))
-        self.assertAlmostEqual(trained["lo"], 0.25)
-        self.assertAlmostEqual(fit["lo"], 1.0 / 3.0, places=9)
-        self.assertAlmostEqual(trained["hi"], 0.9992, places=4)
+    def test_o3_resettled_with_the_trained_row_as_information(self):
+        fit, trained = w.a3_p_peak_table()
+        self.assertEqual((fit["P"], trained["P"]), (1.5e3, 2.0e3))
+        self.assertAlmostEqual(fit["lo"], 1.0 / 6.0, places=12)
+        self.assertAlmostEqual(trained["lo"], 0.125, places=12)          # 30 kJ / (2.0 kW x 120 s), information only
         self.assertAlmostEqual(fit["hi"], 0.9992, places=4)
-        self.assertAlmostEqual(trained["margin_lo"], 1.8)
-        self.assertAlmostEqual(fit["margin_lo"], 1.35)
-        # burst time for a margin of 2 at the geometric middle: window factor 4, lower = upper / 4
-        self.assertAlmostEqual(trained["needs_t_s"], 60.05, delta=0.01)
-        self.assertAlmostEqual(fit["needs_t_s"], 80.06, delta=0.01)
-        for r in (trained, fit):
-            lo_at_t = w.INPUTS["E_burst"].value / (r["P"] * r["needs_t_s"])
-            self.assertAlmostEqual(r["hi"] / lo_at_t, 4.0, places=9)
-            self.assertAlmostEqual(r["mid_at_t_need"] / lo_at_t, 2.0, places=9)
-        self.assertEqual(w.INPUTS["t_burst"].value, 60.0)            # the settled default does not move
-        self.assertEqual(w.SHEET_DEFAULT_PICKS["A3"], 0.45)          # nor does the pick
+        self.assertAlmostEqual(trained["hi"], 0.9992, places=4)
+        self.assertAlmostEqual(fit["margin_lo"], 2.46)
+        self.assertAlmostEqual(trained["margin_lo"], 3.28)
+        self.assertEqual(w.INPUTS["t_burst"].value, 120.0)
+        self.assertEqual(w.SHEET_DEFAULT_PICKS["A3"], 0.41)
+        self.assertEqual(w.solve("A3").lo, fit["lo"])                  # the binding lower edge reads the fit row
+        self.assertNotIn("reopened", w.SETTLED["O3"].lower())
 
     def test_p_peak_inputs(self):
         for n, v in (("P_peak_max", 2.0e3), ("P_peak_fit", 1.5e3), ("Q_body_max", 0.7e6), ("Q_body_hard", 1.0e6), ("c_body", 3.0e3)):
@@ -436,8 +428,8 @@ class A3(unittest.TestCase):
 
     def test_t_burst_is_a_settled_input(self):
         i = w.INPUTS["t_burst"]
-        self.assertEqual((i.value, i.unit, i.status), (60.0, "s", w.ASM))
-        self.assertIn("owner O3 (settled 2026-12-02)", i.source)
+        self.assertEqual((i.value, i.unit, i.status), (120.0, "s", w.ASM))
+        self.assertIn("owner O3 (re-settled", i.source)
 
     def test_o3_has_no_options(self):
         self.assertEqual([o for o in w.OPTIONS if o.item == "O3"], [])
@@ -448,7 +440,7 @@ class A3(unittest.TestCase):
             w.option_overrides("O3", "b")
 
     def test_burst_needs_fifteen_seconds_even_at_eta_one(self):
-        # run 8: 2.0 kW (was 2.5 kW, 12 s); at the fit 1.5 kW it is 20 s
+        # run 8: 2.0 kW (was 2.5 kW, 12 s); at the fit 1.5 kW it is 20 s (run 9: the 120 s burst time is far above both)
         self.assertAlmostEqual(3e4 / w.INPUTS["P_peak_max"].value, 15.0)
         self.assertAlmostEqual(3e4 / w.INPUTS["P_peak_fit"].value, 20.0)
 
@@ -574,10 +566,17 @@ class A6(unittest.TestCase):
 
     def test_e_pair_and_quantum(self):
         L = w.ring_inductance(0.1, 5e-3)
-        self.assertEqual(w.e_pair(7, 7, L), 0.0)
-        self.assertGreater(w.e_pair(10, 7, L), 0.0)
-        # drawable energy is quadratic above the threshold
-        self.assertAlmostEqual(w.e_pair(20, 10, L) / w.e_pair(14, 10, L), (400 - 100) / (196 - 100))
+        # errata 3: E_pair is the whole flux energy, Phi_0M^2 W^2/(2 L): zero at W = 0, quadratic, no mask
+        self.assertEqual(w.e_pair(0, L), 0.0)
+        self.assertAlmostEqual(w.e_pair(20, L) / w.e_pair(10, L), 4.0, places=12)
+        self.assertAlmostEqual(w.e_pair(7, L) / w.e_pair(1, L), 49.0, places=10)
+        # what a debit can draw is the difference above the floor W_th
+        self.assertEqual(w.e_pair_drawable(7, 7, L), 0.0)
+        self.assertGreater(w.e_pair_drawable(10, 7, L), 0.0)
+        self.assertAlmostEqual(w.e_pair_drawable(20, 10, L) / w.e_pair_drawable(14, 10, L), (400 - 100) / (196 - 100))
+        # W_max = floor(L j_c A/Phi_0M): the sheet's illustration (3.86e-7 H, 1e10 A/m2, 1 mm2) is 1.87e12
+        self.assertAlmostEqual(w.w_max(3.86e-7, 1e10, 1e-6) / 1.87e12, 1.0, delta=0.005)
+        self.assertEqual(w.w_max(1.0, 1.0, 0.5 * w.phi0_magic(1.0)), 0)
         q = w.check_a6_numbers()["quantum_J"]
         self.assertTrue(1e-11 < q < 1e-9)                                       # notes: about 1e-10 J
 
@@ -700,10 +699,9 @@ class Owner(unittest.TestCase):
                 continue
             self.assertTrue(win.lo <= sp <= win.hi, d)
             # Every pick here is an owner pick, and G6 asks for a margin of at least 2 on each side.  A3 is
-            # excepted: O3 is reopened by the library's P_peak (its low margin 1.8 is asserted in its own test).
-            if d != "A3":
-                self.assertGreaterEqual(sp / win.lo, 2.0, d)
-                self.assertGreaterEqual(win.hi / sp, 2.0, d)
+            # O3 is re-settled (run 9): A3's margins 2.46 / 2.44 clear it like the others.
+            self.assertGreaterEqual(sp / win.lo, 2.0, d)
+            self.assertGreaterEqual(win.hi / sp, 2.0, d)
             # A4 and A5 were picked as the log-middle of their windows, so they must still agree with the solver.
             # A7 (O5) is an owner pick inside a window whose middle moved with the run 8 compass edge (1.18e-4
             # against 1e-4); its margins above are the test, not agreement with the middle.
@@ -720,7 +718,7 @@ class Report(unittest.TestCase):
             self.assertIn(b.id, text)
         for s in ("Run 1 to run 2", "Run 2 to run 3", "Run 3 to run 4", "Run 4 to run 5", "Run 5 to run 6", "natural-accumulation check", "Owner items",
                   "Strict windows", "Open questions", "v1.4", "A2 ONE-SIDED", "Run 6 to run 7", "Run 7 to run 8",
-                  "O3 reopened (library P_peak)", "Library 2026-12-02 (window inputs)"):
+                  "Run 8 to run 9", "O3 re-settled (reply 13 Q1)", "Library 2026-12-02 (window inputs)"):
             self.assertIn(s, text)
         self.assertNotIn("f_cast_ref |", text)         # the dead input is not listed
         self.assertNotIn("| M_ore |", text)
@@ -744,8 +742,9 @@ class Report(unittest.TestCase):
 
     def test_report_a3_lines_and_f7(self):
         text = w.build_report()
-        self.assertIn("A3 at P_peak 2.0 kW (trained): window [0.25, 0.9992]", text)
-        self.assertIn("A3 at P_peak 1.5 kW (fit): window [0.3333, 0.9992]", text)
+        self.assertIn("A3 at P_peak 1.5 kW (fit, reference): window [0.1667, 0.9992]", text)
+        self.assertIn("A3 at P_peak 2.0 kW (trained, information): window [0.125, 0.9992]", text)
+        self.assertNotIn("O3 is REOPENED", text)
         self.assertIn("0.7-200 GJ in total", text)
         self.assertIn("a world feature to report to the owner, not a hazard", text)
         self.assertIn("UPPER bound", text)

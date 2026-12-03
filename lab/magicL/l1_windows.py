@@ -1,4 +1,4 @@
-"""M-Lab 1 window solver for the Bucket A dials of the Level 1 target sheet v1.5 (run 5, frozen).
+"""M-Lab 1 window solver for the Bucket A dials of the Level 1 target sheet v1.5.1 (run 9; laws frozen, errata 2026-12-02).
 
 Source of the method: references/mark_1_reply_11.md section 2 and docs/magic-level1-sheet.md
 section 7.  Each Bucket A dial is bounded from one side by human-scale usability (the cases
@@ -21,7 +21,7 @@ Rules kept here (owner rules, 2026-12-02):
   * Nothing is tuned to open a window.  Where an owner item changes a window, the window is shown
     under each option (OPTIONS below).  Since run 7 every owner item is settled and OPTIONS is empty.
 
-History: the report keeps "Run 1 to run 2", "Run 2 to run 3", "Run 3 to run 4", "Run 4 to run 5", "Run 5 to run 6", "Run 6 to run 7" and "Run 7 to run 8" (sections 0.1 to 0.7).
+History: the report keeps "Run 1 to run 2", "Run 2 to run 3", "Run 3 to run 4", "Run 4 to run 5", "Run 5 to run 6", "Run 6 to run 7", "Run 7 to run 8" and "Run 8 to run 9" (sections 0.1 to 0.8).
 Run 4 (owner decision O1, 2026-12-02): A2 is ONE-SIDED.  The tonne-ore product edge (e_1 r M_ore <= E_bolt)
 is gone as a window edge; C146 is met by "no runaway" and by an informational natural-accumulation check
 (bolt pump x strike rate x retention against e_cap x M).  The owner picks e_1 = 4e5 J/kg, r = 4.
@@ -38,6 +38,9 @@ Run 8 (Library 2026-12-02 (window inputs), no owner decision): measured inputs. 
 Q_body_max 1.2 -> 0.7 MJ (1.0 MJ hard ceiling), A2e.L2 gains the critical flux q_cr, A7.L1 reads the horizontal field and 1 degree, the strike rate is
 qualified (5 a year only for a prominent summit; 0.1 to 1 for a deposit), remanence is 0.5 only as the ideal ceiling, F7 now rests on the store law.
 O3 is REOPENED by the new P_peak (the settled t_burst = 60 s and the pick 0.45 are not changed).  Nothing is tuned.
+Run 9 (owner and reviewer, reply 13 Q1, sheet errata v1.5.1, 2026-12-03): O3 RE-SETTLED.  t_burst = 120 s (the fit person's 1.5 kW sustained is
+the reference; the trained 2.0 kW row stays as information), A3 is [0.1667, 0.9992] with the pick 0.41 (margins 2.46 and 2.44).  The doorway
+ring energy is the whole-energy form E_pair = Phi_0M^2 W^2/(2 L_ring) (errata 3); A6.U1 and A6.U2 already read it that way.  Nothing is tuned.
 
 Run:  python l1_windows.py [--out PATH]   (writes the report; default lab/results/magicL/M1/report.md)
 """
@@ -134,7 +137,7 @@ _inp("Mrs_Ms_basalt_median", 0.24, "1", SRC, "Library 2026-12-02 (window inputs)
 _inp("Mrs_Ms_lodestone_lo", 0.10, "1", SRC, "Library 2026-12-02 (window inputs), Wasilewski and Kletetschka 1999 (abstract): lodestones Mrs/Ms 0.10-0.26")
 _inp("Mrs_Ms_lodestone_hi", 0.26, "1", SRC, "Library 2026-12-02 (window inputs), Wasilewski and Kletetschka 1999 (abstract): lodestones Mrs/Ms 0.10-0.26")
 # A3: body (burst time: owner item O3 is settled)
-_inp("t_burst", 60.0, "s", ASM, "owner O3 (settled 2026-12-02): a 30 kJ burst from the body alone may take up to about 60 s")
+_inp("t_burst", 120.0, "s", ASM, "owner O3 (re-settled, reply 13 Q1, sheet errata v1.5.1): a 30 kJ burst from the body alone may take up to about 120 s, at the fit person's sustained 1.5 kW")
 _inp("E_burst", 3.0e4, "J", SRC, "Q12 in docs/magic-design.md: thrown-rock scale, about 30 kJ burst")
 _inp("P_peak_max", 2.0e3, "W", SRC, "Library 2026-12-02 (window inputs), Spencer and Gastin 2001 (doi:10.1097/00005768-200101000-00024) Table 2: highly trained runners burn 31 W/kg over 49 s (2.15 kW at 70 kg) and 27 W/kg over 113 s; the old 2.5 kW (sheet B2) is a peak of a few seconds, not a 60 s figure; library pick about 2.0 kW (trained)")
 _inp("P_peak_fit", 1.5e3, "W", SRC, "Library 2026-12-02 (window inputs), Spencer and Gastin 2001 Table 2 and the VO2max reading: library fit-adult pick 1.5 kW (aerobic ceiling alone 1.1-1.35 kW at 70 kg)")
@@ -205,7 +208,7 @@ ITEM_TITLE: Dict[str, str] = {}
 # settled owner items: no options any more, the pick is an input
 SETTLED = {"O1": "gem energy class: e_1 = 4e5 J/kg, r = 4, no cap on ore deposits (2026-12-02)",
            "O2": "slow bolts: option (a), no solver dial changes; A4p stays a recorded G6-knife reference (2026-12-02)",
-           "O3": "body burst time: option (c), a 30 kJ burst may take about 60 s, so A3 [0.2, 0.9987], pick 0.45 (2026-12-02)",
+           "O3": "body burst time: re-settled (reply 13 Q1, errata 6): a 30 kJ burst may take about 120 s at the fit person's 1.5 kW, so A3 [0.1667, 0.9992], pick 0.41 (2026-12-03; was 60 s and 0.45 on 2026-12-02)",
            "O4": "cracked store: option (d), no dial; a crack dumps the whole store energy as heat, A12 is deleted (2026-12-02)",
            "O5": "lightning pump: option (b) with neutral carriers, E_allow = 100 kJ, k_x g_M <= 1e-2, k_x free in its window, pick 1e-4 (2026-12-02)",
            "O6": "casting band 1 to 100 GHz, hum 100 Hz, light-like 0.999 c, so A4 [1e-7, 0.0447] pick 6.7e-5 (67 kHz), "
@@ -213,7 +216,7 @@ SETTLED = {"O1": "gem energy class: e_1 = 4e5 J/kg, r = 4, no cap on ore deposit
 # dials that are one-sided by decision, not by a missing number (A2: lower edges only, O1)
 ONE_SIDED_BY_DECISION = {"A2e": "O1", "A2r": "O1"}
 # the sheet's picks at its defaults (O1 to O6 settled); values as written in the sheet
-SHEET_DEFAULT_PICKS = {"A2e": 4.0e5, "A2r": 4.0, "A3": 0.45, "A4": 6.7e-5, "A5": 1.1e12, "A7": 1.0e-4}
+SHEET_DEFAULT_PICKS = {"A2e": 4.0e5, "A2r": 4.0, "A3": 0.41, "A4": 6.7e-5, "A5": 1.1e12, "A7": 1.0e-4}
 
 
 def option_overrides(item: str, key: str) -> Dict[str, Inp]:
@@ -437,9 +440,19 @@ def gate_open(T_ring, T_pair, ns_over_ns0, W, W_th, e_surg_paid, frac=0.5):
     return bool(T_ring < T_pair and ns_over_ns0 >= frac and W >= W_th and e_surg_paid)
 
 
-def e_pair(W, W_th, L_ring, g_M=1.0):
-    """E_pair = Phi_0M^2 (W^2 - W_th^2) / (2 L_ring), drawable above the threshold (sheet T7)."""
-    return phi0_magic(g_M) ** 2 * (W * W - W_th * W_th) / (2.0 * L_ring)
+def e_pair(W, L_ring, g_M=1.0):
+    """E_pair = Phi_0M^2 W^2 / (2 L_ring): the WHOLE flux energy of the ring (sheet T7, errata 3); zero at W = 0, no mask."""
+    return phi0_magic(g_M) ** 2 * W * W / (2.0 * L_ring)
+
+
+def e_pair_drawable(W, W_th, L_ring, g_M=1.0):
+    """What a debit can draw: E_pair(W) - E_pair(W_th); W_th is only the floor on drawable winding (errata 3)."""
+    return e_pair(W, L_ring, g_M) - e_pair(W_th, L_ring, g_M)
+
+
+def w_max(L_ring, j_c, A_wire, g_M=1.0):
+    """B9: the wire stops carrying the flux at I = j_c A_wire, I = W Phi_0M/L_ring: W_max = floor(L_ring j_c A_wire / Phi_0M)."""
+    return math.floor(L_ring * j_c * A_wire / phi0_magic(g_M))
 
 
 def _delta_of_v(v):
@@ -576,12 +589,12 @@ def natural_accumulation(sizes=ORE_SIZES_KG, rate_yr: Optional[float] = None) ->
 
 # ---- A3 eta_b -----------------------------------------------------------------------------
 _dial("A3", "eta_b (field watts per fuel watt at sigma = 1)", "1",
-      "A3: 30 kJ burst [use] (O3 settled) / no fireball from a body [A2]; owner pick 0.45", log=False)
+      "A3: 30 kJ burst [use] (O3 re-settled) / no fireball from a body [A2]; owner pick 0.41", log=False)
 
 
 def _burst_sens(c):
     rows = []
-    for t in (10.0, 20.0, 30.0, 60.0):
+    for t in (10.0, 20.0, 30.0, 60.0, 120.0):
         row = [f"{t:g} s"]
         for P in (INPUTS["P_peak_min"].value, INPUTS["P_peak_fit"].value, INPUTS["P_peak_max"].value):
             eta = INPUTS["E_burst"].value / (P * t)
@@ -591,10 +604,10 @@ def _burst_sens(c):
 
 
 _bound("A3.L1", "A3", "lower", "Q12, C26: the body alone delivers a thrown-rock burst", "[use]",
-       "eta_b P_peak t_burst >= E_burst (30 kJ of field energy within the burst, t_burst = 60 s by O3), P_peak 2.0 kW (trained, run 8; O3 reopened by the library P_peak): "
+       "eta_b P_peak t_burst >= E_burst (30 kJ of field energy within the burst, t_burst = 120 s by O3 re-settled), P_peak the fit person's sustained 1.5 kW (the trained 2.0 kW is information, section 3): "
        "eta_b >= E_burst / (P_peak t_burst)",
        "docs/magic-design.md Q12 and 2.5; Library 2026-12-02 (window inputs), Spencer and Gastin 2001 Table 2 (31 W/kg over 49 s)",
-       lambda c: c.v("E_burst") / (c.v("P_peak_max") * c.v("t_burst")), sens=_burst_sens)
+       lambda c: c.v("E_burst") / (c.v("P_peak_fit") * c.v("t_burst")), sens=_burst_sens)
 _bound("A3.U1", "A3", "upper", "C26, Q6: a body alone is not a fireball", "[A2]",
        "field energy a body delivers before its waste reaches the heat cap, eta/(1-eta) Q_body_max, stays below "
        "a fireball: eta <= E_fireball / (E_fireball + Q_body_max)",
@@ -691,7 +704,7 @@ _bound("A6.U2", "A6", "upper", "sheet T7 gate (iii): E_surg paid (not listed in 
        open_q="CR8: the tube tension per quantum is a Bucket C ratio of M-Lab 3b.  Gate (iii) makes this a second "
               "upper edge on W_th, tighter than A6.U1 by the surgery cost; the sheet's A6 row lists only A6.U1.")
 _bound("A6.U3", "A6", "upper", "sheet T7: charging past I_c = j_c A_wire is heat (not listed in the A6 row)", "[use]",
-       "a drawable E_pair above the threshold needs W_max = I_c L_ring / Phi_0M > W_th",
+       "a drawable E_pair above the threshold needs W_max = floor(L_ring j_c A_wire / Phi_0M) > W_th (errata 3)",
        "sheet T7, B9 (j_c (u), no value)", lambda c: None,
        open_q="B9: j_c and the wire section are not given numbers; W_max is unknown, so this upper edge cannot be "
               "written.")
@@ -817,23 +830,18 @@ def check_body_numbers():
 
 
 def a3_p_peak_table() -> List[dict]:
-    """O3 REOPENED by the library P_peak (run 8).  The settled t_burst = 60 s stays the default and the pick 0.45 is NOT
-    changed; the A3 window is shown under each P_peak.  needs_t_s is the burst time at which the geometric middle has a
-    margin of G6 (2), that is the window factor is G6^2 = 4: lower edge = upper edge / 4, t = 4 E_burst / (P hi)."""
+    """O3 RE-SETTLED (reply 13 Q1).  t_burst = 120 s and the fit person's 1.5 kW is the reference; the trained 2.0 kW row is information.
+    The pick is the sheet's 0.41 (margins over both edges)."""
     I = INPUTS
     hi = I["E_fireball"].value / (I["E_fireball"].value + I["Q_body_max"].value)
     hi_hard = I["E_fireball"].value / (I["E_fireball"].value + I["Q_body_hard"].value)
-    g6 = I["G6_factor"].value
     pick = SHEET_DEFAULT_PICKS["A3"]
     rows = []
-    for label, key in (("2.0 kW (trained)", "P_peak_max"), ("1.5 kW (fit)", "P_peak_fit")):
+    for label, key in (("1.5 kW (fit, reference)", "P_peak_fit"), ("2.0 kW (trained, information)", "P_peak_max")):
         P = I[key].value
         lo = I["E_burst"].value / (P * I["t_burst"].value)
-        mid = math.sqrt(lo * hi)
-        t_need = g6 * g6 * I["E_burst"].value / (P * hi)
-        rows.append({"label": label, "P": P, "lo": lo, "hi": hi, "hi_hard": hi_hard, "ratio": hi / lo, "geomid": mid,
-                     "margin_lo": pick / lo, "margin_hi": hi / pick, "needs_t_s": t_need,
-                     "mid_at_t_need": hi / g6})
+        rows.append({"label": label, "P": P, "lo": lo, "hi": hi, "hi_hard": hi_hard, "ratio": hi / lo, "geomid": math.sqrt(lo * hi),
+                     "margin_lo": pick / lo, "margin_hi": hi / pick})
     return rows
 
 
@@ -1046,11 +1054,11 @@ def build_report() -> str:
     gw = natural_gem_write_check()
     lv = check_lava()
 
-    a("# M-Lab 1 report: Bucket A windows (Level 1 target sheet v1.5 frozen, run 8)")
+    a("# M-Lab 1 report: Bucket A windows (Level 1 target sheet v1.5.1, run 9)")
     a("")
     a("Produced by `lab/magicL/l1_windows.py` (tests: `test_l1_windows.py`).  Every window below is arithmetic on the "
       "inputs listed at the end; nothing is fitted and no window is opened by choosing a number.  Method: reply 11 "
-      "section 2 and sheet section 7.  Run 4 applies owner decision O1: A2 is one-sided (lower edges only) and the tonne-ore edge is replaced by a natural-accumulation table.  Run 5 applies the owner decisions O2, O3, O4: A3 has the settled window [0.2, 0.9987] with the pick 0.45, and the dial A12 is deleted.  Run 6 applies O5: E_allow = 100 kJ is an input, A7 is [1.13e-6, 1e-2] with the pick 1e-4, and A1's upper edge is read at that pick.  Run 7 applies O6: the casting band is 1 to 100 GHz, A4 is [1e-7, 0.0447] with the pick 6.7e-5 and A5 is [2e11, 5.73e12] with the pick 1.1e12 Hz; no owner item keeps options.  Run 8 applies the measured inputs of Library 2026-12-02 (window inputs): P_peak 2.0 kW (trained) or 1.5 kW (fit) reopens O3 for A3, the compass edge reads the horizontal field, lava safety (F7) rests on the store law, and the natural-accumulation table is an upper bound at 0.1, 1 and 5 strikes a year.  Runs 1 to 7 are kept as history in sections 0.1 to 0.7.")
+      "section 2 and sheet section 7.  Run 4 applies owner decision O1: A2 is one-sided (lower edges only) and the tonne-ore edge is replaced by a natural-accumulation table.  Run 5 applies the owner decisions O2, O3, O4: A3 has the settled window [0.2, 0.9987] with the pick 0.45, and the dial A12 is deleted.  Run 6 applies O5: E_allow = 100 kJ is an input, A7 is [1.13e-6, 1e-2] with the pick 1e-4, and A1's upper edge is read at that pick.  Run 7 applies O6: the casting band is 1 to 100 GHz, A4 is [1e-7, 0.0447] with the pick 6.7e-5 and A5 is [2e11, 5.73e12] with the pick 1.1e12 Hz; no owner item keeps options.  Run 8 applies the measured inputs of Library 2026-12-02 (window inputs): P_peak 2.0 kW (trained) or 1.5 kW (fit) reopens O3 for A3, the compass edge reads the horizontal field, lava safety (F7) rests on the store law, and the natural-accumulation table is an upper bound at 0.1, 1 and 5 strikes a year.  Run 9 applies reply 13 and the sheet errata v1.5.1: O3 is re-settled (t_burst 120 s at the fit person's 1.5 kW, A3 [0.1667, 0.9992], pick 0.41) and the doorway ring energy is the whole-energy form.  Runs 1 to 8 are kept as history in sections 0.1 to 0.8 (section 0.8 is run 8 to run 9).")
     a("")
     a("**How to read it.**  A bound is a lower or an upper edge on the dial, an inequality in physical units.  Its "
       "status is the weakest status of the inputs it reads (an edge it reads from another dial counts): SRC (every "
@@ -1077,11 +1085,11 @@ def build_report() -> str:
       f"times the best case.  A deposit gets 0.1 to 1 a year: at most {_fmt(nats[0.1]['acc_J'][0])} to {_fmt(nats[1.0]['acc_J'][1])} J "
       f"(crossover {nats[0.1]['M_cross'][0]:.2g} to {nats[1.0]['M_cross'][1]:.3g} kg).")
     w3 = default["A3"]
-    a(f"- **A3: O3 reopened (library P_peak).**  The settled burst time stays {_fmt(INPUTS['t_burst'].value)} s (owner O3 (c)) and the pick "
-      f"{_fmt(SHEET_DEFAULT_PICKS['A3'])} is unchanged, but the measured burst power is lower than the old 2.5 kW.  eta_b is in "
-      f"[{_fmt(w3.lo)}, {_fmt(w3.hi)}] ({w3.verdict}, factor {_fmt(w3.ratio)}) at P_peak = 2.0 kW (trained); geometric middle {_fmt(w3.geomid)}; "
-      f"pick margins {_margins(w3, SHEET_DEFAULT_PICKS['A3'])} (low / high), so the low margin is {SHEET_DEFAULT_PICKS['A3'] / w3.lo:.3g}, UNDER the G6 factor 2.  "
-      f"At P_peak = 1.5 kW (fit) the lower edge is {_fmt(a3t[1]['lo'])} and the low margin {a3t[1]['margin_lo']:.3g} (section 3).  "
+    a(f"- **A3: O3 re-settled (reply 13 Q1).**  The burst time is {_fmt(INPUTS['t_burst'].value)} s, the reference power is the fit person's "
+      f"{_fmt(INPUTS['P_peak_fit'].value)} W sustained, and the owner pick is {_fmt(SHEET_DEFAULT_PICKS['A3'])}.  eta_b is in "
+      f"[{_fmt(w3.lo)}, {_fmt(w3.hi)}] ({w3.verdict}, factor {_fmt(w3.ratio)}); geometric middle {_fmt(w3.geomid)}; "
+      f"pick margins {_margins(w3, SHEET_DEFAULT_PICKS['A3'])} (low / high), both over the G6 factor 2.  "
+      f"The trained 2.0 kW row is information: lower edge {_fmt(a3t[1]['lo'])}, low margin {a3t[1]['margin_lo']:.3g} (section 3).  "
       f"A12 is deleted (owner O4): a crack dumps the whole store energy as heat.  O2 is settled (a): no dial changes.")
     a(f"- **Store law (IR5 v1.4) holds:** |s_*| <= {sl['worst_abs_s']:.3g} over a sweep of fields and temperatures, odd in B "
       f"(residual {sl['odd_residual']:.1e}), zero at T_c.  Lava stays safe.")
@@ -1217,7 +1225,7 @@ def build_report() -> str:
     a("")
     a("Run 8 applies the library's measured inputs (Library 2026-12-02 (window inputs), `responses/2026-12-02-mark1-magic-window-inputs.md`; "
       "primary sources named per input in section 8).  No owner decision is involved, the sheet is untouched, and nothing is tuned.  "
-      "O3 is REOPENED by the new P_peak; its settled t_burst = 60 s stays the default and the pick 0.45 is not changed.")
+      "O3 was REOPENED by the new P_peak in this run (history: re-settled in run 9, section 0.8); its t_burst = 60 s stayed and the pick 0.45 was not changed in run 8.")
     a("")
     a("1. **Inputs kept (status SRC now):** E_bolt 1 GJ, I_bolt 30 kA, T_lightning 3e4 K, tau_0 1 ns.  Magnetite tau_0 values span 1e-13 to "
       "1e-7 s in the literature (computed 1.8 ns, Moreno et al. 2024), which shifts n by +-7 at a fixed retention, so a store is "
@@ -1244,17 +1252,13 @@ def build_report() -> str:
         ("Tc_magnetite", "858 K", "858 K for magnetite; titanomagnetite 473-673 K", "SRC", "Kent et al. 1978"),
     ]))
     a("")
-    a(f"2. **A3: O3 reopened (library P_peak).**  The window under both burst powers, at the settled t_burst = {_fmt(INPUTS['t_burst'].value)} s "
-      f"(upper edge from Q_body_max = {_fmt(INPUTS['Q_body_max'].value)} J; with the {_fmt(INPUTS['Q_body_hard'].value)} J hard ceiling it would be {a3t[0]['hi_hard']:.5f}):")
+    a("2. **A3: O3 reopened (library P_peak).**  Run 8 history, at t_burst = 60 s (upper edge from Q_body_max = 7e+05 J; with the 1e+06 J hard ceiling it would be 0.99889):")
     a("")
-    for r in a3t:
-        a(f"- A3 at P_peak {r['label']}: eta_b in [{_fmt(r['lo'])}, {r['hi']:.4f}], factor {r['ratio']:.3f}, geometric middle {r['geomid']:.4f}; "
-          f"margins of the pick {_fmt(SHEET_DEFAULT_PICKS['A3'])}: {r['margin_lo']:.3g} (low) / {r['margin_hi']:.3g} (high); burst time for a margin of 2 at the "
-          f"geometric middle (window factor 4): {r['needs_t_s']:.2f} s.")
+    a("- A3 at P_peak 2.0 kW (trained): eta_b in [0.25, 0.9992], factor 3.997, geometric middle 0.4998; margins of the pick 0.45: 1.8 (low) / 2.22 (high); burst time for a margin of 2 at the geometric middle (window factor 4): 60.05 s.")
+    a("- A3 at P_peak 1.5 kW (fit): eta_b in [0.3333, 0.9992], factor 2.998, geometric middle 0.5771; margins of the pick 0.45: 1.35 (low) / 2.22 (high); burst time for a margin of 2 at the geometric middle (window factor 4): 80.06 s.")
     a("")
-    a(f"   The pick does not clear the G6 margin of 2 on the low side under either value ({a3t[0]['margin_lo']:.3g} and {a3t[1]['margin_lo']:.3g}).  "
-      "The sheet pick, t_burst and the label are NOT changed here; the decision goes back to the owner.  Body-only delivery at eta 0.45 before the heat "
-      f"cap is {bn['field_at_eta_0.45'] / 1e6:.2f} MJ (was 0.98 MJ); upper edge {_fmt(bn['eta_max'])} (was 0.9987); 1 MJ now warms 70 kg {bn['dT_1MJ']:.2f} K (was 4.08).")
+    a("   The pick did not clear the G6 margin of 2 on the low side under either value (1.8 and 1.35); the decision went back to the owner and is settled in run 9 (section 0.8).  "
+      f"Body-only delivery at eta 0.45 before the heat cap is {bn['field_at_eta_0.45'] / 1e6:.2f} MJ (was 0.98 MJ); upper edge {_fmt(bn['eta_max'])} (was 0.9987); 1 MJ now warms 70 kg {bn['dT_1MJ']:.2f} K (was 4.08).")
     old_q = INPUTS['dT_ignite'].value * math.sqrt(math.pi * INPUTS['k_rho_c_wood'].value / (4.0 * INPUTS['t_ignite'].value))
     new_q = INPUTS['q_cr_wood'].value + old_q
     kk = INPUTS['A_contact'].value * INPUTS['t_ignite'].value / INPUTS['f_transfer'].value / INPUTS['m_gem'].value
@@ -1282,6 +1286,32 @@ def build_report() -> str:
       "P_peak_max, P_peak_min, c_body, Q_body_max, dT_ignite, theta_compass, strike_rate_yr, tau0_s, I_bolt, T_lightning, M_lava_mag; "
       "A3.U1 is now fully SRC.  Still U: t_ignite, k_rho_c_wood, A_contact, f_transfer, V_cast, the deposit strike rates and the rest of Bucket B.")
     a("")
+    a("## 0.8 Run 8 to run 9")
+    a("")
+    a("Run 9 applies the sheet errata v1.5.1 (reply 13 Q1 and Q3, record section 19).  No other input moves and nothing is tuned.")
+    a("")
+    a(f"1. **O3 re-settled.**  t_burst {_fmt(60.0)} -> {_fmt(INPUTS['t_burst'].value)} s; the reference power is the fit person's {_fmt(INPUTS['P_peak_fit'].value)} W "
+      f"(A3.L1 reads P_peak_fit; run 8 read the trained {_fmt(INPUTS['P_peak_max'].value)} W, kept as an information row); the pick {_fmt(0.45)} -> {_fmt(SHEET_DEFAULT_PICKS['A3'])}.  "
+      f"A3 was [0.25, 0.9992] (factor 3.997, margins 1.8 / 2.22); it is now [{_fmt(default['A3'].lo)}, {_fmt(default['A3'].hi)}], factor {_fmt(default['A3'].ratio)}, "
+      f"geometric middle {_fmt(default['A3'].geomid)}, margins {_margins(default['A3'], SHEET_DEFAULT_PICKS['A3'])} (low / high).  The label 'reopened' is removed: O3 is settled again.")
+    a("")
+    a(_table(("A3 item", "run 8", "run 9"), [
+        ("t_burst", "60 s (ASM, owner O3 (c), 2026-12-02)", f"{_fmt(INPUTS['t_burst'].value)} s (ASM, owner O3 re-settled)"),
+        ("reference P_peak", "2.0 kW (trained)", f"{_fmt(INPUTS['P_peak_fit'].value)} W (fit person); the trained 2.0 kW row gives [{_fmt(a3t[1]['lo'])}, {a3t[1]['hi']:.4f}], information"),
+        ("lower edge", "0.25", _fmt(default['A3'].lo)),
+        ("upper edge", "0.9992", _fmt(default['A3'].hi)),
+        ("pick", "0.45", _fmt(SHEET_DEFAULT_PICKS['A3'])),
+        ("margins of the pick (low / high)", "1.8 / 2.22 (O3 reopened)", f"{_margins(default['A3'], SHEET_DEFAULT_PICKS['A3'])} (settled)"),
+    ]))
+    a("")
+    a(f"2. **E_pair is the whole-energy form** (errata 3): E_pair(W) = Phi_0M^2 W^2/(2 L_ring), zero at W = 0, no mask; what a debit can draw is E_pair(W) - E_pair(W_th); "
+      f"W_max = floor(L_ring j_c A_wire/Phi_0M).  The solver's bounds that read the ring energy, A6.U1 (W_human, all of E_src in ring flux) and A6.U2 "
+      f"((W_th Phi_0M)^2/(2 L_ring) + K_rim L_rim <= E_src), were already written in the whole-energy form, so no window moves ({_fmt(default['A6'].lo)} to {_fmt(default['A6'].hi)} reproduces run 8).  "
+      "The helper e_pair now returns the whole energy; e_pair_drawable returns the difference; w_max is new.  A6.U3 stays OPEN (j_c and the wire section have no sourced value; "
+      f"the sheet's illustration with (u) inputs, 3.86e-7 H, 1e10 A/m2, 1 mm2, gives W_max = {w_max(3.86e-7, 1e10, 1e-6):.3g}).")
+    a("")
+    a("3. **Other windows:** none changed (A1, A2, A4, A5, A6, A7, A8 to A11 reproduce run 8).")
+    a("")
     a("## 1. Windows")
     a("")
     hdr = ("Dial", "min", "max", "max/min", "pick (middle; A2: owner pick)", "G6 verdict", "binding lower",
@@ -1296,8 +1326,8 @@ def build_report() -> str:
     a("")
     a("Units: " + "; ".join(f"{d}: {DIALS[d].unit}" for d in DIALS) + ".  A7's sheet pick 1e-4 is the k_x pick (g_M = 1); "
       "its margins are read against the settled O5 pump edge 1e-2.  A1's upper edges are read at that k_x pick; its lower edge is OPEN.  A2 rows are ONE-SIDED by decision "
-      "(O1): the pick is the owner's and its margins are over the lower edges only.  A3's sheet pick 0.45 is the owner pick "
-      "of O3 (c); O3 is reopened (library P_peak), its low margin is under 2 (section 3).  A4p is not a sheet dial: its wide "
+      "(O1): the pick is the owner's and its margins are over the lower edges only.  A3's sheet pick 0.41 is the owner pick "
+      "of O3 (re-settled, reply 13 Q1); its margins are over 2 on both sides (section 3).  A4p is not a sheet dial: its wide "
       "window is a knife in spectral width (F9), kept as a recorded reference and retired by O2.")
     a("")
     a("### 1.1 Strict windows (only fully sourced bounds, status SRC)")
@@ -1401,9 +1431,9 @@ def build_report() -> str:
     a("## 3. Owner items: all settled (no options)")
     a("")
     a("O1 (section 2), O2, O3, O4, O5 and O6 are settled, so no owner item has options and the option table is empty.  "
-      "O3 (c): t_burst = 60 s is an input "
-      f"(ASM, owner); A3 was [0.2, 0.9987] at the old 2.5 kW, pick {_fmt(SHEET_DEFAULT_PICKS['A3'])}; with the library P_peak A3 is [{_fmt(default['A3'].lo)}, {_fmt(default['A3'].hi)}] "
-      "and O3 is REOPENED (see below; the settled time and the pick are unchanged).  "
+      "O3 (re-settled, reply 13 Q1): t_burst = 120 s is an input "
+      f"(ASM, owner); A3 is [{_fmt(default['A3'].lo)}, {_fmt(default['A3'].hi)}] at the fit person's 1.5 kW, pick {_fmt(SHEET_DEFAULT_PICKS['A3'])} "
+      "(was [0.2, 0.9987] at 2.5 kW and 60 s, then 60 s and 2.0 kW with the label reopened; history in sections 0.4 and 0.7).  "
       "O2 (a) and O4 (d) change no solver dial; A12 is deleted.  O5 (b), neutral carriers: E_allow = 100 kJ is an input, "
       f"A7 is [{_fmt(default['A7'].lo)}, {_fmt(default['A7'].hi)}], pick {_fmt(SHEET_DEFAULT_PICKS['A7'])}; A1 upper edge {_fmt(default['A1'].hi)}.  "
       "O6 (c): band 1 to 100 GHz, hum 100 Hz, light-like 0.999 c are inputs (ASM, owner); "
@@ -1415,23 +1445,22 @@ def build_report() -> str:
     for k, v in SETTLED.items():
         a(f"- **{k}**: {v}")
     a("")
-    a("A3: O3 reopened (library P_peak).  The settled t_burst = 60 s stays the default and the pick 0.45 is not changed.  At the old 2.5 kW "
-      "(history) the window was [0.2, 0.9987], factor 5, margins 2.25 and 2.22.  Library 2026-12-02 (window inputs) measured the 60 s burst power "
-      "(Spencer and Gastin 2001: 31 W/kg over 49 s; 2.5 kW is a peak of a few seconds), so P_peak_max is 2.0 kW (trained) and P_peak_fit 1.5 kW "
-      f"(fit adult); Q_body_max is {_fmt(INPUTS['Q_body_max'].value)} J (core to 40 C), so the upper edge is {a3t[0]['hi']:.4f} "
+    a("A3: O3 re-settled (reply 13 Q1).  The owner and the reviewer took the fit person's sustained power as the reference: a fit adult delivers 1.5 kW "
+      "for 120 s (Spencer and Gastin 2001: 31 W/kg over 49 s is a trained runner's figure, 2.0 kW at 70 kg, kept as information).  "
+      f"t_burst = {_fmt(INPUTS['t_burst'].value)} s is ASM (an owner input); Q_body_max is {_fmt(INPUTS['Q_body_max'].value)} J (core to 40 C), so the upper edge is {a3t[0]['hi']:.4f} "
       f"(with the {_fmt(INPUTS['Q_body_hard'].value)} J hard ceiling it would be {a3t[0]['hi_hard']:.5f}).  Under both values:")
     a("")
-    a(_table(("P_peak", "lower edge", "upper edge", "factor", "geometric middle", "margin of pick 0.45 (low / high)", "burst time for margin 2 at the middle (window factor 4)"),
+    a(_table(("P_peak", "lower edge", "upper edge", "factor", "geometric middle", "margin of pick 0.41 (low / high)"),
              [(r["label"], _fmt(r["lo"]), f"{r['hi']:.4f}", f"{r['ratio']:.3f}", f"{r['geomid']:.4f}",
-               f"{r['margin_lo']:.3g} / {r['margin_hi']:.3g}", f"{r['needs_t_s']:.2f} s") for r in a3t]))
+               f"{r['margin_lo']:.3g} / {r['margin_hi']:.3g}") for r in a3t]))
     a("")
     for r in a3t:
-        a(f"A3 at P_peak {r['label']}: window [{_fmt(r['lo'])}, {r['hi']:.4f}], lower {_fmt(r['lo'])}, margins {r['margin_lo']:.3g} / {r['margin_hi']:.3g}, "
-          f"burst time needed for a margin of 2 at the geometric middle {r['needs_t_s']:.2f} s.")
+        a(f"A3 at P_peak {r['label']}: window [{_fmt(r['lo'])}, {r['hi']:.4f}], lower {_fmt(r['lo'])}, margins {r['margin_lo']:.3g} / {r['margin_hi']:.3g}.")
         a("")
-    a("The pick 0.45 has a low margin under 2 at either power (the G6 factor), and the high margin 2.22 is unchanged.  Nothing is moved: the "
-      "owner reopens O3 (a longer burst time, a lower pick, or accepting a margin under 2).  Earlier readings are history: 10 s needed "
-      "eta_b >= 1.2 (EMPTY) and 30 s gave [0.4, 0.9987], factor 2.5.  The window is ASM (t_burst is an owner input); its upper edge is SRC.")
+    a("The pick 0.41 clears the G6 margin of 2 on both sides at the reference power (2.46 low, 2.44 high; the sheet says 2.4 each side), and the old pick 0.45 "
+      "and edges [0.2, 0.9987] are superseded (errata 6).  Earlier readings are history: 10 s needed "
+      "eta_b >= 1.2 (EMPTY), 30 s gave [0.4, 0.9987] (factor 2.5), 60 s at 2.0 kW gave [0.25, 0.9992] with the pick 0.45 under margin 2 (run 8).  "
+      "The window is ASM (t_burst is an owner input); its upper edge is SRC.")
     a("")
     a("O5 reading (settled (b), neutral carriers): the pump bounds k_x g_M <= 1e-2, not g_M: for A1 it matters only through "
       "the k_x pick (table under A1.U2 in section 5).  Magic carriers are neutral, so the R6.1 pin (k_x of 1e-2 to 1e-1 x "
@@ -1607,8 +1636,7 @@ def build_report() -> str:
             seen.setdefault(b.open_q, []).append(b.id)
     for q, ids in seen.items():
         a(f"- {q}  (bounds: {', '.join(ids)})")
-    a("- O3 is REOPENED by the library P_peak (section 3: 'O3 reopened (library P_peak)'); O1, O2, O4, O5 and O6 stay settled.  The deposit strike rates "
-      "(0.1 to 1 a year) are (u).")
+    a("- O1 to O6 are all settled (O3 re-settled in run 9, section 3).  The deposit strike rates (0.1 to 1 a year) are (u).")
     a("")
 
     # ---- inputs ----

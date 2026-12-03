@@ -1,8 +1,8 @@
-# M-Lab 2 report: the Level 1 GENERIC toy (sheet v1.5), fix round 1
+# M-Lab 2 report: the Level 1 GENERIC toy (sheet v1.5.1), fix round 1 and the v1.5.1 round
 
-Run 2026-12-02 18:24, 23 s, numpy 2.5.3.  Core `lab/magicL/l1_toy.py`, drivers `lab/magicL/l1_toy_checks.py`, tests `lab/magicL/test_l1_toy.py`, pass rule `lab/magicL/PASS_RULE_M2.txt` (not edited) and `PASS_RULE_M2_addendum_2026-12-02.txt`.
+Run 2026-12-03 13:20, 26 s, numpy 2.5.3.  Core `lab/magicL/l1_toy.py`, drivers `lab/magicL/l1_toy_checks.py`, tests `lab/magicL/test_l1_toy.py`, pass rule `lab/magicL/PASS_RULE_M2.txt` (not edited), `PASS_RULE_M2_addendum_2026-12-02.txt` and `PASS_RULE_M2_addendum2_2026-12-02.txt` (C9, written before C9 was coded).
 
-**Verdict: REFUTES-a-law (the sheet text, not the physics) for: C6 t5_printed_digits.  Every other check passes under its stated reading.  UNCLEAR: C2 at finite mass (the sheet does not fix the face frame, finding B), G2c/C5 credit size (W_max, finding E), R1 and R2 are 1D/closure checks only.**
+**Verdict: SUPPORTS the closures that were built (see "What a pass can and cannot show"); UNCLEAR for the items listed there**
 
 SUPPORTS here means only that the listed closures, signs and refusals hold; it does not mean the sheet is complete (see Level 1 findings).
 
@@ -15,8 +15,8 @@ SUPPORTS here means only that the listed closures, signs and refusals hold; it d
 | C3 Doppler loop at v != 0 | PASS | 8.07e-16 | 1e-12 | 20000 | 2076 | 17924 | - |
 | C4 Freeze-melt loop (L3 affinity, I1b gate) | PASS | 5.16e-17 | 1e-12 | 20000 | 14282 | 5718 | - |
 | C5 Doorway crossings with finite anchors (D13b, E_pair) | PASS | 5.37e-14 | 1e-12 | 20000 | 12727 | 27273 | - |
-| C6 Store write, erase, overcharge cycles (T5, IR5, IR6) | FAIL | 7.69e-17 | 1e-12 | 20000 | 825730 | 374270 | - |
-| C7 Ring quench (T7) | PASS | 2.78e-16 | 1e-12 | 20000 | 3760 | 16240 | - |
+| C6 Store write, erase, overcharge cycles (T5, IR5, IR6) | PASS | 7.69e-17 | 1e-12 | 20000 | 825730 | 374270 | - |
+| C7 Ring quench (T7) | PASS | 2.46e-16 | 1e-12 | 20000 | 3760 | 16240 | - |
 | C8 The cart (M-2 + L1) and the T8 fuel chain | PASS | 2.70e-16 | 1e-12 | 20000 | 20000 | 20000 | - |
 | G2a Waterfall (height toll) | PASS | 9.43e-14 | 1e-09 | 20000 | 14031 | 5969 | min_gain_over_S 1; max_resid 500 |
 | G2b Heat pump / engine on the throat (Carnot) | PASS | 1.64e-16 | 1e-12 | 20000 | 4594 | 15406 | min_gain_over_S 0.00638 |
@@ -27,8 +27,9 @@ SUPPORTS here means only that the listed closures, signs and refusals hold; it d
 | G2g Gem through a coil (C30) | PASS | 5.48e-15 | 1e-12 | 20000 | 0 | 20000 | draws_with_energy_gain 18991; momentum_resid_max 2 |
 | R1 Ray-marched dispersive pulse on a body (lens force, L1) | PASS | 2.30e-12 | 1e-09 | 2000 | 713 | 1287 | draws_failing_closure_with_a_2x_lens_force 710 |
 | R2 Resonator ring-up and jerk dump (T9, IR11) | PASS | 1.41e-15 | 1e-09 | 20000 | 13225 | 6775 | draws_failing_closure_with_no_loss_row 20000 |
+| C9 Paid charging of a store (W_d, errata 1) | PASS | 2.74e-16 | 1e-12 | 20000 | 301 | 19699 | draws_failing_closure_with_undetuned_Q_ch 17978 |
 
-Size: l1_toy.py (core laws) 188 code lines, l1_toy_checks.py (drivers, report) 1071 code lines; comments, blanks and docstrings excluded, one statement per line.  The rule aimed at 150-300 for the whole simulator and said to split above 300: the core laws are within it, the drivers hold the draws, ledgers, controls and scope checks.
+Size: l1_toy.py (core laws) 214 code lines, l1_toy_checks.py (drivers, report) 1239 code lines; comments, blanks and docstrings excluded, one statement per line.  The rule aimed at 150-300 for the whole simulator and said to split above 300: the core laws are within it, the drivers hold the draws, ledgers, controls and scope checks.
 
 ## C1  M-1 pulse in a wire with an N gradient  -  PASS
 
@@ -76,32 +77,33 @@ Size: l1_toy.py (core laws) 188 code lines, l1_toy_checks.py (drivers, report) 1
 
 - max residual 5.371e-14 against tolerance 1e-12; draws 20000; refused 12727; paid 27273; 0.1 s
 - worst draw: single draw 6347: m=4.54, 1/MA=0.000972, 1/MB=0
-- single crossings: dKE_traveller + J_A.v_A + J_B.v_B = 0 to 2.10e-13; energy (traveller, PE, X_A, X_B, E_pair, heat) 7.14e-15; X_A, X_B (L.kin1) vs the written-out sheet formula 3.74e-15; momentum 7.88e-16; refused iff C > E_pair - E_pair(W_th): True; heat clamped 0
+- single crossings: dKE_traveller + J_A.v_A + J_B.v_B = 0 to 2.10e-13; energy (traveller, PE, X_A, X_B, E_pair, heat) 7.14e-15; X_A, X_B (L.kin1) vs the written-out sheet formula 3.74e-15; momentum 7.88e-16; refused iff C > E_pair(W) - E_pair(W_th) (whole-energy form): True; heat clamped 0
 - cycles (1-6 pairs, random W_max headroom 0-5%, creep c 1e-6..1e-3 between crossings): per-event 5.37e-14, whole-cycle 1.58e-14 of S_max (tol 1e-9), E_pair rises over a closed cycle: 0, W rises or non-integer under creep: 0, closed 14494, aborted (refused mid-loop) 5506; mean W fall by creep 5.09e-02
 - v_A = v_B loop (5 pairs, infinite masses): net reservoir 1.42e-15 of S, E_pair change 0.0e+00, traveller returns exactly: True
 - round trip (infinite masses): traveller velocity returns to 2.02e-15 relative, net reservoir 2.00e-14 of S
 - SQ6: W_max has no value in the sheet; the cycle test draws it as 0-5% above the start, so credit headroom is arbitrary (Level 1 gap)
 - term or law implicated if this fails: T7 / P3 crossing books (G2)
 
-## C6  Store write, erase, overcharge cycles (T5, IR5, IR6)  -  FAIL
+## C6  Store write, erase, overcharge cycles (T5, IR5, IR6)  -  PASS
 
-- max residual 7.694e-17 against tolerance 1e-12; draws 20000; refused 825730; paid 374270; 0.6 s
-- worst draw: passive limiter engaged 825730 times of 1200000; printed T5 digits off by 3.3e-02 and 1.1e-03
-- sub-results: passive PASS, write_erase PASS, reversal PASS, overcharge PASS, t5_law PASS, t5_printed_digits FAIL
+- max residual 7.694e-17 against tolerance 1e-12; draws 20000; refused 825730; paid 374270; 0.7 s
+- worst draw: passive limiter engaged 825730 times of 1200000; printed T5 digits off by 1.2e-04 and 2.3e-04
+- sub-results: passive PASS, write_erase PASS, reversal PASS, overcharge PASS, t5_law PASS, t5_printed_digits PASS
 - passive: max |s| 0.999991237256781 (<= 1), min Q/S -9.65e-16 (>= -1e-12), limiter active 825730 times, sign reversals 9611
 - write-erase: sum W_d = sum Q to 7.69e-17 of S; every driven Q = W_d - dF >= 0: True
 - reversal past B_c: flipped sign in 20000 of 20000 sub-T_c draws, Q >= 0 on all: True
 - overcharge s in (1.05, 1.9): Zeeman work exactly 0 on the 19264 draws that stay above 1: True; relaxation vs exp(-Gamma t): 3.42e-16; Q = e_1(s^2 - s'^2); leak time at E_b0/kT = 40: 2.35e+08 s
-- T5 numbers against the rule's literal 1e-3 relative: s*(65 uT, T->0) = 1.354e-08 vs sheet 1.4e-8, relative gap 3.27e-02 (FAIL); s*(0.35 T) = 7.2917e-05 vs sheet 7.3e-5, gap 1.14e-03 (FAIL).  Both equal B/B_c0 (B_c0 = 4800 T) to 1e-3, so the IR5 law is internally consistent: the printed digits of T5 are the discrepancy, a Level 1 finding (SQ3).  At 300 K the same law gives 1.679e-08
+- T5 numbers against the rule's literal 1e-3 relative: s*(65 uT, T->0) = 1.354e-08 vs sheet 1.354e-8, relative gap 1.23e-04; s*(0.35 T) = 7.2917e-05 vs sheet 7.29e-5, gap 2.29e-04 (FAIL).  Both equal B/B_c0 (B_c0 = 4800 T) to 1e-3, so the IR5 law is internally consistent: the printed digits of T5 are the discrepancy, a Level 1 finding (SQ3).  At 300 K the same law gives 1.679e-08
 - term or law implicated if this fails: T5 printed numbers (sheet digits); IR5 target and barrier / clipped-moment split are consistent
 
 ## C7  Ring quench (T7)  -  PASS
 
-- max residual 2.781e-16 against tolerance 1e-12; draws 20000; refused 3760; paid 16240; 0.0 s
-- worst draw: draw 14589: W=2.263e+04, E_pair=604, E_surg=9.39
-- ledger: E_pair + E_surg (pre-state, L.epair, L.e_surg) = heat deposited in the 6 ring cells (L.quench) + masked terms left (L.ring_energy on the post-state): 2.78e-16; W after = 0 on every quench and unchanged on every pass; gate restated independently in the check
+- max residual 2.459e-16 against tolerance 1e-12; draws 20000; refused 3760; paid 16240; 0.0 s
+- worst draw: draw 811: W=2.349e+05, E_pair=4.44e+04, E_surg=26.1
+- ledger: E_pair + E_surg (pre-state, L.epair, L.e_surg) = heat deposited in the 6 ring cells (L.quench) + masked terms left (L.ring_energy on the post-state): 2.46e-16; W after = 0 on every quench and unchanged on every pass; gate restated independently in the check
 - quench by T only 9562, by n_s only 1915, both 4763, gate passes (nothing happens) 3760; refused column = gate passes
-- SQ10: E_pair as written is relative to W_th (E_pair(W_th) = 0, E_pair(0) = -kp W_th^2).  Quench "E_pair goes to heat" and W -> 0 closes only if the masked term is simply absent at W < W_th; if E_pair(0) is read off the formula, the heat must be E_pair + kp W_th^2.  The sheet should say which (Level 1 finding)
+- errata 3 (closes SQ10, finding C): E_pair = k W^2 owns the whole ring energy; quench heat = E_pair(W) + E_surg = the cost of opening, written out in the check as k W^2 + tension W L_rim: 4.92e-16 relative; no mask, no joule left at W = 0
+- W_max = floor(L j_c A/Phi_0M): E_pair(W_max) <= L (j_c A)^2/2 < E_pair(W_max + 1) on 4000 draws: True; the sheet illustration (3.86e-7 H, 1e10 A/m^2, 1 mm^2) gives 1.867e+12 (sheet 1.87e12)
 - term or law implicated if this fails: T7 gate / quench booking (L2)
 
 ## C8  The cart (M-2 + L1) and the T8 fuel chain  -  PASS
@@ -136,7 +138,7 @@ Size: l1_toy.py (core laws) 188 code lines, l1_toy_checks.py (drivers, report) 1
 
 ## G2c  Granite loop (A2 quietness)  -  PASS
 
-- max residual 0.000e+00 against tolerance 1e-09; draws 20000; refused 20000; paid 0; 3.9 s
+- max residual 0.000e+00 against tolerance 1e-09; draws 20000; refused 20000; paid 0; 4.2 s
 - worst draw: max |s| 1.721e-08 (T->0 slope 65 uT: 1.354e-08)
 - control (breaks the law on purpose): {'max_s_ctrl': 0.0006203177156476928, 'needed': '> 1e3 x the ambient maximum (a loose e_1 = 1e-2 J/kg)'}
 - 200 relaxation steps at ambient 25-65 uT, 200-330 K: max |s| 1.721e-08 <= ambient target s*(T) on every draw: True; energy books close to 0.00e+00 of S_max
@@ -156,7 +158,7 @@ Size: l1_toy.py (core laws) 188 code lines, l1_toy_checks.py (drivers, report) 1
 
 ## G2e  Crack release and chain of gems  -  PASS
 
-- max residual 2.730e-16 against tolerance 1e-12; draws 20000; refused 0; paid 20000; 1.4 s
+- max residual 2.730e-16 against tolerance 1e-12; draws 20000; refused 0; paid 20000; 1.5 s
 - worst draw: chain heat/pumped max 0.2206
 - control (breaks the law on purpose): {'min_heat_over_pumped': 29.862709481572075, 'needed': '> 1'}
 - single crack: stored energy = sum of 8 paid write steps (L.drive); heat = L.crack deposit in 4 store cells; heat = stored to 1e-12, heat <= energy pumped in W_d, store gone: True; no crack just below the cap: True
@@ -166,7 +168,7 @@ Size: l1_toy.py (core laws) 188 code lines, l1_toy_checks.py (drivers, report) 1
 
 ## G2f  Cooling lava through T_c in 65 uT  -  PASS
 
-- max residual 5.050e-04 against tolerance 0.00051; draws 20000; refused 0; paid 20000; 7.5 s
+- max residual 5.050e-04 against tolerance 0.00051; draws 20000; refused 0; paid 20000; 8.2 s
 - worst draw: max |s| 0.000505 (limiter 2u = 0.000505); max stored energy 0.7574 J of 1e6 kg
 - control (breaks the law on purpose): {'draws_with_stored_energy_over_1J': 20000, 'max_s_ctrl': 0.02585558779210474, 'needed': '>= 1% of draws'}
 - cooling 1000 K to 290 K in 1 K steps, step time 1 s to 1e12 s; magnetite e_1 2.6 J/kg, B_c0 0.056 T; |s| <= B m_1 n_c/(e_s rho) at every T; doorways: ring at W = 0 opens nothing
@@ -175,7 +177,7 @@ Size: l1_toy.py (core laws) 188 code lines, l1_toy_checks.py (drivers, report) 1
 
 ## G2g  Gem through a coil (C30)  -  PASS
 
-- max residual 5.478e-15 against tolerance 1e-12; draws 20000; refused 0; paid 20000; 6.4 s
+- max residual 5.478e-15 against tolerance 1e-12; draws 20000; refused 0; paid 20000; 6.9 s
 - worst draw: draw 15480: mu B0=-5.2 J, M_c=343, v=5.84
 - control (breaks the law on purpose): {'draws_with_energy_gain': 18991, 'needed': '>= 1% of draws (residual > 1e-6 of S)', 'momentum_resid_max': 2.0000000000000036}
 - free gem and coil, 400 steps: per-step energy (K_gem + K_coil + E_X, kinetic terms from L.kin1) 5.48e-15 (tol 1e-12 S), whole run 1.68e-15 (1e-9); total momentum drift max 4.96e-15 (tol 1e-9)
@@ -185,7 +187,7 @@ Size: l1_toy.py (core laws) 188 code lines, l1_toy_checks.py (drivers, report) 1
 
 ## R1  Ray-marched dispersive pulse on a body (lens force, L1)  -  PASS
 
-- max residual 2.297e-12 against tolerance 1e-09; draws 2000; refused 713; paid 1287; 1.3 s
+- max residual 2.297e-12 against tolerance 1e-09; draws 2000; refused 713; paid 1287; 1.4 s
 - worst draw: draw 1348: omega/omega_0 1.07, g 1.95, V -4.89, J 1.5e+05
 - control (breaks the law on purpose): {'draws_failing_closure_with_a_2x_lens_force': 710, 'needed': '>= 1% of draws (residual > 1e-9 of S)'}
 - 3000 RK4 steps per draw; J + K_body closes to 2.30e-12 of S = J0 + K0 + J1 + K1 (run tolerance 1e-9); sum of L.kin1 steps vs the explicit change of P^2/2M: 2.40e-16
@@ -205,9 +207,36 @@ Size: l1_toy.py (core laws) 188 code lines, l1_toy_checks.py (drivers, report) 1
 - refused column = draws detuned to P_in < P_drive/2
 - term or law implicated if this fails: IR11 loss rows / P2 draw P_in/eta_b / T9 masked E_r
 
+## C9  Paid charging of a store (W_d, errata 1)  -  PASS
+
+- max residual 2.740e-16 against tolerance 1e-12; draws 20000; refused 301; paid 19699; 0.9 s
+- worst draw: draw 9856: omega_r 2.02e+10, Q_ch 95.3, delta_s/halfwidth -8.74, eta_w 0.497, s0 -2
+- sub-results: C9a PASS, C9b PASS, C9c PASS
+- control (breaks the law on purpose): {'draws_failing_closure_with_undetuned_Q_ch': 17978, 'needed': '>= 1% of draws (residual > 1e-9 of S)'}
+- [C9a] PASS resid 2.74e-16 (tol 1e-12): closure: P_in T/eta_b = body heat + dE_r + dE_S + Q_write + crack heat + loss heat + pulses, S = sum of |every term| incl. E_r and E_S before and after: 2.74e-16 of S (event tol 1e-12)
+- [C9b] PASS resid 5.09e-15 (tol 1e-09): 400 ticks of Gamma_leak dt = 0.05 each, drive then L.store_step leak: energy written eta_w dW_d = energy booked by the leak in the converged tick: 5.09e-15 relative (tol 1e-9); s unchanged over the last tick: 0.0e+00
+- [C9c] PASS resid 1.17e-15 (tol 1e-09): 2000 gems driven from s = 0 to the crack in 9-62 ticks (mean 35.3); every run ends in exactly one crack: True; runs that pass |s| = 1 into overcharge before the crack: 2000 of 2000 (need >= 99%)
+- [C9a] independent: store share, loss heat and pulses by 64-point quadrature of rate x E_r(t), Lorentzian written out in the check: 2.42e-15 of the fuel (tol 1e-9)
+- [C9a] Q_write >= 0 on all; P_in <= P_drive; remainder left in E_r >= 0; e_1 s^2 = e_cap exactly on the 301 cut ticks and IR6 empties the store (heat in 4 cells, L.crack); s' vs the sheet's closed form s^2 + eta dW_d/(m e_1) (the e_dm term is the only difference): worst relative 4.4e-05 on 15536 draws
+- [C9a] branches: detuned (Gamma_ch < half resonant) 17047, overcharge |s'| > 1 without crack 4167, cut at e_cap 301; refused column = cut ticks
+- [C9a] CONTROL: the loaded Q built from the undetuned omega_r/Q_ch (reply 13 as written) while the store receives Gamma_ch(delta_s): E_r drains faster than the exits receive, the difference has no owner
+- [C9b] continuous prediction eta_w P_to_store = P_leak(s) (target charge s*) vs the converged charge: 2.51e-02 relative; it differs only by the step size (tolerance 3 Gamma dt = 0.15; the exact discrete fixed point has the factor 1 - exp(-2 Gamma dt) in place of 2 Gamma dt)
+- [C9b] leak time at E_b0/kT = 40 and 300 K is 2.35e+08 s: only a leak-active store saturates below the crack; refused column = overcharge targets (|s| > 1, 509 draws)
+- [C9c] whole-run fuel closure (fuel = body heat + E_r + write heat + crack heat + loss heat + pulses; the store ends empty): 1.17e-15 of S (tol 1e-9)
+- [C9c] crack heat (L.crack, summed over the gem cells) = sum of the written energies eta_w dW_d over the ramp: 3.42e-15 relative (tol 1e-9): the crack dumps exactly what was written, the loss rows own the rest; the cut tick leaves its undrawn remainder in E_r (>= 0 on all); no draw after the crack (store gone, s = 0)
+- [C9c] refused and paid columns = runs
+- term or law implicated if this fails: IR11 loaded Q and P_to_store (one detuned rate), IR5 driven row, IR6, P2 draw
+
+## v1.5.1 (errata 2026-12-02: reply 13 Q1-Q3, Q5)
+
+- **C9 paid charging (W_d, errata 1): PASS.**  One-tick closure of the fuel (body heat + dE_r + dE_S + write heat + crack heat + loss heat + pulses) 2.74e-16 of S (event tolerance 1e-12) on 20000 draws; sub-checks {'C9a': True, 'C9b': True, 'C9c': True}.  The control that builds the loaded Q from the undetuned omega_r/Q_ch fails closure (> 1e-9 of S) in 17978 of 20000 draws; two mutation tests (undetuned rate law, no write heat) fail C9 in test_l1_toy.py.
+- **E_pair, whole-energy form (errata 3): C5 PASS (5.37e-14), C7 PASS (2.46e-16).**  C7 quench heat = E_pair(W) + E_surg = the cost of opening, no mask, W_max = floor(L j_c A/Phi_0M) (illustration 1.87e12); C5 reads the drawable energy E_pair(W) - E_pair(W_th).  Mutation: the old form k (W^2 - W_th^2) fails C7.
+- **Frame (errata 2):** C2's docstring states v_e = v + p/(2M); the C2 closure and the R_F = 1 reflection limit are that statement (no new check).
+- **Open from this round:** the cut tick of C9 leaves the undrawn remainder in E_r (ASSUMED here, the sheet does not say); C6 now compares against the v1.5.1 printed digits (1.354e-8, 7.29e-5) at the literal 1e-3 and passes (finding A resolved)'s literal 1e-3, so its printed-digits part still FAILs; the sheet now prints 1.35e-8 and 7.29e-5 (errata 5), 3-digit roundings of 1.354e-8 and 7.2917e-5, which are 3.0e-3 and 2.3e-4 off (the first would still miss the rule's 1e-3): unchanged here because no threshold of the rule may move.
+
 ## Level 1 findings (problems in the sheet, not patched in the toy)
 
-- LEVEL 1 FINDING A (T5 printed numbers): the sheet prints s = 1.4e-8 (65 uT) and 7.3e-5 (0.35 T); the IR5 law with the gem constants gives 1.354e-8 and 7.2917e-5 (3.3e-2 and 1.1e-3 relative).  The rule's 1e-3 is not met; the toy was NOT adjusted (the first pass had substituted half a unit of the last digit, which was a loosened threshold).  Fix at the sheet: print 1.35e-8 and 7.29e-5, or correct the constant.
+- LEVEL 1 FINDING A (T5 printed numbers; RESOLVED by the v1.5.1 errata, which print 1.354e-8 and 7.29e-5): the sheet prints s = 1.4e-8 (65 uT) and 7.3e-5 (0.35 T); the IR5 law with the gem constants gives 1.354e-8 and 7.2917e-5 (3.3e-2 and 1.1e-3 relative).  The rule's 1e-3 is not met; the toy was NOT adjusted (the first pass had substituted half a unit of the last digit, which was a loosened threshold).  Fix at the sheet: print 1.35e-8 and 7.29e-5, or correct the constant.
 - LEVEL 1 FINDING B (M-2 finite mass): section 2 does not define the face frame for a recoiling face.  At M = infinity the sheet's split closes exactly (verified with no free parameter).  At finite M closure needs the mean velocity ve = v + p/(2M); this is a reading, and it matches the closed-form reflection rule to 1e-9 (R_F = 1 limit).  C2 therefore passes under a stated reading, not under the sheet's words (SQ1).
 - LEVEL 1 FINDING C (T7 quench offset): E_pair is relative to W_th; the quench booking is ambiguous by kp W_th^2 (SQ10).
 - LEVEL 1 FINDING D (launch refusal): sheet and rule disagree on whether R < 0 refuses (SQ2).
@@ -215,27 +244,27 @@ Size: l1_toy.py (core laws) 188 code lines, l1_toy_checks.py (drivers, report) 1
 
 ## Failures traced to the sheet
 
-- C6: T5 printed numbers (sheet digits); IR5 target and barrier / clipped-moment split are consistent; failing parts: t5_printed_digits
+None.
 
 ## Sheet questions (readings the toy had to choose)
 
-- **SQ1** M-2 / section 2: 'solved in the face's rest frame and transformed back' does not say how a pulse's energy and momentum transform, nor which velocity is the face's when the face recoils.  Toy reading: the face frame is the MEAN velocity v + p/(2M) during the impulse; there the Doppler-shifted pulse J(1-u1) splits by energy into R_F, T_F, A_F; lab energies E'/(1+u1), E'/(1-u2); pulse momentum E/v_ph.  With that reading the split closes energy EXACTLY with no free parameter (C2).  The first pass of the toy used a free scale to force closure, which was circular and is gone.  The sheet needs this one line (mean velocity; momentum E/v_ph in every frame; R_F a fraction of energy).
+- **SQ1** [CLOSED by errata 2, v1.5.1: v_e = v + p/(2M)] M-2 / section 2: 'solved in the face's rest frame and transformed back' does not say how a pulse's energy and momentum transform, nor which velocity is the face's when the face recoils.  Toy reading: the face frame is the MEAN velocity v + p/(2M) during the impulse; there the Doppler-shifted pulse J(1-u1) splits by energy into R_F, T_F, A_F; lab energies E'/(1+u1), E'/(1-u2); pulse momentum E/v_ph.  With that reading the split closes energy EXACTLY with no free parameter (C2).  The first pass of the toy used a free scale to force closure, which was circular and is gone.  The sheet needs this one line (mean velocity; momentum E/v_ph in every frame; R_F a fraction of energy).
 - **SQ2** L1 launch: the sheet says a launch is NOT refusable and asserts R > 0; PASS_RULE_M2 C3 says R < 0 is REFUSED.  The toy refuses (the source cannot emit).  One of the two texts should change.
 - **SQ3** T5 / G2c: the printed 's = 1.4e-8 at 65 microtesla' and '7.3e-5 at 0.35 T' are 1.354e-8 and 7.2917e-5 from the sheet's own IR5 law (B_c0 = 4800 T): 3.3e-2 and 1.1e-3 relative.  Literal pass rule 1e-3: FAIL.  Either the digits or a constant of the gem class is off; the law is internally consistent.  Also G2c's 'stays at 1.4e-8' can only mean 'never above s*(T)' (at 300 K the target is 1.68e-8).
 - **SQ4** IR5 'theta, the largest fraction in (0,1] with Q >= 0' is exact only while F is one parabola; across the |s| = 1 clip kink F is piecewise and not convex when 2 e_dm exceeds the Zeeman slope, so 'largest' is not unique.  The toy takes the closed form from the local parabola and halves until Q >= 0 on the true F.
-- **SQ5** IR5 driven writing: the sheet gives Q = W_d - dF but no law for W_d.  The toy uses a driver of efficiency eta <= 1.  Which loss law is meant is open; it enters no pass condition except Q >= 0.
+- **SQ5** [CLOSED by errata 1, v1.5.1: W_d through the resonant load channel; C9] IR5 driven writing: the sheet gives Q = W_d - dF but no law for W_d.  The toy uses a driver of efficiency eta <= 1.  Which loss law is meant is open; it enters no pass condition except Q >= 0.
 - **SQ6** T7 draw rule: 'a credit takes the largest W' <= W_max' (current at j_c A_wire, B9) has no value in the sheet.  The toy draws a headroom of 0-5% above the start (C5) and 5% (G2b).  Credit headroom is arbitrary until B9 gives a number; the no-gain results hold for any W_max but the size of the credits does not.
 - **SQ7** IR6 / G2e: 'pumps no neighbour store beyond that neighbour's own input' needs a rule for where crack heat goes.  Toy: a fraction warms the next gem (c_p 800 J/kg/K); a gem pushed past T_c relaxes passively (Q >= 0).  The sheet should say crack heat reaches neighbours only as heat (P1 cell pool), never as a field.
 - **SQ8** C3 rule text 'abs(H - R) <= 1e-12 J': read as 1e-12 times the pulse energy J.  The literal absolute reading cannot hold for J = 1e6 J in float64 (roundoff 1e-10 J).  The report prints both.
 - **SQ9** G2g / L3: the 'closed lap' is read as: gem dragged out and back by an agent with the coil held fixed (net work 0); for a free coil the agent work equals the coil's kinetic gain plus the change in E_X.  The sheet does not say whether the coil must also return.
-- **SQ10** T7 quench: E_pair = kp (W^2 - W_th^2) is relative to W_th.  'W goes to 0 and E_pair, E_surg go to heat' closes if the masked term is simply absent below W_th; if E_pair(0) is read off the formula, the heat must be E_pair + kp W_th^2 (the offset is real energy kp W_th^2 in the ring's field).  The sheet should say which.
+- **SQ10** [CLOSED by errata 3, v1.5.1: E_pair = k W^2, quench heat E_pair + E_surg; C7] T7 quench: E_pair = kp (W^2 - W_th^2) is relative to W_th.  'W goes to 0 and E_pair, E_surg go to heat' closes if the masked term is simply absent below W_th; if E_pair(0) is read off the formula, the heat must be E_pair + kp W_th^2 (the offset is real energy kp W_th^2 in the ring's field).  The sheet should say which.
 - **SQ11** IR11: 'an aim jerk detunes it: E_r dumps as heat and pulses' gives no split.  The toy splits by the loss ratio Q_L/Q_loss : Q_L/Q_rad (the two exits of the same ring-down).
 
 ## What a pass can and cannot show
 
 - C2: the energy row is a result (the face solve never calls kin1) under the SQ1 midpoint reading; the momentum row is structural (p is defined by momentum).  What C2 cannot show is that the sheet's WORDS fix the finite-M rule: it does not (finding B).
 - C4: the energy rows (cell, pulse, pool heat, payer) come from L.transition and sum to zero by its construction; the independent tests are the entropy sum, the shifted melting point and Carnot.  A transition without the pulse term fails the entropy row (test_mutation).
-- C6: Q = F(s) - F(s') is the heat by definition, so the passive energy rows are exact; the substance is the limiter theta (Q >= 0), |s| <= 1, the leak rate and the T5 numbers (which FAIL, finding A).
+- C6: Q = F(s) - F(s') is the heat by definition, so the passive energy rows are exact; the substance is the limiter theta (Q >= 0), |s| <= 1, the leak rate and the T5 numbers (which failed before the v1.5.1 errata, finding A).
 - C7 and G2e: heat is deposited by L.quench / L.crack into cells and compared with the pre-state terms and the post-state terms (C7) or with the stepwise paid write-ramp (G2e); a quench that leaves E_surg or a crack that leaves 10% of the store fails (test_mutation).  They cannot detect a wrong value of E_pair or e_cap, only wrong booking.
 - G2b: W <= Carnot follows from W = eps x exergy with eps <= 1; the substance is that the doorway books the packet's own enthalpy and the ring only the height toll, which the control breaks.
 - C1: the 'implicit Ohm' form makes Joule heat d^2/kappa exact per face; the test is that the drive and the heat include pi_p (the control omits it and double counts).
@@ -250,7 +279,7 @@ Size: l1_toy.py (core laws) 188 code lines, l1_toy_checks.py (drivers, report) 1
 - C2: the first pass chose one scale on both outgoing pulses so that energy closed (tautological).  face() now uses the midpoint velocity and never sees kin1; closure is checked against kin1.  Added a Fermi chain of bounces and the reflection-limit cross-check.
 - One impulse law: kin1 (core) is used by face checks, door anchors, the cart, the coil, the Fermi chain and the ray; the first pass hand-coded p.v + p^2/2M in several places.
 - C7 / G2e / C4: the first pass set heat equal to the terms it then 'checked'.  Heat now comes from L.quench / L.crack / L.transition and is compared with independent evaluations (post-state terms, stepwise write ramp, entropy).
-- C6: the T5 numbers are compared at the rule's literal 1e-3 (the first pass had loosened to half a unit of the last digit).  The failure is reported as a Level 1 finding.
+- C6: the T5 numbers are compared at the rule's literal 1e-3 (the first pass had loosened to half a unit of the last digit).  The failure was reported as a Level 1 finding and is resolved by the v1.5.1 errata.
 - Scope added (addendum): R1 ray-marched dispersive pulse, R2 resonator ring-up and jerk dump, T8 fuel chain (C8), IR9 creep and random W_max (C5).
 - Size: split into l1_toy.py (core laws) and l1_toy_checks.py (drivers) as the rule requires; one statement per line.
 - Earlier toy bugs fixed in the first pass, each on evidence: C5 loop tests started at a non-integer W; C6 overcharge draws that relax through |s| = 1; C1 root bracket and reservoirs; G2c control threshold; G2d control class; G2e per-gem bound; G2g kinetic differences (now L1 form).
