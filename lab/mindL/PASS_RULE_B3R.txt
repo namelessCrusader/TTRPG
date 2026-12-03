@@ -1,0 +1,67 @@
+MINDL6 STAGE B3R: PASS RULE, written 2026-12-02 BEFORE any code change or run it judges, never edited after. Plain text. Intervals 95%, bootstrap over SEEDS (2,000 draws, the generator of
+PASS_RULE_B2 and PASS_RULE_B3: numpy default_rng(2026), one fixed set of resamples for every interval, differences paired by seed). (u) = unsourced. Spec of the parent run:
+/home/nisargparikh/.cache/mark1-build/mindL6/B3/SPEC.md; parent rule lab/mindL/PASS_RULE_B3.txt; parent result lab/results/mindL6/B3/report.md; reviewer's diagnosis:
+references/mark_1_reply_10.md and docs/mark1-record.md section 17 (build map rows N9, N10, N11, N15).
+
+WHY B3R EXISTS. B3's fixed arm met B-DEAD (dead share 0.019, equal to the rules) and B-KIN (ratio 1.33, share 0.566) and FAILED B-DEP: depletion 0.051 against the rules' 0.026, burn 0.31 against
+0.16, X1 79 against 47. The reviewer (reply 10) traced the food-step waste to three bugs in the B3 options, each confirmed by reading mind.py: F2, F3 and F4 as built under-value food and blur a
+moderate hunger. B3R re-tests B3 with those three bugs corrected and nothing else changed. It is a bug-fix re-run, not a new idea.
+
+THE THREE CORRECTIONS (each generic: every need, act and person; no flag for a trait; options stay DEFAULT OFF so every old arm is reproduced exactly with them off):
+  F2 fix  relief_at no longer rescales a remembered option's own need number by (need now / need then) with a clip. The remembered need is assigned directly: Z[r, need column] = raw[col]
+          (the entry's own column of the person's raw needs now). Rationale: _remember already verified raw[col] equals the option's own number when it was stored, so the number IS the need
+          then; the need now is the right input for a remembered act, with no cap below (the clip at 1 undervalued food remembered when slightly hungry) and none above (the old 4.0 inflation).
+          An entry with no such column is left as stored.
+  F3 fix  _see applies negative evidence (confidence to 0 at now) to a remembered option ONLY when a room FIXTURE that the option needs is missing from the room (a fixture = a thing in the
+          room itself: the pot, the well, the hearth, the bed; not a person, not the person's own state). An option absent for any other reason (eat gated off by satiety, buy/work gone because
+          the pot-holder stepped out, any act of a mobile person) keeps its confidence and decays as before (p0 = 0.05, half-life 2 nights, both unchanged from B3). The seen-on-offer rule
+          (confidence 1) is unchanged. How an option names its fixture is read from the world's option record; an option that names none never gets negative evidence.
+  F4 fix  tau_eff = tau_i / (1 + k D), tau_i the person's own dial exactly as B3 (uniform 0.08-0.12, seeded by (seed, name)), D = the drive Mind.D.D(kind, need) of the person at the decision
+          (the same convex drive the rewards use, from needs() with the felt depletion). At D = 0 tau_eff = tau_i, so a calm person acts as in B3; as D rises the choice sharpens.
+CONSTANT FIXED NOW: k = 3 (u). Reason: the reviewer's own worked case: at hunger 0.5-0.7 the drive drop of the best act is 0.12-0.20 and, at tau 0.10, only 1.5 tau against about 20 flat
+  options (about 18 percent chosen). With D about 0.6, k = 3 gives a factor 2.8, tau_eff about 0.036, a 0.15 drop = 4.2 tau_eff, about 77 percent against 20 flat options. A smaller k leaves a
+  moderate drop buried; a much larger k makes a mild need deterministic. The reviewer gave no number; this one is read off that case, not tuned on any run. k is NOT changed after any result.
+  No other constant moves (gamma, F1 form, F5 h = 0.8 and recovery, f3 p0 and half-life, concern settings, teaching and watching all as B3).
+
+THE RE-RUN. The lethal family inn exactly as B3 (flags of mindL5 stage B: family, field, hard, lethal, perma, signs; body2 in EVERY arm; drives2 for the drives2 minds), 90 nights, 15 seeds
+(11-25), 7 people a household = 105 lives an arm, the same seeds and nights for every arm. The harness fix of B3 (b3._age_fix skipping non-family arrivals) stays.
+ARMS
+  rules        REUSED from B2 (stored files, as in B3).
+  full         REUSED from B2 (stored files, as in B3; the stored files carry no per-decision record).
+  fixed        REUSED from B3 (lab/results/mindL6/B3, the F1-F5 + care arm with the BUGGY F2, F3, F4).
+  fixed2       NEW: fixed with the corrected F2, F3, F4 (and F1, F5, care cn2 as before), run with a NEW 30-night childhood made with the SAME mind (same corrected options and concerns, same
+               teaching and watching as B3's fixed: letter W, 7 episodes an hour, 75 percent through another child, told cap 9, carers the rules), childhoods cached per (variant, seed, person)
+               under a new variant name so no B3 childhood is reused.
+  fixed2_nocn  fixed2 without concerns, with its own new childhood: run ONLY IF COMPUTE ALLOWS, after fixed2 is finished and reported (memory and lab.lock time permitting). If it is not run,
+               the report says so and (C) below is NOT TESTED; nothing else in the bar depends on it.
+  full_rec is NOT run (reply 10 dropped it). Unchanged check: with the three new fixes off, seed 11 for 10 nights must match the stored B3 fixed nights exactly (the unit tests carry it).
+RUN HYGIENE. From the repo root, MEM_CAP=1200M flock lab/lab.lock nice -n 19 cap.sh lab/.venv/bin/python ...; lab.lock taken per seed run (one seed, or one childhood, per locked call), never
+test.lock; one seed's peak RSS measured first; at most 2 seeds at once and only if both fit in MEM_CAP, else one at a time; resumable (finished seeds skipped).
+
+MEASURES (pooled over 105 lives an arm unless per seed or per household is said), exactly as PASS_RULE_B3: M1 deaths by cause, median first-death night, thirst share per seed; M2 depletion,
+burn, X1, X2 (per household, paired by seed); M3 kin care (testable at 500 pooled family-actor acts); M4 households that all died. Arms shown: rules, full, fixed, fixed2 (and fixed2_nocn if run).
+Paired differences: fixed2 minus rules, fixed2 minus fixed, fixed2 minus full, and fixed2 minus fixed2_nocn if run (thirst share, dead share, depletion, burn, X1, X2, kin share).
+
+THE OWNER'S BAR (AQ4) for the FIXED2 arm, EXACTLY as PASS_RULE_B3 states it with fixed2 in place of fixed:
+  B-DEP  depletion lower than the rules': paired (fixed2 minus rules) interval of household depletion entirely BELOW 0;
+  B-DEAD deaths not higher: the paired (fixed2 minus rules) interval of the household dead share has its LOWER bound at or below 0;
+  B-KIN  kin care emerges: family actors' pooled ratio family/lodger has its interval entirely above 1 AND the mean share has its interval entirely above 0.5, AND M3 is testable.
+  Verdict YES if all three, NO otherwise; the report says which failed. A PARTIAL is not a pass. The bar is also shown for fixed (B3, repeated) for reference.
+
+MECHANISM READINGS (read with the bar, none a gate; every one is "met" only as stated):
+  (L) TWO-ROOM LOOPS, recorder as in B3: reversals with relief offered in the room just left, per living person-night. B3 had no "full" to compare to, so the comparison is now fixed2 against
+      fixed (paired by seed): MET if the paired fixed2 minus fixed interval is entirely below 0; otherwise reported as not met. (Fixed's B3 value was 0.398 [0.350, 0.447].)
+  (C) CARE OF THE LAID UP as in B3, needs fixed2_nocn; NOT TESTED if it is not run. Laid-up time was almost absent in B3, so a result may again be NOT TESTABLE and is then said so.
+  (T) reviewer's target, a reading: fixed2's dead share against 0.01-0.03.
+  (W) THE WASTE, a reading to see whether the repair worked on the quantity that failed: burn and X1 of fixed2 against fixed (B3: 0.306, 79.0) and against the rules (0.162, 47.2).
+
+WHAT EACH OUTCOME WOULD MEAN.
+  YES (all three): the three confirmed bugs were what kept B3 from the bar; the generic mind (F1-F5, care) passes without any rule, and the next stage builds on it.
+  NO with B-DEP failed but depletion lower than B3's 0.051 and burn/X1 down: the bugs were part of the waste, not all of it; the remainder is the mind's economy (walking, reversals), read from (L);
+      the next fix is a mechanism, not a re-tune of k.
+  NO with B-DEP failed and depletion not lower than B3's: the three bugs were not the cause of the waste; the reviewer's diagnosis is wrong for depletion and the cause is sought elsewhere
+      (the recorder's reversal sites, the 1-step credit).
+  B-DEAD failed (dead share interval's lower bound above 0): the sharper tau or the memory change trades safety for economy; the report states which deaths (cause, person; Sir Ada is the
+      known casualty in B3) and does NOT retune k to rescue the bar.
+  B-KIN failed with the others met: care needs history the 30-night childhood does not give, or the sharper choice crowds out kin acts; reported as such.
+  Whatever the outcome, k and every other constant stay as written here; a different k would be a new stage with its own rule written before its run.

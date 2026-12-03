@@ -116,14 +116,14 @@ def test_f2_a_memory_of_a_small_need_is_not_inflated_beyond_its_live_value():
     need = np.zeros(8)
     need[IT] = 0.9
     got = {}
-    for tag, kw in (("off", {}), ("f2", dict(f2=True)), ("live", dict(f2=True))):
+    for tag, kw in (("off", {}), ("f2", dict(f2=True, b3_bugs=True)), ("live", dict(f2=True, b3_bugs=True))):
         m = mind(**kw)
         m.wm.M[VD][IT, :] = 0.0
         m.wm.M[VD][IT, reader.KI["need"]] = -1.0       # a drink's relief is read off its own need number
         remember_drink(m, "the kitchen", own=0.9 if tag == "live" else 0.2)
         got[tag] = m.relief_at("the kitchen", "merchant", need, raw=need)
     assert got["off"] > got["f2"] > 0.0, got            # remembered at need 0.2, now 0.9: the old rescale up to 4 times, F2 at most the number itself
-    m = mind(f2=True)
+    m = mind(f2=True, b3_bugs=True)
     m.wm.M[VD][IT, :] = 0.0
     m.wm.M[VD][IT, reader.KI["need"]] = -1.0
     remember_drink(m, "the kitchen", own=0.2)
@@ -140,7 +140,7 @@ def test_f2_a_memory_of_a_small_need_is_not_inflated_beyond_its_live_value():
 
 # ------------------------------------------------------------------------------------------ F3 confidence on remembered options
 def test_f3_negative_evidence_zeroes_a_memory_and_it_decays_toward_the_prior():
-    m = mind(f3=True)
+    m = mind(f3=True, b3_bugs=True)
     w, p, need = scene(m)
     p.room = "the kitchen"
     here = [drink_here(need), walk("the cellar")]
@@ -176,19 +176,98 @@ def test_f3_a_room_i_am_not_in_gives_no_negative_evidence():
 
 
 # ------------------------------------------------------------------------------------------ F4 tau a per-person dial
-def test_f4_tau_is_a_per_person_dial_in_the_range_seeded_by_seed_and_name():
+def test_f4_tau_is_a_per_person_dial_in_the_range_seeded_by_seed_and_name():  # the dial itself (B3 form: pick uses it unscaled under b3_bugs)
     taus = {n: mind(name=n, f4=True).tau for n in ("Jon", "Mara", "Pip", "Gran", "Tom", "Sir Ada", "Oren")}
     assert all(0.08 <= t <= 0.12 for t in taus.values()), taus
     assert len(set(taus.values())) == 7                              # a dial: persons differ
     assert mind(name="Jon", f4=True).tau == taus["Jon"]              # and a person keeps its own
     assert mind(name="Jon", seed=2, f4=True).tau != taus["Jon"]
-    m = mind(f4=True)
+    m = mind(f4=True, b3_bugs=True)
     w, p, need = scene(m)
     opts = [drink_here(need), walk("the kitchen")]
     menu = m.make_menu(w, p, opts, need)
     a, pi = m.pick(w, p, opts, menu, need, None)
     assert np.allclose(pi, softmax(sum(m.last["terms"].values()) / m.tau))
-    assert pi.min() > 1e-3 or True
+
+
+# ------------------------------------------------------------------------------------------ B3R: the three corrections
+def _drink_model(m):
+    m.wm.M[VD][IT, :] = 0.0
+    m.wm.M[VD][IT, reader.KI["need"]] = -1.0           # a drink's relief is read off its own need number
+
+
+def test_b3r_f2_a_food_remembered_when_mildly_hungry_is_valued_at_the_need_now():
+    now = np.zeros(8)
+    now[IT] = 0.9
+    got = {}
+    for tag, kw in (("b3", dict(f2=True, b3_bugs=True)), ("fix", dict(f2=True)), ("live", dict(f2=True))):
+        m = mind(**kw)
+        _drink_model(m)
+        remember_drink(m, "the kitchen", own=0.9 if tag == "live" else 0.2)    # remembered at need 0.2 (mildly), now 0.9
+        got[tag] = m.relief_at("the kitchen", "merchant", now, raw=now)
+    assert got["fix"] > got["b3"] > 0.0, got            # the clip at 1 undervalued it (0.2 x min(4.5, 1) = 0.2); the fix reads it at 0.9
+    assert abs(got["fix"] - got["live"]) < 1e-12, got   # exactly the live-need value: Z = raw[col], whatever the need was then
+    low = np.zeros(8)
+    low[IT] = 0.3
+    m = mind(f2=True)
+    _drink_model(m)
+    remember_drink(m, "the kitchen", own=0.9)
+    assert m.relief_at("the kitchen", "merchant", low, raw=low) < got["live"]  # a need that fell: valued lower, no cap above or below
+    m2 = mind(f2=True)
+    _drink_model(m2)
+    remember_drink(m2, "the kitchen", own=0.2, col=None)       # no column: left as stored (0.2), not read at the need now
+    assert abs(m2.relief_at("the kitchen", "merchant", now, raw=now) - got["b3"]) < 1e-9
+
+
+def test_b3r_f3_absent_for_satiety_or_a_cook_out_keeps_confidence_a_missing_fixture_zeroes_it():
+    k_eat, k_well = ("eat", "the pot of stew"), ("drink", "the well")
+    eat = {"verb": "eat", "target": None, "obj": "the pot of stew", "f": {"need": 0.9}}
+    well = {"verb": "drink", "target": None, "obj": "the well", "f": {"need": 0.9}}
+    m = mind(f3=True)
+    w, p, need = scene(m)
+    w.things["the pot of stew"] = {"at": "Marta", "props": {"food"}, "value": 0, "owner": "Marta", "hidden": False}
+    assert w.things["the well"]["props"] >= {"fixed"} and w.things["the well"]["at"] == "the yard"
+    p.room = "the yard"
+    m.make_menu(w, p, [eat, well, walk("the cellar")], need)          # both seen on offer: confidence 1
+    now = m._now(w)
+    assert m._confidence("the yard", k_eat, now) == 1.0 and m._confidence("the yard", k_well, now) == 1.0
+    m.make_menu(w, p, [walk("the cellar")], need)                      # neither on offer now; the well is still in the yard, the pot is with a person
+    now = m._now(w)
+    assert m._confidence("the yard", k_eat, now) == 1.0               # satiety gate / cook stepped out: no negative evidence
+    assert m._confidence("the yard", k_well, now) == 1.0              # its fixture is still here: keeps it too
+    w.things["the well"]["at"] = "the cellar"                          # the fixture is gone from the room
+    m.make_menu(w, p, [walk("the cellar")], need)
+    assert m._confidence("the yard", k_well, m._now(w)) == 0.0         # a missing fixture zeroes it
+    assert m._confidence("the yard", k_eat, m._now(w)) == 1.0
+    # b3 behaviour (replay only): absent for ANY reason zeroes
+    b = mind(f3=True, b3_bugs=True)
+    w2, p2, need2 = scene(b)
+    w2.things["the pot of stew"] = {"at": "Marta", "props": {"food"}, "value": 0, "owner": "Marta", "hidden": False}
+    p2.room = "the yard"
+    b.make_menu(w2, p2, [eat, well, walk("the cellar")], need2)
+    b.make_menu(w2, p2, [walk("the cellar")], need2)
+    assert b._confidence("the yard", k_eat, b._now(w2)) == 0.0
+
+
+def test_b3r_f4_tau_eff_falls_as_the_drive_rises_and_is_the_dial_at_zero():
+    m = mind(f4=True)
+    w, p, need = scene(m)
+    opts = [drink_here(need), walk("the kitchen")]
+    seen = []
+    for lvl in (0.0, 0.5, 0.7, 0.9):
+        nd = np.zeros(8)
+        nd[IT] = lvl
+        D = float(m.D.D(p.kind, nd))
+        menu = m.make_menu(w, p, opts, nd)
+        m.pick(w, p, opts, menu, nd, None)
+        assert abs(m.tau_eff - m.tau / (1.0 + 3.0 * D)) < 1e-12, (lvl, D, m.tau_eff)
+        seen.append((D, m.tau_eff))
+    assert seen[0][0] == 0.0 and seen[0][1] == m.tau and all(a[1] > b[1] for a, b in zip(seen, seen[1:])), seen
+    off = mind(f4=True, b3_bugs=True)
+    nd = np.zeros(8)
+    nd[IT] = 0.9
+    off.pick(w, p, opts, off.make_menu(w, p, opts, nd), nd, None)
+    assert off.tau_eff == off.tau
 
 
 # ------------------------------------------------------------------------------------------ F5 habituation
@@ -279,6 +358,33 @@ def test_with_every_new_option_off_the_b2_full_arm_is_unchanged():
     assert r["res"] == st["res"][:10], "reserves differ"
     assert r["drinks"] == st["drinks"][:10], "drinks differ"
     assert r["deaths"] == {k: v for k, v in st["deaths"].items() if v["night"] < 10}, "deaths differ"
+
+
+def _replay_b3(arm, tag, stem, n):
+    from lab.mindL import b3 as B3
+    from lab.mindL import childhood as C
+    from lab.mindL import household as H
+    stored = B3.SCR / f"b3_{stem}_11.json"
+    if not stored.exists():
+        print("  (stored B3 night file missing: skipped)")
+        return
+    pre = {p: pickle.loads((B3.CH / f"child{tag}_11_{p.replace(' ', '_')}_30.pkl").read_bytes())["blob"] for p in B3.PEOPLE}
+    r = H.run_full(11, 10, arm=arm, lethal=True, res=True, drinks=True, flows=True, extra={**C.ADULT, **B3.FIX}, wflags=("body2",), preload=pre, pol_hook=B3._age_fix)
+    st = json.loads(stored.read_text())
+    assert r["res"][:n] == st["res"][:n], "reserves differ"
+    assert r["drinks"][:n] == st["drinks"][:n], "drinks differ"
+    assert r["deaths"] == {k: v for k, v in st["deaths"].items() if v["night"] < 10} or n < 10, "deaths differ"
+
+
+def test_with_the_three_fixes_off_the_b3_fixed_nocn_arm_is_unchanged():
+    """B3R unchanged check (exact): seed 11, 10 nights of B3's fixed_nocn (b3_bugs on = the buggy F2/F3/F4) from its B3 childhoods equal the stored nights, under any hash seed."""
+    _replay_b3("off", "Y", "fixed_nocn", 10)
+
+
+def test_with_the_three_fixes_off_the_b3_fixed_arm_matches_while_concerns_order_allows():
+    """B3's fixed arm (cn2): the concern learner iterates a SET (concerns2.learn, cues), so the stored run is reproducible only for the first nights and only for a
+    given PYTHONHASHSEED (nights 0-3 match under every hash seed tried; the stored run's own seed is unknown). The check is the first 4 nights."""
+    _replay_b3("cn2", "X", "fixed", 4)
 
 
 if __name__ == "__main__":

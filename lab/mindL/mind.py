@@ -109,7 +109,12 @@ DEFAULT = dict(modules="AKVWPEC", tau=0.01, gamma=0.98,
                # f4: tau a per-person dial, uniform on [f4_lo, f4_hi] (u: 0.08-0.12, the reviewer's range), seeded by (seed, name), in place of cfg tau.
                # f5: habituation: each act key keeps h in (0, 1]; choosing it multiplies h by (1 - f5_drop) (u 0.2); h recovers as 1 - (1 - h) exp(-dt / f5_rec nights)
                #     (u 1); h multiplies that option's valence, partner, curiosity and episodic terms (not the world term, not habit, not concern).
-               f1=False, f2=False, f2_max=1.0, f3=False, f3_p0=0.05, f3_half=2.0, f4=False, f4_lo=0.08, f4_hi=0.12, f5=False, f5_drop=0.2, f5_rec=1.0)
+               f1=False, f2=False, f2_max=1.0, f3=False, f3_p0=0.05, f3_half=2.0, f4=False, f4_lo=0.08, f4_hi=0.12, f5=False, f5_drop=0.2, f5_rec=1.0,
+               # B3R (PASS_RULE_B3R.txt, 2026-12-02): f2, f3, f4 are CORRECTED (reviewer reply 10). f2: the remembered need is assigned directly (Z = raw[col]), no rescale, no clip.
+               # f3: negative evidence only when a room FIXTURE (a thing with prop "fixed" in the world's record) the option names is missing from the room; absent for any
+               # other reason (satiety gate, cook out) keeps its confidence. f4: tau_eff = tau_i / (1 + f4_k D), D = the drive of the person at the decision, f4_k = 3 (u: PASS_RULE_B3R).
+               # b3_bugs=True restores the B3 behaviour of f2 (clip), f3 (zero if absent) and f4 (fixed tau) ONLY so the stored B3 'fixed' arm replays (the unchanged check).
+               f4_k=3.0, b3_bugs=False)
 # THE FIXES (user, 2026-10-29), "mind2" in lab/mindL/experiments.py: the partner models weigh in the
 # choice (the one-step lookahead gets four times the weight, and the person's recent treatment of me
 # is part of its valence: kind acts toward one who treats me well pull more, harsh acts toward one
@@ -301,8 +306,8 @@ class Mind(Agent):
         else:
             self._rh = 0.0
         if self.cfg["f3"]:
-            self._see(p.room, opts, self._now_t)
-        self._remember(p.room, opts, menu, need, raw)
+            self._see(p.room, opts, self._now_t, w)
+        self._remember(p.room, opts, menu, need, raw, w)
         rel: dict = {}
         for i, o in enumerate(opts):
             if self.moves_me(o, p.room):
@@ -311,15 +316,25 @@ class Mind(Agent):
                 menu.Z[i, -1] = rel[o["target"]]
         return menu
 
-    def _see(self, room, opts, now):
-        """F3: what I see on offer here is confirmed (1); what I remember of this room and do not see on offer now is contradicted (0)."""
+    @staticmethod
+    def _fixture(w, o):
+        """The room fixture an option names, read from the world's record: its object if that thing is fixed (the well, the barrel, the hearth), else None
+        (a portion, a pot held by a person, any act at a person names none)."""
+        th = w.things.get(o["obj"]) if o.get("obj") is not None else None
+        return o["obj"] if th is not None and "fixed" in th["props"] else None
+
+    def _see(self, room, opts, now, w=None):
+        """F3: what I see on offer here is confirmed (1). B3R: what I remember of this room and do not see on offer now is contradicted (0) ONLY when a fixture it
+        needs is no longer in the room; absent for any other reason it keeps its confidence (and decays). b3_bugs: contradicted whenever absent (as B3)."""
         if room not in ROOMS:
             return
         cf = self._conf.setdefault(room, {})
         seen = {reader.key(o) for o in opts if not self.moves_me(o, room)}
-        for k in self._aff.get(room, {}):
+        for k, ent in self._aff.get(room, {}).items():
             if k not in seen:
-                cf[k] = (0.0, now)
+                fx = ent[4] if len(ent) > 4 else None
+                if self.cfg["b3_bugs"] or (fx is not None and w is not None and w.things.get(fx, {}).get("at") != room):
+                    cf[k] = (0.0, now)
         for k in seen:
             cf[k] = (1.0, now)
 
@@ -328,7 +343,7 @@ class Mind(Agent):
         p0 = self.cfg["f3_p0"]
         return p0 + (c0 - p0) * 0.5 ** (max(0.0, now - t0) / self.cfg["f3_half"])
 
-    def _remember(self, room, opts, menu, need, raw=None):
+    def _remember(self, room, opts, menu, need, raw=None, w=None):
         """What I see on offer here, kept for what it could do for me later (not movement: a place is what can be DONE in it). Each entry keeps the option's own
         need number then and the column of MY needs it is about (the need it equals: an eat is about hunger, a drink about thirst, any act the same way), so that
         the number can be read again for how needy I am now in THAT need."""
@@ -344,7 +359,7 @@ class Mind(Agent):
                     diff = np.abs(np.asarray(raw) - own)
                     j = int(np.argmin(diff))
                     col = j if diff[j] < 1e-6 else None
-                mem[reader.key(o)] = (int(menu.v[i]), menu.Z[i].copy(), own, col)
+                mem[reader.key(o)] = (int(menu.v[i]), menu.Z[i].copy(), own, col, self._fixture(w, o) if w is not None else None)
 
     def relief_at(self, room, kind, need, raw=None):
         """The relief my OWN world model expects from the best act I know is on offer in `room`, for my CURRENT needs: the drop of the drive
@@ -364,12 +379,18 @@ class Mind(Agent):
         Z[:, c0:c0 + nd] = need
         Z[:, -1] = 0.0
         k = reader.KI["need"]
-        scale = np.ones(len(ents))
-        for r, x in enumerate(ents):
-            col = x[3] if len(x) > 3 else None
-            if col is not None:
-                scale[r] = np.clip(float(raw[col]) / max(float(x[2]), 0.1), 0.0, self.cfg["f2_max"] if self.cfg["f2"] else 4.0)
-        Z[:, k] *= scale
+        if self.cfg["f2"] and not self.cfg["b3_bugs"]:        # B3R: the remembered need IS my need now in that column (no rescale, no clip)
+            for r, x in enumerate(ents):
+                col = x[3] if len(x) > 3 else None
+                if col is not None:
+                    Z[r, k] = float(raw[col])
+        else:
+            scale = np.ones(len(ents))
+            for r, x in enumerate(ents):
+                col = x[3] if len(x) > 3 else None
+                if col is not None:
+                    scale[r] = np.clip(float(raw[col]) / max(float(x[2]), 0.1), 0.0, self.cfg["f2_max"] if self.cfg["f2"] else 4.0)
+            Z[:, k] *= scale
         pred = np.einsum("ndz,nz->nd", self.wm.M[vs], Z)
         dr = self.D.drop(kind, need, pred)
         if self.cfg["f3"]:
@@ -533,7 +554,11 @@ class Mind(Agent):
     def pick(self, w, p, opts, menu, need, s):
         T = self.terms(w, p, opts, menu, need)
         score = sum(T.values())
-        pi = softmax(score / self.tau)
+        tau = self.tau
+        if self.cfg["f4"] and not self.cfg["b3_bugs"]:        # B3R: a person in need chooses more sharply
+            tau = self.tau / (1.0 + self.cfg["f4_k"] * float(self.D.D(p.kind, need)))
+        self.tau_eff = tau
+        pi = softmax(score / tau)
         a = int(self.rng.choice(len(opts), p=pi))
         self.last = {"terms": T, "pi": pi, "a": a}
         return a, pi

@@ -23,7 +23,7 @@ SCR = Path("/home/nisargparikh/.cache/mark1-build/mindL6/B3")
 CH = SCR / "childhoods"
 RES = Path(__file__).resolve().parents[1] / "results" / "mindL6" / "B3"
 SEEDS, NIGHTS, CHILD_NIGHTS, PEOPLE, FAM, LOD = B2.SEEDS, B2.NIGHTS, B2.CHILD_NIGHTS, B2.PEOPLE, B2.FAM, B2.LOD
-FIX = dict(f1=True, f2=True, f3=True, f4=True, f5=True)          # the five generic fixes (constants: the mind's defaults, fixed in PASS_RULE_B3)
+FIX = dict(f1=True, f2=True, f3=True, f4=True, f5=True, b3_bugs=True)         # the five generic fixes (constants: the mind's defaults, fixed in PASS_RULE_B3)
 ARMS = ("rules", "full", "fixed", "fixed_nocn")
 # variant -> (tag, learner_cfg of the childhood: replaces keys of childhood.LEARNER, teach, world flags of the childhood)
 VAR = {"fixed": ("X", {**FIX, "concerns": "cn2"}, True, ("drives2", "body2")),
