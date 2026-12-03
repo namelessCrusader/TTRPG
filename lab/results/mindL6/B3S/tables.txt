@@ -1,0 +1,152 @@
+MINDL6 B3S TABLES. 15 seeds, 105 lives an arm, lethal family inn, body2, adult-only from the B3R Z childhoods. Intervals: seed bootstrap 95 percent (numpy default_rng(2026), 2000 draws). Arms: ['rules', 'full', 'fixed', 'fixed2', 'Z_fixkeep', 'Z_fixkeep_k0']. Continuous measures per person-night alive at the night's start (not dead at the end of the night before).
+
+M1 DEATHS
+rules         dead 0.019 thirst 0.019 hunger 0.000 other 0.000  thirst/seed 0.019 [0.000, 0.048]  dead/seed 0.019 [0.000, 0.048]  median first 91  all-dead households 0  causes {'thirst': 2}
+full          dead 0.267 thirst 0.229 hunger 0.038 other 0.000  thirst/seed 0.229 [0.181, 0.276]  dead/seed 0.267 [0.219, 0.324]  median first 26  all-dead households 0  causes {'thirst': 24, 'hunger': 4}
+fixed         dead 0.019 thirst 0.019 hunger 0.000 other 0.000  thirst/seed 0.019 [0.000, 0.048]  dead/seed 0.019 [0.000, 0.048]  median first 91  all-dead households 0  causes {'thirst': 2}
+fixed2        dead 0.076 thirst 0.067 hunger 0.010 other 0.000  thirst/seed 0.067 [0.029, 0.114]  dead/seed 0.076 [0.029, 0.124]  median first 91  all-dead households 0  causes {'thirst': 7, 'hunger': 1}
+Z_fixkeep     dead 0.048 thirst 0.048 hunger 0.000 other 0.000  thirst/seed 0.048 [0.000, 0.105]  dead/seed 0.048 [0.000, 0.105]  median first 91  all-dead households 0  causes {'thirst': 5}
+    deaths (seed, person, cause, night): [(12, 'Oren', 'thirst', 57), (12, 'Jon', 'thirst', 70), (15, 'Pip', 'thirst', 87), (15, 'Tom', 'thirst', 89), (18, 'Sir Ada', 'thirst', 37)]
+Z_fixkeep_k0  dead 0.010 thirst 0.010 hunger 0.000 other 0.000  thirst/seed 0.010 [0.000, 0.029]  dead/seed 0.010 [0.000, 0.029]  median first 91  all-dead households 0  causes {'thirst': 1}
+    deaths (seed, person, cause, night): [(12, 'Tom', 'thirst', 70)]
+
+M2 THE FOOD STEP (per household, mean over seeds)
+rules         depletion 0.0259 [0.0110, 0.0446]  burn 0.1618 [0.1336, 0.1928]  X1 47.25 [38.92, 56.75]  X2 0.0005 [0.0000, 0.0013]  drinks/living night 4.82
+full          depletion 0.1699 [0.1336, 0.2054]  burn 0.3290 [0.2699, 0.3871]  X1 58.01 [49.72, 65.53]  X2 0.0268 [0.0169, 0.0371]  drinks/living night 8.33
+fixed         depletion 0.0514 [0.0336, 0.0717]  burn 0.3064 [0.2707, 0.3453]  X1 79.01 [71.08, 87.39]  X2 0.0166 [0.0014, 0.0363]  drinks/living night 8.09
+fixed2        depletion 0.0730 [0.0504, 0.0968]  burn 0.3236 [0.2744, 0.3673]  X1 74.40 [65.26, 83.17]  X2 0.0190 [0.0093, 0.0320]  drinks/living night 8.54
+Z_fixkeep     depletion 0.0598 [0.0355, 0.0887]  burn 0.3213 [0.2716, 0.3765]  X1 77.97 [68.47, 87.83]  X2 0.0155 [0.0029, 0.0311]  drinks/living night 8.65
+Z_fixkeep_k0  depletion 0.0488 [0.0342, 0.0643]  burn 0.3039 [0.2709, 0.3373]  X1 78.88 [71.26, 86.84]  X2 0.0095 [0.0024, 0.0182]  drinks/living night 8.25
+
+CONTINUOUS MEASURES (per living person-night; arm mean with seed interval)
+rules         NOT AVAILABLE (stored run has no recorder fields; not guessed)
+full          NOT AVAILABLE (stored run has no recorder fields; not guessed)
+fixed         S lock nights 60 of 9434 living person-nights (share 0.0064 [0.0007, 0.0134]), lock deaths 1 of 2; W walks 6.86 [6.27, 7.49]; R reversals 3.4807 [3.1331, 3.8542] (with relief offered 0.3963 [0.3474, 0.4451]); N near-death 0.0022 [0.0000, 0.0064]
+fixed2        S lock nights 99 of 9276 living person-nights (share 0.0109 [0.0045, 0.0186]), lock deaths 2 of 8; W walks 9.89 [8.08, 11.91]; R reversals 6.0780 [4.8116, 7.4850] (with relief offered 0.5594 [0.4291, 0.7053]); N near-death 0.0041 [0.0004, 0.0095]
+Z_fixkeep     S lock nights 47 of 9345 living person-nights (share 0.0052 [0.0004, 0.0105]), lock deaths 2 of 5; W walks 7.96 [6.90, 9.22]; R reversals 4.2740 [3.5693, 5.1186] (with relief offered 0.5039 [0.3858, 0.6421]); N near-death 0.0014 [0.0000, 0.0039]
+Z_fixkeep_k0  S lock nights 36 of 9431 living person-nights (share 0.0038 [0.0011, 0.0072]), lock deaths 0 of 1; W walks 7.58 [6.56, 8.64]; R reversals 3.7959 [3.2314, 4.3609] (with relief offered 0.4271 [0.3457, 0.5106]); N near-death 0.0001 [0.0000, 0.0003]
+
+PAIRED DIFFERENCES (first minus second, by seed)
+  thirst share
+    Z_fixkeep     minus rules         +0.0286 [-0.0286, +0.0857]         includes 0
+    Z_fixkeep     minus fixed2        -0.0190 [-0.0857, +0.0476]         includes 0
+    Z_fixkeep     minus fixed         +0.0286 [-0.0190, +0.0762]         includes 0
+    Z_fixkeep_k0  minus Z_fixkeep     -0.0381 [-0.0857, +0.0000]         includes 0
+    Z_fixkeep_k0  minus rules         -0.0095 [-0.0381, +0.0190]         includes 0
+    fixed2        minus rules         +0.0476 [-0.0095, +0.1048]         includes 0
+    fixed         minus rules         +0.0000 [-0.0381, +0.0381]         includes 0
+  dead share
+    Z_fixkeep     minus rules         +0.0286 [-0.0286, +0.0857]         includes 0
+    Z_fixkeep     minus fixed2        -0.0286 [-0.0952, +0.0381]         includes 0
+    Z_fixkeep     minus fixed         +0.0286 [-0.0190, +0.0762]         includes 0
+    Z_fixkeep_k0  minus Z_fixkeep     -0.0381 [-0.0857, +0.0000]         includes 0
+    Z_fixkeep_k0  minus rules         -0.0095 [-0.0381, +0.0190]         includes 0
+    fixed2        minus rules         +0.0571 [+0.0000, +0.1143]         includes 0
+    fixed         minus rules         +0.0000 [-0.0381, +0.0381]         includes 0
+  depletion
+    Z_fixkeep     minus rules         +0.0340 [+0.0051, +0.0641]         excludes 0
+    Z_fixkeep     minus fixed2        -0.0132 [-0.0389, +0.0150]         includes 0
+    Z_fixkeep     minus fixed         +0.0084 [-0.0119, +0.0352]         includes 0
+    Z_fixkeep_k0  minus Z_fixkeep     -0.0110 [-0.0281, +0.0024]         includes 0
+    Z_fixkeep_k0  minus rules         +0.0230 [+0.0011, +0.0415]         excludes 0
+    fixed2        minus rules         +0.0472 [+0.0221, +0.0734]         excludes 0
+    fixed         minus rules         +0.0255 [-0.0021, +0.0490]         includes 0
+  burn
+    Z_fixkeep     minus rules         +0.1595 [+0.1210, +0.2095]         excludes 0
+    Z_fixkeep     minus fixed2        -0.0023 [-0.0353, +0.0338]         includes 0
+    Z_fixkeep     minus fixed         +0.0149 [-0.0196, +0.0577]         includes 0
+    Z_fixkeep_k0  minus Z_fixkeep     -0.0174 [-0.0511, +0.0098]         includes 0
+    Z_fixkeep_k0  minus rules         +0.1422 [+0.1244, +0.1615]         excludes 0
+    fixed2        minus rules         +0.1618 [+0.1316, +0.1915]         excludes 0
+    fixed         minus rules         +0.1446 [+0.1280, +0.1597]         excludes 0
+  X1
+    Z_fixkeep     minus rules         +30.7275 [+24.4784, +37.9567]      excludes 0
+    Z_fixkeep     minus fixed2        +3.5768 [-0.1790, +7.2736]         includes 0
+    Z_fixkeep     minus fixed         -1.0318 [-5.3061, +3.9970]         includes 0
+    Z_fixkeep_k0  minus Z_fixkeep     +0.9031 [-3.7385, +5.2107]         includes 0
+    Z_fixkeep_k0  minus rules         +31.6306 [+28.0371, +35.4653]      excludes 0
+    fixed2        minus rules         +27.1506 [+21.5927, +32.6672]      excludes 0
+    fixed         minus rules         +31.7593 [+28.0823, +35.3803]      excludes 0
+  X2
+    Z_fixkeep     minus rules         +0.0150 [+0.0023, +0.0308]         excludes 0
+    Z_fixkeep     minus fixed2        -0.0035 [-0.0132, +0.0082]         includes 0
+    Z_fixkeep     minus fixed         -0.0011 [-0.0233, +0.0212]         includes 0
+    Z_fixkeep_k0  minus Z_fixkeep     -0.0059 [-0.0192, +0.0052]         includes 0
+    Z_fixkeep_k0  minus rules         +0.0091 [+0.0017, +0.0181]         excludes 0
+    fixed2        minus rules         +0.0186 [+0.0088, +0.0317]         excludes 0
+    fixed         minus rules         +0.0162 [+0.0008, +0.0361]         excludes 0
+  kin share
+    Z_fixkeep     minus rules         +0.0954 [+0.0342, +0.1482]         excludes 0
+    Z_fixkeep     minus fixed2        +0.0096 [-0.0232, +0.0439]         includes 0
+    Z_fixkeep     minus fixed         +0.0485 [+0.0134, +0.0844]         excludes 0
+    Z_fixkeep_k0  minus Z_fixkeep     -0.0483 [-0.0780, -0.0150]         excludes 0
+    Z_fixkeep_k0  minus rules         +0.0470 [-0.0137, +0.0948]         includes 0
+    fixed2        minus rules         +0.0858 [+0.0324, +0.1395]         excludes 0
+    fixed         minus rules         +0.0468 [+0.0015, +0.0834]         excludes 0
+  S stillness-lock share
+    Z_fixkeep     minus fixed2        -0.0056 [-0.0105, -0.0010]         excludes 0
+    Z_fixkeep     minus fixed         -0.0011 [-0.0075, +0.0055]         includes 0
+    Z_fixkeep_k0  minus Z_fixkeep     -0.0014 [-0.0050, +0.0021]         includes 0
+  W walks
+    Z_fixkeep     minus fixed2        -1.9335 [-3.7226, -0.3368]         excludes 0
+    Z_fixkeep     minus fixed         +1.0986 [-0.2130, +2.4311]         includes 0
+    Z_fixkeep_k0  minus Z_fixkeep     -0.3748 [-1.4754, +0.7424]         includes 0
+  R reversals
+    Z_fixkeep     minus fixed2        -1.8040 [-3.0431, -0.7231]         excludes 0
+    Z_fixkeep     minus fixed         +0.7933 [-0.0480, +1.6904]         includes 0
+    Z_fixkeep_k0  minus Z_fixkeep     -0.4781 [-1.0776, +0.1706]         includes 0
+  N near-death
+    Z_fixkeep     minus fixed2        -0.0027 [-0.0085, +0.0017]         includes 0
+    Z_fixkeep     minus fixed         -0.0008 [-0.0058, +0.0036]         includes 0
+    Z_fixkeep_k0  minus Z_fixkeep     -0.0013 [-0.0036, +0.0000]         includes 0
+
+M3 KIN CARE (chance 0.5; testable at 500 family-actor acts pooled)
+  rules         family acts 32102, lodger acts 30767; share 0.519 [0.489, 0.558]; ratio 1.04 [0.94, 1.18]; testable
+  full          family acts 3136, lodger acts 2463; share 0.487 [0.414, 0.565]; ratio 1.27 [0.82, 1.81]; testable
+  fixed         family acts 25015, lodger acts 18798; share 0.566 [0.548, 0.583]; ratio 1.33 [1.24, 1.42]; testable
+  fixed2        family acts 25960, lodger acts 15632; share 0.605 [0.570, 0.645]; ratio 1.66 [1.30, 2.16]; testable
+  Z_fixkeep     family acts 29174, lodger acts 16825; share 0.614 [0.578, 0.649]; ratio 1.73 [1.44, 2.02]; testable
+  Z_fixkeep_k0  family acts 23746, lodger acts 18363; share 0.566 [0.538, 0.591]; ratio 1.29 [1.14, 1.45]; testable
+
+M4 households that all died: rules 0, full 0, fixed 0, fixed2 0, Z_fixkeep 0, Z_fixkeep_k0 0
+
+THE OWNER'S BAR (AQ4)
+  [Z_fixkeep] B-DEP depletion minus rules +0.0340 [+0.0051, +0.0641]: entirely below 0? False
+  [Z_fixkeep] B-DEAD dead share minus rules +0.0286 [-0.0286, +0.0857]: lower bound at or below 0? True
+  [Z_fixkeep] B-KIN ratio 1.73 [1.44, 2.02] (lower > 1), share 0.614 [0.578, 0.649] (lower > 0.5), testable True: True
+  [Z_fixkeep] VERDICT: NO; failed: B-DEP
+  [Z_fixkeep_k0] B-DEP depletion minus rules +0.0230 [+0.0011, +0.0415]: entirely below 0? False
+  [Z_fixkeep_k0] B-DEAD dead share minus rules -0.0095 [-0.0381, +0.0190]: lower bound at or below 0? True
+  [Z_fixkeep_k0] B-KIN ratio 1.29 [1.14, 1.45] (lower > 1), share 0.566 [0.538, 0.591] (lower > 0.5), testable True: True
+  [Z_fixkeep_k0] VERDICT: NO; failed: B-DEP
+  [fixed2] B-DEP depletion minus rules +0.0472 [+0.0221, +0.0734]: entirely below 0? False
+  [fixed2] B-DEAD dead share minus rules +0.0571 [+0.0000, +0.1143]: lower bound at or below 0? True
+  [fixed2] B-KIN ratio 1.66 [1.30, 2.16] (lower > 1), share 0.605 [0.570, 0.645] (lower > 0.5), testable True: True
+  [fixed2] VERDICT: NO; failed: B-DEP
+  [fixed] B-DEP depletion minus rules +0.0255 [-0.0021, +0.0490]: entirely below 0? False
+  [fixed] B-DEAD dead share minus rules +0.0000 [-0.0381, +0.0381]: lower bound at or below 0? True
+  [fixed] B-KIN ratio 1.33 [1.24, 1.42] (lower > 1), share 0.566 [0.548, 0.583] (lower > 0.5), testable True: True
+  [fixed] VERDICT: NO; failed: B-DEP
+
+NOISE FLOOR (Z_fixkeep_rep minus Z_fixkeep, per seed on seeds 11-15; tie-break seed 7001; with 5 seeds the floor is crude)
+  dead share               diff per seed [0.0, -0.1429, 0.0, 0.0, -0.2857]  mean -0.0857  range [-0.2857, +0.0000]  largest abs 0.2857
+  depletion                diff per seed [-0.0016, -0.1324, 0.0016, 0.0012, 0.0137]  mean -0.0235  range [-0.1324, +0.0137]  largest abs 0.1324
+  burn                     diff per seed [0.0414, -0.2007, 0.0089, -0.0268, -0.0232]  mean -0.0401  range [-0.2007, +0.0414]  largest abs 0.2007
+  W walks                  diff per seed [0.5286, -4.8292, 0.4683, 0.8159, -3.7138]  mean -1.3461  range [-4.8292, +0.8159]  largest abs 4.8292
+  S stillness-lock share   diff per seed [-0.0016, -0.0034, 0.0, 0.0, 0.0063]  mean +0.0002  range [-0.0034, +0.0063]  largest abs 0.0063
+  reading: a difference is 'above noise' only if its per-seed MEAN on seeds 11-15 exceeds the largest absolute replicate difference on that measure; else 'within noise'.
+  Z_fixkeep minus fixed2 on seeds 11-15, dead share: mean +0.0571 vs floor 0.2857: within noise
+  Z_fixkeep minus fixed2 on seeds 11-15, depletion: mean +0.0155 vs floor 0.1324: within noise
+  Z_fixkeep minus fixed2 on seeds 11-15, burn: mean +0.0287 vs floor 0.2007: within noise
+  Z_fixkeep minus fixed2 on seeds 11-15, W walks: mean -0.0317 vs floor 4.8292: within noise
+  Z_fixkeep minus fixed2 on seeds 11-15, S stillness-lock share: mean -0.0012 vs floor 0.0063: within noise
+  Z_fixkeep_k0 minus Z_fixkeep on seeds 11-15, dead share: mean -0.0857 vs floor 0.2857: within noise
+  Z_fixkeep_k0 minus Z_fixkeep on seeds 11-15, depletion: mean -0.0338 vs floor 0.1324: within noise
+  Z_fixkeep_k0 minus Z_fixkeep on seeds 11-15, burn: mean -0.0740 vs floor 0.2007: within noise
+  Z_fixkeep_k0 minus Z_fixkeep on seeds 11-15, W walks: mean -0.7846 vs floor 4.8292: within noise
+  Z_fixkeep_k0 minus Z_fixkeep on seeds 11-15, S stillness-lock share: mean -0.0071 vs floor 0.0063: ABOVE NOISE
+
+READINGS (none a gate)
+  (T) Z_fixkeep dead share 0.048 [0.000, 0.105] against 0.01-0.03; point inside: False
+  (W) burn and X1: Z_fixkeep burn 0.321 X1 78.0; Z_fixkeep_k0 burn 0.304 X1 78.9; fixed2 burn 0.324 X1 74.4; fixed burn 0.306 X1 79.0; rules burn 0.162 X1 47.2
+  NEXT QUESTION (rule, whatever B3S shows): the phantom thirst relief learned by the world model for wait and gossip (main cause, diag.md), extrapolation beyond the trained range (secondary); cross-need subtraction in F1 was found NOT a cause.

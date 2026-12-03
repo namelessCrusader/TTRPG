@@ -1,0 +1,65 @@
+MINDL6 STAGE B3S: PASS RULE, written 2026-12-02 BEFORE any code change or run it judges, never edited after. Plain text. Intervals 95%, bootstrap over SEEDS (2,000 draws, numpy
+default_rng(2026), one fixed set of resamples for every interval, differences paired by seed; the generator of PASS_RULE_B2, B3, B3R). (u) = unsourced. Parent rules lab/mindL/PASS_RULE_B3.txt
+and PASS_RULE_B3R.txt; parent result lab/results/mindL6/B3R/report.md; reviewer: references/mark_1_reply_13.md Q4 and docs/mark1-record.md section 19; seed-20 diagnosis (scratch, read-only):
+/home/nisargparikh/.cache/mark1-build/mindL6/B3S/diag.md.
+
+WHY B3S EXISTS. B3R (fixed2) was verdict NO: dead 0.076 against the rules' 0.019, depletion 0.073 against 0.051, walks up 45 percent. The seed-20 replay showed a stillness lock (deaths with
+no walk and no drink). Reply 13 names two causes in mind.py: (A) _confidence decays every remembered option toward p0 = 0.05 with a 2-night half-life, uncontradicted fixtures (the well) included,
+so the well is forgotten in about 2 nights; (B) _see gives negative evidence only for a missing fixture, so a missing person or loose object never retracts a belief, and an act suppressed only by the
+agent's own satiety must NOT retract it. B3S re-tests fixed2 with these two F3 repairs and nothing else changed. It is a bug-fix re-run, not a new idea.
+
+THE TWO F3 FIXES (generic: every need, act, person; no trait flag; mind options DEFAULT OFF so every old arm is reproduced exactly with them off; names f3_keep and f3_neg):
+  A f3_keep  A remembered entry that is FIXTURE-BACKED (its option names a room fixture: pot, well, hearth, bed) and has NOT been contradicted since it was last seen on offer keeps its
+             confidence (1 from the last sight) with no decay. Contradicted = negative evidence fired at some time after the last sight (per B below). Entries that are contradicted, or that name
+             no fixture, decay as before (p0 = 0.05, half-life 2 nights, unchanged). Seen on offer again resets to 1 and clears the contradiction.
+  B f3_neg   Negative evidence (confidence to 0 at now) fires for a remembered option when the mind is in the entry's room and the thing the option NEEDS is not in the room: a fixture
+             missing, the target person absent, or the target loose object absent. It does NOT fire when the option is absent from the offer list only because the agent's own state gates it
+             (satiety gate on eat or drink, the agent's own load, down, asleep). How an option names its need (fixture, target person, target object) is read from the world's option record;
+             an option naming none never gets negative evidence. Then an absent person or object retracts the belief; the person's mere satiety does not.
+  Unchanged from B3R and NOT touched: F1, F2 fix, F4 form (tau_eff = tau_i / (1 + k D), k = 3), F5, care cn2, p0, half-life, all teaching and watching constants. Nothing is tuned after a run.
+
+THE RUN. ADULT-ONLY, from the stored Z childhoods (/home/nisargparikh/.cache/mark1-build/mindL6/B3R/childhoods/childZ_*.pkl; no new childhood; the childhood was made with the B3R mind, the
+repairs act in the adult only, said in the report). The lethal family inn exactly as B3R (flags of mindL5 stage B: family, field, hard, lethal, perma, signs; body2 in EVERY arm; drives2),
+90 nights, 15 seeds (11-25), 7 people a household = 105 lives an arm, the same seeds and nights for every arm, recorder on (reads only). The harness age fix stays.
+ARMS
+  Z_fixkeep     fixed2 + f3_keep + f3_neg (both repairs), f4_k = 3, concerns cn2; adult from childZ.
+  Z_fixkeep_k0  Z_fixkeep with f4_k = 0 (tau_eff = tau_i): separates F4 once F3 is repaired. The only difference to Z_fixkeep is f4_k.
+  fixed2        REUSED from B3R (b3r_fixed2_*.json), no re-run. fixed REUSED from B3. rules REUSED from B2.
+  NOISE FLOOR   Z_fixkeep_rep: one replicate of Z_fixkeep on seeds 11-15 with a different tie-break seed. The adult mind's choice generator is restored from the childhood's saved state; in the
+                replicate it is replaced after loading by default_rng([7001, crc32(name)]) (tie-break seed 7001). World seed, childhood and every option are identical to Z_fixkeep.
+  Unchanged check: with f3_keep and f3_neg off, seed 11 for 10 nights must match stored fixed2 nights exactly (deaths, reserves, drinks); the unit tests carry it. A mismatch voids the reuse of fixed2.
+  If the diagnosis (diag.md) found extrapolation of the world model or cross-need subtraction in F1 (it found the phantom thirst relief learned for wait and gossip as the main cause,
+  extrapolation as secondary, cross-need subtraction as no), NO fix arm for them is in this rule: they are named as the NEXT QUESTION in the report whatever B3S shows.
+RUN HYGIENE. From the repo root, PYTHONHASHSEED=0 PYTHONPATH=. MEM_CAP=1200M flock lab/lab.lock nice -n 19 cap.sh lab/.venv/bin/python; lab.lock taken once around a small driver running at most
+2 seeds in parallel (about 130 MB each), total under MEM_CAP; resumable (finished seeds skipped). Scratch under /home/nisargparikh/.cache/mark1-build/mindL6/B3S/; results in lab/results/mindL6/B3S/.
+
+MEASURES (pooled over 105 lives an arm unless per seed or per household is said), the B3 measures exactly: M1 deaths by cause, median first-death night, thirst share per seed; M2 depletion,
+burn, X1, X2 (per household, paired by seed); M3 kin care (testable at 500 pooled family-actor acts); M4 households that all died. Arms shown: rules, full, fixed, fixed2, Z_fixkeep, Z_fixkeep_k0.
+Paired differences: Z_fixkeep minus rules, minus fixed2, minus fixed; Z_fixkeep_k0 minus Z_fixkeep (all B3 measures). CONTINUOUS MEASURES asked by the reviewer and the B3R sceptic (per living
+person-night unless said; per-seed rates, arm mean with seed interval, same pairings):
+  S  STILLNESS-LOCK NIGHTS: person-nights (living at the night's start) with minimum reserve below 0.5 during the night, ZERO drinks and ZERO walks that night; reported as a count and as a share
+     of living person-nights; and the number of deaths whose last 3 nights were all stillness-lock nights.
+  W  walks per living person-night; R reversals per living person-night (the B3 (L) count, reversal with relief offered in the room just left).
+  N  NEAR-DEATH NIGHTS: person-nights with minimum reserve below 0.15 and survived to the next night, per living person-night.
+  Fixed2's S, W, R, N are recomputed from its stored runs where the stored files carry the fields; where they do not, said and not guessed.
+  NOISE FLOOR READING: on seeds 11-15, for dead share, depletion, burn, W, S: the difference Z_fixkeep_rep minus Z_fixkeep (per-seed, mean and range). A reported effect of any
+  Z_fixkeep-vs-fixed2 or k0-vs-Z_fixkeep difference is called "above noise" only if its per-seed mean difference on seeds 11-15 exceeds the largest absolute replicate difference on the same
+  measure and seeds; otherwise "within noise". With 5 seeds the floor is crude; said.
+
+THE OWNER'S BAR (AQ4) for Z_fixkeep, EXACTLY as PASS_RULE_B3 states it, Z_fixkeep in place of fixed (and repeated for Z_fixkeep_k0 as a reading):
+  B-DEP  depletion lower than the rules': paired (Z_fixkeep minus rules) interval of household depletion entirely BELOW 0;
+  B-DEAD deaths not higher: the paired (Z_fixkeep minus rules) interval of the household dead share has its LOWER bound at or below 0;
+  B-KIN  kin care emerges: family actors' pooled ratio family/lodger has its interval entirely above 1 AND the mean share has its interval entirely above 0.5, AND M3 is testable.
+  Verdict YES if all three, NO otherwise; the report says which failed. A PARTIAL is not a pass. The bar is also shown for fixed2 and fixed for reference.
+  READINGS (none a gate): (T) Z_fixkeep dead share against the reviewer's 0.01-0.03; (W) burn and X1 against fixed2 (B3R) and rules (0.162, 47.2).
+
+WHAT EACH OUTCOME MEANS.
+  YES (all three): the two F3 bugs (forgotten well, belief never retracted for people and objects) were what killed B3R; the generic mind passes without any rule; next stage builds on it.
+  NO, B-DEAD failed but dead share and S clearly below fixed2 (above noise): the F3 repair removed part of the stillness lock, not all; the remainder is read from the deaths' last nights and
+      the phantom relief of diag.md.
+  NO, dead share and S not below fixed2 (within noise): F3 was not the lock's cause (the reply 13 diagnosis does not hold for the lock); look next at the phantom thirst relief learned for wait
+      and gossip, the diagnosed main cause of the high score.
+  Z_fixkeep_k0 better than Z_fixkeep above noise on dead share or S: F4 sharpening still hurts once F3 is repaired; worse above noise: F4 helps; within noise: F4 is not the issue.
+  B-DEP failed with dead share met: safety bought, economy not; read W and R.
+  B-KIN failed with the others met: care needs history the childhood does not give, or sharper choice crowds out kin acts; reported as such.
+  Whatever the outcome, the phantom-relief learning, extrapolation, and the max in F1 are the NEXT QUESTION (a later stage with its own rule written before its run); k and every constant stay as written.

@@ -342,6 +342,85 @@ def test_recorder_counts_serves_to_a_person_who_is_down_and_the_turns_laid_up():
     assert rec.laid[0] == {"Pip": 195}                                        # turns 5..199
 
 
+
+# ------------------------------------------------------------------------------------------ B3S: f3_keep and f3_neg
+def test_b3s_options_are_off_by_default():
+    assert DEFAULT["f3_keep"] is False and DEFAULT["f3_neg"] is False
+
+
+def test_b3s_f3_keep_an_uncontradicted_fixture_entry_keeps_confidence_one_over_many_nights_a_contradicted_one_decays():
+    well = {"verb": "drink", "target": None, "obj": "the well", "f": {"need": 0.9}}
+    eat = {"verb": "eat", "target": None, "obj": "the pot of stew", "f": {"need": 0.9}}
+    k_well, k_eat = ("drink", "the well"), ("eat", "the pot of stew")
+    for keep in (False, True):
+        m = mind(f3=True, f3_keep=keep)
+        w, p, need = scene(m)
+        w.things["the pot of stew"] = {"at": "the yard", "props": {"food"}, "value": 0, "owner": None, "hidden": False}
+        p.room = "the yard"
+        m.make_menu(w, p, [well, eat, walk("the cellar")], need)
+        now = m._now(w)
+        for nights in (2.0, 10.0, 50.0):
+            cw, ce = m._confidence("the yard", k_well, now + nights), m._confidence("the yard", k_eat, now + nights)
+            if keep:
+                assert cw == 1.0, cw                                 # fixture-backed, never contradicted: no decay
+            else:
+                assert cw < 0.6 and abs(cw - (0.05 + 0.95 * 0.5 ** (nights / 2.0))) < 1e-12
+            assert ce < 0.6                                          # a loose object names no fixture: decays as before
+    m = mind(f3=True, f3_keep=True)
+    w, p, need = scene(m)
+    p.room = "the yard"
+    m.make_menu(w, p, [well, walk("the cellar")], need)
+    w.things["the well"]["at"] = "the cellar"                         # the fixture is gone: contradicted
+    m.make_menu(w, p, [walk("the cellar")], need)
+    now = m._now(w)
+    assert m._confidence("the yard", k_well, now) == 0.0
+    assert abs(m._confidence("the yard", k_well, now + 2.0) - 0.025) < 1e-12      # decays from 0 toward p0
+    w.things["the well"]["at"] = "the yard"                            # seen on offer again: reset to 1 and uncontradicted
+    m.make_menu(w, p, [well, walk("the cellar")], need)
+    assert m._confidence("the yard", k_well, m._now(w) + 30.0) == 1.0
+
+
+def test_b3s_f3_neg_a_buy_whose_cook_left_gets_negative_evidence_an_eat_suppressed_only_by_satiety_does_not():
+    buy = {"verb": "offer", "target": "Marta", "obj": "the pot of stew", "f": {"need": 0.9}}
+    eat = {"verb": "eat", "target": None, "obj": "the pot of stew", "f": {"need": 0.9}}
+    k_buy, k_eat = ("offer", "Marta"), ("eat", "the pot of stew")
+    from lab.mindL.reader import key
+    k_buy, k_eat = key(buy), key(eat)
+    m = mind(f3=True, f3_neg=True)
+    w, p, need = scene(m)
+    w.things["the pot of stew"] = {"at": "Marta", "props": {"food"}, "value": 0, "owner": "Marta", "hidden": False}
+    w.people["Marta"].room = "the yard"
+    p.room = "the yard"
+    m.make_menu(w, p, [buy, eat, walk("the cellar")], need)
+    assert len(m._aff["the yard"][k_buy]) == 7
+    m.make_menu(w, p, [walk("the cellar")], need)                      # both off the offer, cook still here (satiety gate): kept
+    assert m._confidence("the yard", k_buy, m._now(w)) == 1.0 and m._confidence("the yard", k_eat, m._now(w)) == 1.0
+    w.people["Marta"].room = "the cellar"                              # the cook has left the room
+    m.make_menu(w, p, [walk("the cellar")], need)
+    assert m._confidence("the yard", k_buy, m._now(w)) == 0.0          # the buy's target person is absent
+    assert m._confidence("the yard", k_eat, m._now(w)) == 0.0          # the pot goes with the cook
+    # with f3_neg off the same scene gives neither (B3R behaviour: no fixture named)
+    b = mind(f3=True)
+    w2, p2, need2 = scene(b)
+    w2.things["the pot of stew"] = {"at": "Marta", "props": {"food"}, "value": 0, "owner": "Marta", "hidden": False}
+    w2.people["Marta"].room = "the yard"
+    p2.room = "the yard"
+    b.make_menu(w2, p2, [buy, eat, walk("the cellar")], need2)
+    w2.people["Marta"].room = "the cellar"
+    b.make_menu(w2, p2, [walk("the cellar")], need2)
+    assert b._confidence("the yard", k_buy, b._now(w2)) == 1.0
+    # a loose object that is absent (taken away) gives negative evidence; a topic object (tell) does not
+    c = mind(f3=True, f3_neg=True)
+    w3, p3, need3 = scene(c)
+    w3.things["bread"] = {"at": "the yard", "props": {"food"}, "value": 1, "owner": None, "hidden": False}
+    take = {"verb": "take", "target": None, "obj": "bread", "f": {}}
+    p3.room = "the yard"
+    c.make_menu(w3, p3, [take, walk("the cellar")], need3)
+    w3.things["bread"]["at"] = None
+    c.make_menu(w3, p3, [walk("the cellar")], need3)
+    assert c._confidence("the yard", key(take), c._now(w3)) == 0.0
+
+
 # ------------------------------------------------------------------------------------------ the unchanged check
 def test_with_every_new_option_off_the_b2_full_arm_is_unchanged():
     """Seed 11, 10 nights of the B2 full arm re-run from its childhoods: deaths, reserves and drinks equal the stored B2 nights exactly."""
@@ -385,6 +464,20 @@ def test_with_the_three_fixes_off_the_b3_fixed_arm_matches_while_concerns_order_
     """B3's fixed arm (cn2): the concern learner iterates a SET (concerns2.learn, cues), so the stored run is reproducible only for the first nights and only for a
     given PYTHONHASHSEED (nights 0-3 match under every hash seed tried; the stored run's own seed is unknown). The check is the first 4 nights."""
     _replay_b3("cn2", "X", "fixed", 4)
+
+
+def test_with_the_b3s_options_off_the_b3r_fixed2_arm_is_unchanged():
+    """B3S unchanged check (exact): seed 11, 10 nights of fixed2 from the B3R Z childhoods equal the stored B3R nights (deaths, reserves, drinks) with f3_keep and f3_neg off."""
+    from lab.mindL import b3r as R
+    stored = R.SCR / "b3r_fixed2_11.json"
+    if not stored.exists():
+        print("  (stored B3R night file missing: skipped)")
+        return
+    r = R.adult("fixed2", 11, 10, R.CH)
+    st = json.loads(stored.read_text())
+    assert r["res"] == st["res"][:10], "reserves differ"
+    assert r["drinks"] == st["drinks"][:10], "drinks differ"
+    assert r["deaths"] == {k: v for k, v in st["deaths"].items() if v["night"] < 10}, "deaths differ"
 
 
 if __name__ == "__main__":

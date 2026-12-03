@@ -114,7 +114,12 @@ DEFAULT = dict(modules="AKVWPEC", tau=0.01, gamma=0.98,
                # f3: negative evidence only when a room FIXTURE (a thing with prop "fixed" in the world's record) the option names is missing from the room; absent for any
                # other reason (satiety gate, cook out) keeps its confidence. f4: tau_eff = tau_i / (1 + f4_k D), D = the drive of the person at the decision, f4_k = 3 (u: PASS_RULE_B3R).
                # b3_bugs=True restores the B3 behaviour of f2 (clip), f3 (zero if absent) and f4 (fixed tau) ONLY so the stored B3 'fixed' arm replays (the unchanged check).
-               f4_k=3.0, b3_bugs=False)
+               f4_k=3.0, b3_bugs=False,
+               # B3S (PASS_RULE_B3S.txt, 2026-12-02; reviewer reply 13 Q4), both need f3, default OFF. f3_keep: a FIXTURE-BACKED remembered entry (its option names a room fixture) that
+               # has not been contradicted since it was last seen on offer keeps confidence 1 (no decay); contradicted entries, and entries naming no fixture, decay as before.
+               # f3_neg: negative evidence also when the entry's room is this one and its target person or target loose object is not here (fixture missing as before); never for
+               # the agent's own state gating the offer (satiety, load, down, asleep): what the option needs is read from the world's record, not from the offer list.
+               f3_keep=False, f3_neg=False)
 # THE FIXES (user, 2026-10-29), "mind2" in lab/mindL/experiments.py: the partner models weigh in the
 # choice (the one-step lookahead gets four times the weight, and the person's recent treatment of me
 # is part of its valence: kind acts toward one who treats me well pull more, harsh acts toward one
@@ -333,13 +338,50 @@ class Mind(Agent):
         for k, ent in self._aff.get(room, {}).items():
             if k not in seen:
                 fx = ent[4] if len(ent) > 4 else None
-                if self.cfg["b3_bugs"] or (fx is not None and w is not None and w.things.get(fx, {}).get("at") != room):
+                if self.cfg["f3_neg"] and w is not None and self._need_missing(w, room, ent):
+                    cf[k] = (0.0, now)
+                elif self.cfg["b3_bugs"] or (fx is not None and w is not None and w.things.get(fx, {}).get("at") != room):
                     cf[k] = (0.0, now)
         for k in seen:
             cf[k] = (1.0, now)
 
+    # verbs whose object is physically used or handed over (so it must be here); for the others (accuse, tell, refuse, accept) the object is only a topic
+    OBJ_VERBS = frozenset({"eat", "drink", "take", "play", "open", "give", "hide", "drop", "strike", "serve", "ask", "offer", "steal"})
+
+    @staticmethod
+    def _needs(w, o):
+        """(target person, target loose object) an option needs, from the world's record; None for each it does not name (the fixture is _fixture)."""
+        tp = o["target"] if o.get("target") in w.people else None
+        ob = o.get("obj")
+        to = ob if (ob is not None and o["verb"] in Mind.OBJ_VERBS and ob in w.things and "fixed" not in w.things[ob]["props"]) else None
+        return tp, to
+
+    @staticmethod
+    def _need_missing(w, room, ent):
+        """True when the entry's fixture, target person or target loose object is not in `room` now (an object held by a person is here when that person is)."""
+        fx = ent[4] if len(ent) > 4 else None
+        tp, to = (ent[5], ent[6]) if len(ent) > 6 else (None, None)
+        if fx is not None and w.things.get(fx, {}).get("at") != room:
+            return True
+        if tp is not None:
+            q = w.people.get(tp)
+            if q is None or q.dead or q.room != room:
+                return True
+        if to is not None:
+            th = w.things.get(to)
+            at = th["at"] if th is not None else None
+            if at in w.people:
+                q = w.people[at]
+                return q.dead or q.room != room
+            return at != room
+        return False
+
     def _confidence(self, room, key, now):
         c0, t0 = self._conf.get(room, {}).get(key, (1.0, now))
+        if self.cfg["f3_keep"] and c0 >= 1.0:
+            ent = self._aff.get(room, {}).get(key)
+            if ent is not None and len(ent) > 4 and ent[4] is not None:
+                return 1.0                                   # fixture-backed and never contradicted since last seen: no decay
         p0 = self.cfg["f3_p0"]
         return p0 + (c0 - p0) * 0.5 ** (max(0.0, now - t0) / self.cfg["f3_half"])
 
@@ -359,7 +401,10 @@ class Mind(Agent):
                     diff = np.abs(np.asarray(raw) - own)
                     j = int(np.argmin(diff))
                     col = j if diff[j] < 1e-6 else None
-                mem[reader.key(o)] = (int(menu.v[i]), menu.Z[i].copy(), own, col, self._fixture(w, o) if w is not None else None)
+                ent = (int(menu.v[i]), menu.Z[i].copy(), own, col, self._fixture(w, o) if w is not None else None)
+                if self.cfg["f3_neg"] and w is not None:
+                    ent = ent + self._needs(w, o)
+                mem[reader.key(o)] = ent
 
     def relief_at(self, room, kind, need, raw=None):
         """The relief my OWN world model expects from the best act I know is on offer in `room`, for my CURRENT needs: the drop of the drive
