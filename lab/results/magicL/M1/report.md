@@ -1,6 +1,6 @@
-# M-Lab 1 report: Bucket A windows (Level 1 target sheet v1.5 frozen, run 7)
+# M-Lab 1 report: Bucket A windows (Level 1 target sheet v1.5 frozen, run 8)
 
-Produced by `lab/magicL/l1_windows.py` (tests: `test_l1_windows.py`).  Every window below is arithmetic on the inputs listed at the end; nothing is fitted and no window is opened by choosing a number.  Method: reply 11 section 2 and sheet section 7.  Run 4 applies owner decision O1: A2 is one-sided (lower edges only) and the tonne-ore edge is replaced by a natural-accumulation table.  Run 5 applies the owner decisions O2, O3, O4: A3 has the settled window [0.2, 0.9987] with the pick 0.45, and the dial A12 is deleted.  Run 6 applies O5: E_allow = 100 kJ is an input, A7 is [1.13e-6, 1e-2] with the pick 1e-4, and A1's upper edge is read at that pick.  Run 7 applies O6: the casting band is 1 to 100 GHz, A4 is [1e-7, 0.0447] with the pick 6.7e-5 and A5 is [2e11, 5.73e12] with the pick 1.1e12 Hz; no owner item keeps options.  Runs 1 to 6 are kept as history in sections 0.1 to 0.6.
+Produced by `lab/magicL/l1_windows.py` (tests: `test_l1_windows.py`).  Every window below is arithmetic on the inputs listed at the end; nothing is fitted and no window is opened by choosing a number.  Method: reply 11 section 2 and sheet section 7.  Run 4 applies owner decision O1: A2 is one-sided (lower edges only) and the tonne-ore edge is replaced by a natural-accumulation table.  Run 5 applies the owner decisions O2, O3, O4: A3 has the settled window [0.2, 0.9987] with the pick 0.45, and the dial A12 is deleted.  Run 6 applies O5: E_allow = 100 kJ is an input, A7 is [1.13e-6, 1e-2] with the pick 1e-4, and A1's upper edge is read at that pick.  Run 7 applies O6: the casting band is 1 to 100 GHz, A4 is [1e-7, 0.0447] with the pick 6.7e-5 and A5 is [2e11, 5.73e12] with the pick 1.1e12 Hz; no owner item keeps options.  Run 8 applies the measured inputs of Library 2026-12-02 (window inputs): P_peak 2.0 kW (trained) or 1.5 kW (fit) reopens O3 for A3, the compass edge reads the horizontal field, lava safety (F7) rests on the store law, and the natural-accumulation table is an upper bound at 0.1, 1 and 5 strikes a year.  Runs 1 to 7 are kept as history in sections 0.1 to 0.7.
 
 **How to read it.**  A bound is a lower or an upper edge on the dial, an inequality in physical units.  Its status is the weakest status of the inputs it reads (an edge it reads from another dial counts): SRC (every input cited), ASM (the sheet declared an input ASSUMED, or an owner option supplied it), U (an input marked unverified), or OPEN (the bound needs a decision or a lab number; it carries a question and never enters a window).  The window is [largest lower edge, smallest upper edge].  The pick is the geometric middle.  G6 verdict: OK is a factor of 10 or more, NARROW 2 to 10, KNIFE under 2, EMPTY means the edges cross, ONE-SIDED means an edge is OPEN so no pick exists.  The sheet's edge kinds are shown as [use], [A2], [G4].
 
@@ -8,10 +8,10 @@ Produced by `lab/magicL/l1_windows.py` (tests: `test_l1_windows.py`).  Every win
 
 ## 0. Headline
 
-- **A2 is ONE-SIDED (owner O1).**  Lower edges only: e_1 >= 1e+04 J/kg, r >= 2.  Owner pick e_1 = 4e+05 J/kg, r = 4, e_cap = 1.6e+06 J/kg: margins 40 over the e_1 edge and 2 over the r edge.  Information, not an edge: a 0.1 kg gem holds 4e+04 J at s = 1, that is 1.3 Q12 bursts (30 kJ), and cracks at 1.6e+05 J.  Natural accumulation (section 2): at most 3.73e+06 to 7.49e+07 J, so only a deposit under 2.3 to 47 kg can ever crack from lightning; a tonne needs 21 times the best case.
-- **A3 is settled (owner O3, option (c)).**  A 30 kJ burst from the body alone may take about 60 s, so eta_b is in [0.2, 0.9987] (NARROW, factor 4.993); owner pick 0.45 (geometric middle 0.4469); margins 2.25 / 2.22 (low / high).  A12 is deleted (owner O4): a crack dumps the whole store energy as heat.  O2 is settled (a): no dial changes.
+- **A2 is ONE-SIDED (owner O1).**  Lower edges only: e_1 >= 1e+04 J/kg, r >= 2.  Owner pick e_1 = 4e+05 J/kg, r = 4, e_cap = 1.6e+06 J/kg: margins 40 over the e_1 edge and 2 over the r edge.  Information, not an edge: a 0.1 kg gem holds 4e+04 J at s = 1, that is 1.3 Q12 bursts (30 kJ), and cracks at 1.6e+05 J.  Natural accumulation (section 2, an UPPER bound): at most 3.73e+06 to 7.49e+07 J at 5 strikes a year (a prominent summit), so only a deposit under 2.3 to 47 kg can ever crack from lightning; a tonne needs 21 times the best case.  A deposit gets 0.1 to 1 a year: at most 7.459e+04 to 1.5e+07 J (crossover 0.047 to 9.36 kg).
+- **A3: O3 reopened (library P_peak).**  The settled burst time stays 60 s (owner O3 (c)) and the pick 0.45 is unchanged, but the measured burst power is lower than the old 2.5 kW.  eta_b is in [0.25, 0.9992] (NARROW, factor 3.997) at P_peak = 2.0 kW (trained); geometric middle 0.4998; pick margins 1.8 / 2.22 (low / high), so the low margin is 1.8, UNDER the G6 factor 2.  At P_peak = 1.5 kW (fit) the lower edge is 0.3333 and the low margin 1.35 (section 3).  A12 is deleted (owner O4): a crack dumps the whole store energy as heat.  O2 is settled (a): no dial changes.
 - **Store law (IR5 v1.4) holds:** |s_*| <= 1 over a sweep of fields and temperatures, odd in B (residual 0.0e+00), zero at T_c.  Lava stays safe.
-- **Windows by dial (default):** A1 [none, 63.04] ONE-SIDED; A2e [1e+04, none] ONE-SIDED; A2r [2, none] ONE-SIDED; A3 [0.2, 0.9987] NARROW; A4 [1e-07, 0.04471] OK; A4p [5.56e-16, 5.45e-14] OK; A5 [2e+11, 5.73e+12] OK; A6 [none, 1.34e+13] ONE-SIDED; A7 [1.13e-06, 0.01] OK; A8 [none, none] UNBOUNDED; A9 [none, none] UNBOUNDED; A10T [none, 275] ONE-SIDED; A10L [none, 0.05] ONE-SIDED; A11 [1, none] ONE-SIDED.
+- **Windows by dial (default):** A1 [none, 63.04] ONE-SIDED; A2e [1e+04, none] ONE-SIDED; A2r [2, none] ONE-SIDED; A3 [0.25, 0.9992] NARROW; A4 [1e-07, 0.04471] OK; A4p [5.56e-16, 5.45e-14] OK; A5 [2e+11, 5.73e+12] OK; A6 [none, 1.34e+13] ONE-SIDED; A7 [1.39e-06, 0.01] OK; A8 [none, none] UNBOUNDED; A9 [none, none] UNBOUNDED; A10T [none, 275] ONE-SIDED; A10L [none, 0.05] ONE-SIDED; A11 [1, none] ONE-SIDED.
 
 ## 0.1 Run 1 to run 2
 
@@ -58,7 +58,7 @@ Run 5 applies three owner decisions of 2026-12-02 (sheet and notes already updat
 Run 6 applies owner decision O5 of 2026-12-02 (option (b) with neutral carriers; sheet and notes already updated).  Nothing is tuned.
 
 1. **O5 settled (b), neutral carriers.**  A 1 GJ bolt may pump at most 100 kJ into the magic field, so k_x g_M <= sqrt(1e5/1e9) = 1e-2.  Magic carriers carry no ordinary electric charge, so the R6.1 pin (k_x of 1e-2 to 1e-1 x g_M, charged carriers only) does not apply and k_x is free inside its window.  E_allow = 1e5 J is now a settled input (ASM, source 'owner O5'), as t_burst is for O3.  The O5 options (a), (b), (c) are removed from the option table, the item list and the item titles.  Only O6 keeps options.
-2. **A7 [1.13e-06, 0.01]** (was [1.13e-6, 0.397] with the pump OPEN): the pump edge at g_M = 1 binds below the leak edge 0.397.  Sheet pick 0.0001 (k_x at g_M = 1), geometric middle 0.000106, margins 88.4 / 100 (low / high).
+2. **A7 [1.13e-6, 0.01]** (as solved in run 6; was [1.13e-6, 0.397] with the pump OPEN; run 8 moves the lower edge, section 0.7): the pump edge at g_M = 1 binds below the leak edge 0.397.  Sheet pick 1e-4 (k_x at g_M = 1), geometric middle 1.06e-4, margins 88.4 / 100 (low / high).
 3. **A1 is ONE-SIDED, upper edge 63.04** (was UNBOUNDED).  Both upper edges are read at the k_x pick 0.0001: the leak g_M <= 0.63/sqrt(k_x) gives 63.04 and the pump g_M <= 1e-2/k_x gives 100, so the leak binds.  The lower edge stays OPEN (OQ15).  The edges move with the k_x pick (sensitivity table under A1.U1).
 4. **Other windows:** none changed (see the solver output; every other dial reproduces run 5).
 
@@ -72,6 +72,41 @@ Run 7 applies owner decision O6 of 2026-12-02 (option (c); sheet and notes alrea
 4. **Note:** the band bottom (1 to 6 GHz) is a mixed regime where M3 ray packets need a diffraction spread (sheet A5 line).
 5. **Other windows:** none changed (see the solver output; every other dial reproduces run 6).
 
+## 0.7 Run 7 to run 8
+
+Run 8 applies the library's measured inputs (Library 2026-12-02 (window inputs), `responses/2026-12-02-mark1-magic-window-inputs.md`; primary sources named per input in section 8).  No owner decision is involved, the sheet is untouched, and nothing is tuned.  O3 is REOPENED by the new P_peak; its settled t_burst = 60 s stays the default and the pick 0.45 is not changed.
+
+1. **Inputs kept (status SRC now):** E_bolt 1 GJ, I_bolt 30 kA, T_lightning 3e4 K, tau_0 1 ns.  Magnetite tau_0 values span 1e-13 to 1e-7 s in the literature (computed 1.8 ns, Moreno et al. 2024), which shifts n by +-7 at a fixed retention, so a store is better specified by its retention time than by tau_0.
+
+| Input | run 7 | run 8 | status (was) | primary source (via Library 2026-12-02 (window inputs)) |
+| --- | --- | --- | --- | --- |
+| P_peak_max | 2.5 kW | 2000 W (trained); new P_peak_fit 1500 W | SRC (U) | Spencer and Gastin 2001 Table 2: 31 W/kg over 49 s |
+| c_body | 3.5 kJ/(kg K) | 3000 J/(kg K) | SRC (U) | Xu et al. 2022: 2.98 (2.95-3.03) |
+| Q_body_max | 1.2 MJ | 7e+05 J (core to 40 C); new Q_body_hard 1e+06 J hard ceiling | SRC (U) | ACSM 2023 heat-illness consensus; 41.5 C cyclists |
+| A2e.L2 flux | dT sqrt(pi k rho c/(4t)) | q_cr + the same; q_cr = 1.4e+04 W/m2 (critical flux 11-17 kW/m2) | new SRC | Buschman 1961 Table 1; McAllister et al. 2010 |
+| dT_ignite | 330 K | 330 K | SRC (U) | Babrauskas: piloted flaming at a surface 300-365 C |
+| A7.L1 field and angle | 65 microtesla x tan 0.5 deg = 0.57 microtesla | H 15-40 microtesla x tan 1 deg = 0.26-0.70 microtesla (edge uses 40) | SRC (U) | ISO 25862:2009; TC 3-25.26 |
+| strike_rate_yr | 5 per year (peak) | 5 per year only for a prominent summit; deposit 0.1 to 1 per year | SRC (U); deposit rates U | Eriksson's law (Diendorfer 2010); Hodanish et al. 2019 |
+| M_lava_mag | 5e7 kg | 5e7 kg is a small flow; typical eruptions 3e+08-8e+10 kg | SRC (U) | Hawaii Data Book Table 5.19; Yang et al. 2024 |
+| remanence anchor | random grains keep half | 0.5 is the ideal Stoner-Wohlfarth ceiling; measured 0.24 median (basalts), 0.10-0.26 (lodestones) | new SRC | Stoner and Wohlfarth 1948; Yang et al. 2024 Table 2; Wasilewski and Kletetschka 1999 |
+| Tc_magnetite | 858 K | 858 K for magnetite; titanomagnetite 473-673 K | SRC | Kent et al. 1978 |
+
+2. **A3: O3 reopened (library P_peak).**  The window under both burst powers, at the settled t_burst = 60 s (upper edge from Q_body_max = 7e+05 J; with the 1e+06 J hard ceiling it would be 0.99889):
+
+- A3 at P_peak 2.0 kW (trained): eta_b in [0.25, 0.9992], factor 3.997, geometric middle 0.4998; margins of the pick 0.45: 1.8 (low) / 2.22 (high); burst time for a margin of 2 at the geometric middle (window factor 4): 60.05 s.
+- A3 at P_peak 1.5 kW (fit): eta_b in [0.3333, 0.9992], factor 2.998, geometric middle 0.5771; margins of the pick 0.45: 1.35 (low) / 2.22 (high); burst time for a margin of 2 at the geometric middle (window factor 4): 80.06 s.
+
+   The pick does not clear the G6 margin of 2 on the low side under either value (1.8 and 1.35).  The sheet pick, t_burst and the label are NOT changed here; the decision goes back to the owner.  Body-only delivery at eta 0.45 before the heat cap is 0.57 MJ (was 0.98 MJ); upper edge 0.9992 (was 0.9987); 1 MJ now warms 70 kg 4.76 K (was 4.08).
+3. **A2e.L2 gains the surface-loss term.**  The ignition flux at 10 s is 32.0 kW/m2 without q_cr and 46.0 kW/m2 with it (measured: 50 kW/m2 at 9.7 s, dry poplar).  The A2e edge L2 moves from 640.7 to 920.7 J/kg; it stays far below A2e.L1, so the A2 edges and the owner pick are unchanged.
+4. **A7 [1.39e-06, 0.01]** (was [1.13e-6, 0.01]).  A compass responds to the horizontal field H = 15 to 40 microtesla, not the 65 microtesla total; at about 1 degree the twitch needs 0.26 to 0.70 microtesla.  The edge stays an edge of order 1e-6 and uses the worst case H = 40: 1.39e-06 (at H = 15 it would be 5.22e-07).  Geometric middle 0.000118, margins of the pick 1e-4: 71.8 / 100; the solver middle now sits 18% above the sheet's hand pick (the pick is still inside the window).
+5. **Natural accumulation (section 2) is recomputed at 0.1, 1 and 5 strikes a year and is an UPPER bound.**  5 a year holds only for a prominent summit; a deposit gets 0.1 to 1.  Also the bolt's magic field is about eps_x times its ordinary field, far below the gem-class B_c0, so a bolt cannot passively write a gem-class store (B_c0 4800 T against 6e-05 T at 1 cm from the channel, 8e+07 times).
+   - 0.1 a year: accumulation 7.459e+04 to 1.5e+06 J; crossover deposit 0.0466 to 0.936 kg.
+   - 1 a year: accumulation 7.46e+05 to 1.5e+07 J; crossover deposit 0.466 to 9.36 kg.
+   - 5 a year: accumulation 3.73e+06 to 7.49e+07 J; crossover deposit 2.33 to 46.8 kg.
+6. **Remanence anchor.**  0.5 is the ideal Stoner-Wohlfarth ceiling (non-interacting uniaxial single-domain grains); measured Mrs/Ms is 0.24 median in basalts (0.12-0.78, n 17) and 0.1-0.26 in lodestones.
+7. **F7 rewritten** (section 4): lava safety rests on the store law, not on flow size.  Typical eruptions hold 3e+08 to 8e+10 kg of magnetite, 0.78 to 208 GJ at s = 1; the real carrier is titanomagnetite (Curie often 200-400 C).
+8. **Other windows:** none changed (A1, A2, A4, A5, A6, A8 to A11 reproduce run 7; A2e.L2 moved but is not binding).  Statuses: U became SRC for P_peak_max, P_peak_min, c_body, Q_body_max, dT_ignite, theta_compass, strike_rate_yr, tau0_s, I_bolt, T_lightning, M_lava_mag; A3.U1 is now fully SRC.  Still U: t_ignite, k_rho_c_wood, A_contact, f_transfer, V_cast, the deposit strike rates and the rest of Bucket B.
+
 ## 1. Windows
 
 | Dial | min | max | max/min | pick (middle; A2: owner pick) | G6 verdict | binding lower | binding upper | sheet pick | sheet pick margins (low / high) |
@@ -79,19 +114,19 @@ Run 7 applies owner decision O6 of 2026-12-02 (option (c); sheet and notes alrea
 | A1 g_M = q_M/e (alpha_M = alpha_EM g_M^2) | none | 63.04 | none | none | ONE-SIDED | - | A1.U1 | none | - |
 | A2e e_1 (J/kg), store energy per kg at s = 1 | 1e+04 | none | none | 4e+05 | ONE-SIDED | A2e.L1 | - | 4e+05 | 40 / no upper edge |
 | A2r r = e_cap / e_1 (cracking ratio) | 2 | none | none | 4 | ONE-SIDED | A2r.L1 | - | 4 | 2 / no upper edge |
-| A3 eta_b (field watts per fuel watt at sigma = 1) | 0.2 | 0.9987 | 4.993 | 0.4469 | NARROW | A3.L1 | A3.U1 | 0.45 | 2.25 / 2.22 |
+| A3 eta_b (field watts per fuel watt at sigma = 1) | 0.25 | 0.9992 | 3.997 | 0.4998 | NARROW | A3.L1 | A3.U1 | 0.45 | 1.8 / 2.22 |
 | A4 x = omega_0,air / omega_bot (default air; omega_bot = band bottom) | 1e-07 | 0.04471 | 4.47e+05 | 6.69e-05 | OK | A4.L1 | A4.U1 | 6.7e-05 | 670 / 667 |
 | A4p delta = 1 - omega_0/omega of a slow-air pack pulse (O2 knife check, not a sheet dial) | 5.56e-16 | 5.45e-14 | 98.01 | 5.51e-15 | OK (route is a G6 knife in spectral width (F9); retired by O2) | A4p.L1 | A4p.U1 | none | - |
 | A5 f_max (Hz), bandwidth of the low-pass on sources | 2e+11 | 5.73e+12 | 28.65 | 1.07e+12 | OK | A5.L3 | A5.U1 | 1.1e+12 | 5.5 / 5.21 |
 | A6 W_th (flux quanta of a doorway ring) | none | 1.34e+13 | none | none | ONE-SIDED | - | A6.U1 | none | - |
-| A7 k_x (eps_x = k_x g_M) | 1.13e-06 | 0.01 | 8838 | 0.000106 | OK | A7.L1 | A7.U1 | 0.0001 | 88.4 / 100 |
+| A7 k_x (eps_x = k_x g_M) | 1.39e-06 | 0.01 | 7180 | 0.000118 | OK | A7.L1 | A7.U1 | 0.0001 | 71.8 / 100 |
 | A8 g_chi (J s), g_Q (J/m^3) | none | none | none | none | UNBOUNDED | - | - | none | - |
 | A9 K p (J), chiral stiffness times pitch | none | none | none | none | UNBOUNDED | - | - | none | - |
 | A10T T_pair (K), condensate pairing temperature | none | 275 | none | none | ONE-SIDED | - | A10T.U1 | none | - |
 | A10L lambda_L (m), London screening length | none | 0.05 | none | none | ONE-SIDED | - | A10L.U1 | none | - |
 | A11 tau_relax = 1/Gamma (s) of Gamma_psi, gamma_1, sigma_n | 1 | none | none | none | ONE-SIDED | A11.L1 | - | none | - |
 
-Units: A1: 1; A2e: J/kg; A2r: 1; A3: 1; A4: 1; A4p: 1; A5: Hz; A6: 1; A7: 1; A8: J s; A9: J; A10T: K; A10L: m; A11: s.  A7's sheet pick 1e-4 is the k_x pick (g_M = 1); its margins are read against the settled O5 pump edge 1e-2.  A1's upper edges are read at that k_x pick; its lower edge is OPEN.  A2 rows are ONE-SIDED by decision (O1): the pick is the owner's and its margins are over the lower edges only.  A3's sheet pick 0.45 is the owner pick of O3 (c).  A4p is not a sheet dial: its wide window is a knife in spectral width (F9), kept as a recorded reference and retired by O2.
+Units: A1: 1; A2e: J/kg; A2r: 1; A3: 1; A4: 1; A4p: 1; A5: Hz; A6: 1; A7: 1; A8: J s; A9: J; A10T: K; A10L: m; A11: s.  A7's sheet pick 1e-4 is the k_x pick (g_M = 1); its margins are read against the settled O5 pump edge 1e-2.  A1's upper edges are read at that k_x pick; its lower edge is OPEN.  A2 rows are ONE-SIDED by decision (O1): the pick is the owner's and its margins are over the lower edges only.  A3's sheet pick 0.45 is the owner pick of O3 (c); O3 is reopened (library P_peak), its low margin is under 2 (section 3).  A4p is not a sheet dial: its wide window is a knife in spectral width (F9), kept as a recorded reference and retired by O2.
 
 ### 1.1 Strict windows (only fully sourced bounds, status SRC)
 
@@ -100,7 +135,7 @@ Units: A1: 1; A2e: J/kg; A2r: 1; A3: 1; A4: 1; A4p: 1; A5: Hz; A6: 1; A7: 1; A8:
 | A1 | none | none | none | UNBOUNDED | - | - |
 | A2e | none | none | none | UNBOUNDED | - | - |
 | A2r | 2 | none | none | ONE-SIDED | A2r.L1 | - |
-| A3 | none | none | none | UNBOUNDED | - | - |
+| A3 | none | 0.9992 | none | ONE-SIDED | - | A3.U1 |
 | A4 | none | none | none | UNBOUNDED | - | - |
 | A4p | none | none | none | UNBOUNDED (route is a G6 knife in spectral width (F9); retired by O2) | - | - |
 | A5 | 30 | none | none | ONE-SIDED | A5.L1 | - |
@@ -112,7 +147,7 @@ Units: A1: 1; A2e: J/kg; A2r: 1; A3: 1; A4: 1; A4p: 1; A5: Hz; A6: 1; A7: 1; A8:
 | A10L | none | none | none | UNBOUNDED | - | - |
 | A11 | 0.025 | none | none | ONE-SIDED | A11.L0 | - |
 
-Only A2r (r >= 2, G6) and A5 (brain 30 Hz, Q2.4) have a fully sourced edge.  Everything else reads a sheet-ASSUMED or unverified number.
+Dials with a fully sourced edge: A2r (lower), A3 (upper), A5 (lower), A11 (lower).  Every other edge reads a sheet-ASSUMED or unverified number.
 
 ### 1.2 Sheet picks against the solved windows (all owner items settled; no options)
 
@@ -120,10 +155,10 @@ Only A2r (r >= 2, G6) and A5 (brain 30 Hz, Q2.4) have a fully sourced edge.  Eve
 | --- | --- | --- | --- | --- | --- | --- |
 | settled | A2e | 4e+05 | - | 1e+04 | none | one-sided by decision: no upper edge to be inside |
 | settled | A2r | 4 | - | 2 | none | one-sided by decision: no upper edge to be inside |
-| settled | A3 | 0.45 | 0.4469 | 0.2 | 0.9987 | yes; solver pick differs by 0.7 % |
+| settled | A3 | 0.45 | 0.4998 | 0.25 | 0.9992 | yes; solver pick differs by 10.0 % |
 | settled | A4 | 6.7e-05 | 6.69e-05 | 1e-07 | 0.04471 | yes; solver pick differs by 0.2 % |
 | settled | A5 | 1.1e+12 | 1.07e+12 | 2e+11 | 5.73e+12 | yes; solver pick differs by 2.8 % |
-| settled | A7 | 0.0001 | 0.000106 | 1.13e-06 | 0.01 | yes; solver pick differs by 6.0 % |
+| settled | A7 | 0.0001 | 0.000118 | 1.39e-06 | 0.01 | yes; solver pick differs by 15.3 % |
 
 ## 2. A2 one-sided (owner O1) and the natural-accumulation check
 
@@ -137,7 +172,7 @@ A2 has lower edges only (owner decision O1, settled 2026-12-02).  Each edge is r
 
 **A2 report line:** A2 ONE-SIDED, lower edges e_1 >= 1e+04 J/kg and r >= 2; owner pick e_1 = 4e+05, r = 4, e_cap = 1.6e+06 J/kg; margins 40 and 2; inside = True.
 
-**Why there is no upper edge.**  The old edge e_1 r M_ore <= E_bolt asked that a fully charged tonne of ore never exceed a bolt.  C146 forbids runaway.  (i) No runaway: a crack releases at most the energy pumped in, as heat through P1 and fragment motion through P3, and it pumps no neighbour store beyond that neighbour's own input.  (ii) One bolt pumps at most 100 kJ (O5(b)), so no strike charges any deposit to a bomb; the table below is the check.  Real anchor: lodestones are lightning-magnetised magnetite ore (Wasilewski and Kletetschka 1999); a random polycrystal keeps about half its saturation remanence (Stoner and Wohlfarth 1948).
+**Why there is no upper edge.**  The old edge e_1 r M_ore <= E_bolt asked that a fully charged tonne of ore never exceed a bolt.  C146 forbids runaway.  (i) No runaway: a crack releases at most the energy pumped in, as heat through P1 and fragment motion through P3, and it pumps no neighbour store beyond that neighbour's own input.  (ii) One bolt pumps at most 100 kJ (O5(b)), so no strike charges any deposit to a bomb; the table below is the check.  Real anchor: lodestones are lightning-magnetised magnetite ore (Wasilewski and Kletetschka 1999).  Random-grain remanence: 0.5 is the IDEAL Stoner-Wohlfarth ceiling (non-interacting uniaxial single-domain grains, Stoner and Wohlfarth 1948); measured Mrs/Ms is 0.24 median in basalts (0.12-0.78, Yang et al. 2024) and 0.10-0.26 in lodestones (Library 2026-12-02 (window inputs)).
 
 **Information, not an edge: the gem at the pick.**
 
@@ -149,7 +184,9 @@ A2 has lower edges only (owner decision O1, settled 2026-12-02).  Each edge is r
 | Q12 bursts at the crack | 5.3 |
 | e_1 against TNT (4.6 MJ/kg) and wood (16 MJ/kg) | 12 and 40 times weaker (C10 holds) |
 
-**Natural accumulation (information, not an edge).**  Stored energy that lightning can build up in one deposit is at most E rate tau: E = 1e+05 J per strike (O5(b)), 5 strikes a year on a peak (u), retention tau = tau_0 exp(E_b/kT) = 7.46 to 150 years at 40 to 43 kT with tau_0 = 1e-09 s (u).  That is 3.73e+06 to 7.49e+07 J whatever the deposit's size, because one bolt strikes one deposit.  A deposit of mass M cracks only if e_cap M = 1.6e+06 M J is below it.
+**Natural accumulation (information, not an edge; an UPPER bound).**  Stored energy that lightning can build up in one deposit is at most E rate tau: E = 1e+05 J per strike (O5(b)), 5 strikes a year (a prominent summit only; a single deposit gets 0.1 to 1, so the three tables below use 0.1, 1 and 5), retention tau = tau_0 exp(E_b/kT) = 7.46 to 150 years at 40 to 43 kT with tau_0 = 1e-09 s (SRC, but published values span 1e-13 to 1e-7 s).  At 5 a year that is 3.73e+06 to 7.49e+07 J whatever the deposit's size, because one bolt strikes one deposit.  A deposit of mass M cracks only if e_cap M = 1.6e+06 M J is below it.
+
+At 5 strikes a year (a prominent summit): accumulation 3.73e+06 to 7.49e+07 J; crossover deposit 2.33 to 46.8 kg.
 
 | Deposit (kg) | crack energy e_cap M (J) | crack / accumulation (short tau) | crack / accumulation (long tau) | years to crack (short tau) | years to crack (long tau) | s after one strike |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -163,11 +200,41 @@ A2 has lower edges only (owner decision O1, settled 2026-12-02).  Each edge is r
 | 3000 | 4.8e+09 | 1.29e+03 | 64.1 | never | never | 0.00913 |
 | 10000 | 1.6e+10 | 4.29e+03 | 214 | never | never | 0.005 |
 
-**Key numbers.**  The crossover deposit (the largest that can ever crack naturally) is 2.33 kg at the short retention and 46.8 kg at the long one; any deposit under 0.0625 kg cracks in one strike, releasing at most the 100 kJ put in.  Smaller deposits crack sooner: a 1 kg deposit in 4.18 to 3.23 years.  A tonne of ore holds 1.6e+09 J at its crack, 21.4 times the best-case accumulation (7.49e+07 J), so it never cracks naturally.  The smallest-deposit reading of 'smallest deposit that could crack within the retention time' is the 1 kg row; the crossover mass is the size limit above which none can.
+At 1 strikes a year (a single deposit): accumulation 7.46e+05 to 1.5e+07 J; crossover deposit 0.466 to 9.36 kg.
+
+| Deposit (kg) | crack energy e_cap M (J) | crack / accumulation (short tau) | crack / accumulation (long tau) | years to crack (short tau) | years to crack (long tau) | s after one strike |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 1.6e+06 | 2.15 | 0.107 | never | 16.9 | 0.5 |
+| 3 | 4.8e+06 | 6.44 | 0.32 | never | 57.9 | 0.289 |
+| 10 | 1.6e+07 | 21.5 | 1.07 | never | never | 0.158 |
+| 30 | 4.8e+07 | 64.4 | 3.2 | never | never | 0.0913 |
+| 100 | 1.6e+08 | 215 | 10.7 | never | never | 0.05 |
+| 300 | 4.8e+08 | 644 | 32 | never | never | 0.0289 |
+| 1000 | 1.6e+09 | 2.15e+03 | 107 | never | never | 0.0158 |
+| 3000 | 4.8e+09 | 6.44e+03 | 320 | never | never | 0.00913 |
+| 10000 | 1.6e+10 | 2.15e+04 | 1.07e+03 | never | never | 0.005 |
+
+At 0.1 strikes a year (a single deposit): accumulation 7.459e+04 to 1.5e+06 J; crossover deposit 0.0466 to 0.936 kg.
+
+| Deposit (kg) | crack energy e_cap M (J) | crack / accumulation (short tau) | crack / accumulation (long tau) | years to crack (short tau) | years to crack (long tau) | s after one strike |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 1.6e+06 | 21.5 | 1.07 | never | never | 0.5 |
+| 3 | 4.8e+06 | 64.4 | 3.2 | never | never | 0.289 |
+| 10 | 1.6e+07 | 215 | 10.7 | never | never | 0.158 |
+| 30 | 4.8e+07 | 644 | 32 | never | never | 0.0913 |
+| 100 | 1.6e+08 | 2.15e+03 | 107 | never | never | 0.05 |
+| 300 | 4.8e+08 | 6.44e+03 | 320 | never | never | 0.0289 |
+| 1000 | 1.6e+09 | 2.15e+04 | 1.07e+03 | never | never | 0.0158 |
+| 3000 | 4.8e+09 | 6.44e+04 | 3.2e+03 | never | never | 0.00913 |
+| 10000 | 1.6e+10 | 2.15e+05 | 1.07e+04 | never | never | 0.005 |
+
+These tables are an UPPER bound.  They credit every strike with the full 100 kJ of O5(b), but the bolt's magic field is about eps_x = k_x g_M = 0.0001 times the ordinary field.  At 1 cm from a 30 kA channel the ordinary field is 0.6 T, so the magic field is 6e-05 T, against the gem-class B_c0 of 4800 T (8e+07 times more): a bolt cannot passively write a gem-class store, so real accumulation is far below the table.  (Library 2026-12-02 (window inputs): a deposit tens of metres across catches 0.1 to 1 strike a year, 5 only a prominent summit.)
+
+**Key numbers (5 a year, the highest rate).**  The crossover deposit (the largest that can ever crack naturally) is 2.33 kg at the short retention and 46.8 kg at the long one; any deposit under 0.0625 kg cracks in one strike, releasing at most the 100 kJ put in.  Smaller deposits crack sooner: a 1 kg deposit in 4.18 to 3.23 years.  A tonne of ore holds 1.6e+09 J at its crack, 21.4 times the best-case accumulation (7.49e+07 J), so it never cracks naturally.  The smallest-deposit reading of 'smallest deposit that could crack within the retention time' is the 1 kg row; the crossover mass is the size limit above which none can.
 
 ## 3. Owner items: all settled (no options)
 
-O1 (section 2), O2, O3, O4, O5 and O6 are settled, so no owner item has options and the option table is empty.  O3 (c): t_burst = 60 s is an input (ASM, owner); A3 is [0.2, 0.9987], pick 0.45.  O2 (a) and O4 (d) change no solver dial; A12 is deleted.  O5 (b), neutral carriers: E_allow = 100 kJ is an input, A7 is [1.13e-06, 0.01], pick 0.0001; A1 upper edge 63.04.  O6 (c): band 1 to 100 GHz, hum 100 Hz, light-like 0.999 c are inputs (ASM, owner); A4 is [1e-07, 0.04471], pick 6.7e-05; A5 is [2e+11, 5.73e+12], pick 1.1e+12.
+O1 (section 2), O2, O3, O4, O5 and O6 are settled, so no owner item has options and the option table is empty.  O3 (c): t_burst = 60 s is an input (ASM, owner); A3 was [0.2, 0.9987] at the old 2.5 kW, pick 0.45; with the library P_peak A3 is [0.25, 0.9992] and O3 is REOPENED (see below; the settled time and the pick are unchanged).  O2 (a) and O4 (d) change no solver dial; A12 is deleted.  O5 (b), neutral carriers: E_allow = 100 kJ is an input, A7 is [1.39e-06, 0.01], pick 0.0001; A1 upper edge 63.04.  O6 (c): band 1 to 100 GHz, hum 100 Hz, light-like 0.999 c are inputs (ASM, owner); A4 is [1e-07, 0.04471], pick 6.7e-05; A5 is [2e+11, 5.73e+12], pick 1.1e+12.
 
 Settled items (the record of each decision):
 
@@ -178,7 +245,18 @@ Settled items (the record of each decision):
 - **O5**: lightning pump: option (b) with neutral carriers, E_allow = 100 kJ, k_x g_M <= 1e-2, k_x free in its window, pick 1e-4 (2026-12-02)
 - **O6**: casting band 1 to 100 GHz, hum 100 Hz, light-like 0.999 c, so A4 [1e-7, 0.0447] pick 6.7e-5 (67 kHz), A5 [2e11, 5.73e12] pick 1.1e12 Hz (2026-12-02)
 
-A3 reading (O3 settled (c)): at the 2.5 kW peak, 60 s needs eta_b >= 0.2, below the 0.9987 no-fireball ceiling: [0.2, 0.9987], factor 5, pick 0.45, margins 2.25 and 2.22.  P_peak is (u) (B2), so the window is U.  The earlier readings are history: 10 s needed eta_b >= 1.2 (EMPTY) and 30 s gave [0.4, 0.9987], factor 2.5.
+A3: O3 reopened (library P_peak).  The settled t_burst = 60 s stays the default and the pick 0.45 is not changed.  At the old 2.5 kW (history) the window was [0.2, 0.9987], factor 5, margins 2.25 and 2.22.  Library 2026-12-02 (window inputs) measured the 60 s burst power (Spencer and Gastin 2001: 31 W/kg over 49 s; 2.5 kW is a peak of a few seconds), so P_peak_max is 2.0 kW (trained) and P_peak_fit 1.5 kW (fit adult); Q_body_max is 7e+05 J (core to 40 C), so the upper edge is 0.9992 (with the 1e+06 J hard ceiling it would be 0.99889).  Under both values:
+
+| P_peak | lower edge | upper edge | factor | geometric middle | margin of pick 0.45 (low / high) | burst time for margin 2 at the middle (window factor 4) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2.0 kW (trained) | 0.25 | 0.9992 | 3.997 | 0.4998 | 1.8 / 2.22 | 60.05 s |
+| 1.5 kW (fit) | 0.3333 | 0.9992 | 2.998 | 0.5771 | 1.35 / 2.22 | 80.06 s |
+
+A3 at P_peak 2.0 kW (trained): window [0.25, 0.9992], lower 0.25, margins 1.8 / 2.22, burst time needed for a margin of 2 at the geometric middle 60.05 s.
+
+A3 at P_peak 1.5 kW (fit): window [0.3333, 0.9992], lower 0.3333, margins 1.35 / 2.22, burst time needed for a margin of 2 at the geometric middle 80.06 s.
+
+The pick 0.45 has a low margin under 2 at either power (the G6 factor), and the high margin 2.22 is unchanged.  Nothing is moved: the owner reopens O3 (a longer burst time, a lower pick, or accepting a margin under 2).  Earlier readings are history: 10 s needed eta_b >= 1.2 (EMPTY) and 30 s gave [0.4, 0.9987], factor 2.5.  The window is ASM (t_burst is an owner input); its upper edge is SRC.
 
 O5 reading (settled (b), neutral carriers): the pump bounds k_x g_M <= 1e-2, not g_M: for A1 it matters only through the k_x pick (table under A1.U2 in section 5).  Magic carriers are neutral, so the R6.1 pin (k_x of 1e-2 to 1e-1 x g_M, charged carriers only) does not apply.  The sheet pick 1e-4 is inside A7 with the margins in section 1.
 
@@ -188,7 +266,7 @@ O6 reading (settled (c)): the solver's middles for A4 and A5 match the sheet's h
 
 **F1. A2 is one-sided by decision (O1).**  Only lower edges remain (e_1 >= 1e+04 J/kg, r >= 2); the owner pick has margins 40 and 2.  The old product edge depended on an assumed tonne of ore and ignored that a bolt pumps at most 100 kJ.  A 0.1 kg gem holds 1.3 Q12 bursts, so O1 and O3 agree (information).
 
-**F2. Natural accumulation caps what lightning can charge.**  At most 3.73e+06 to 7.49e+07 J builds up in one deposit; only deposits under 2.33 to 46.8 kg can crack naturally, and each releases no more than was pumped in.  Every input of the check is (u) or assumed (strike rate, tau_0, O5(b)); a 10-fold rate or a 1e3-fold tau_0 changes the crossover mass proportionally and never makes a tonne crack at a tonne's crack energy 1.6e+09 J unless the accumulation reaches about 21 times the best case.
+**F2. Natural accumulation caps what lightning can charge (an upper bound).**  At most 3.73e+06 to 7.49e+07 J builds up in one deposit at 5 strikes a year (a prominent summit; a deposit gets 0.1 to 1 a year: 7.459e+04 to 1.5e+07 J, section 2); only deposits under 2.33 to 46.8 kg can crack naturally, and each releases no more than was pumped in.  The inputs of the check are sourced or assumed (strike rate and tau_0 SRC with the caveats in section 2, deposit rates U, O5(b) ASM); a 10-fold rate or a 1e3-fold tau_0 changes the crossover mass proportionally and never makes a tonne crack at a tonne's crack energy 1.6e+09 J unless the accumulation reaches about 21 times the best case.
 
 **F3. A4 now reads the band bottom (sheet v1.5, closes run 2 F3).**  The dial is x = omega_0/omega_bot.  In absolute omega_0 the same window is [f_hum, f_band_bot sqrt(1 - beta^2)] (Hz):
 
@@ -204,13 +282,13 @@ The window is wide (factor 4.47e+05).  The two columns agree: the dial and the a
 
 **F6. Quoted ambient-charge numbers are T near 0 values.**  The sheet's s = 1.5e-7 (65 microtesla) and 8e-4 (0.35 T) for a gem class are the target at T = 0.  Over temperature the unlimited target peaks near T_c at 8.9e-05 and 0.0065; the passive limiter (independent of T) holds s to 2.7e-08 and 0.00015.  Still harmless: at most 8.506 J in 1e3 kg of gem-class ore.  The sheet should say 'at T well below T_c' or quote the limiter value.
 
-**F7. Lava is safe with margin even without the limiter.**  Magnetite at s = 1 over a 5e7 kg flow holds 1.3e+08 J, 7.7 times under one bolt; with the saturating law and the limiter in the planetary field (65 microtesla) it holds 33.16 J.  (Flow mass is (u); in a 0.35 T region magnetite saturates, s = 1, and the first number applies.)
+**F7. Lava safety rests on the store law, not on flow size.**  A passively written store never exceeds |s| = 1 (largest |s_*| over the sweep, with titanomagnetite Curie points of 473 to 673 K as well, is 1), below the crack point s = sqrt(r) = 2, and releases only by slow leak (retention 7.46 to 150 years at 40 to 43 kT), so no flow can crack or run away.  But a large flow cooling in a strong (0.35 T) regional field becomes a saturated, low-density natural store holding 0.7-200 GJ in total (typical eruptions of 3e+08 to 8e+10 kg of magnetite at e_1 = 2.6 J/kg and s = 1 give 0.78 to 208 GJ, 0.78 to 208 bolts; the small flow of 5e+07 kg holds 1.3e+08 J) (a world feature to report to the owner, not a hazard).  The old text said lava was safe even without the limiter; that holds only for small flows (below about 7e6 m3).  The real carrier is titanomagnetite (Curie often 200-400 C), not magnetite (585 C); in a planetary field (65 microtesla) with the law and limiter the small flow holds 33.16 J.
 
 **F8. Windows that stay OPEN after the sheet's updates:** A1 lower (OQ15), A6 lower (CR12) and both new upper edges, A8 (W8), A9 (W9, OQ34), A10 T_pair lower (W10) and lambda_L lower (W10b), A11 upper (W11).  None is tuned; each names its question.
 
 **F9. O2 knife confirmed.**  The slow-air cutoff pack needs omega_0/omega held to a width of 5.4e-14 (486 double-precision units); a spectrum that narrow is a pulse of 2.95e+09 s at 1000 Hz; 2.95e+06 s at 1e+06 Hz; 2.95e+03 s at 1e+09 Hz (49 minutes at 1 GHz).  G6 rules it out, as the sheet says; owner O2 (a) retires the route and A4p stays only as a recorded reference.
 
-**Automatic flags from the default windows:** A3 NARROW 4.993.  A4p reads OK only as a width in delta: route is a G6 knife in spectral width (F9); retired by O2.
+**Automatic flags from the default windows:** A3 NARROW 3.997.  A4p reads OK only as a width in delta: route is a G6 knife in spectral width (F9); retired by O2.
 
 ## 5. Every bound, with its source
 
@@ -242,7 +320,7 @@ Sheet row: A2 one-sided: e_1 >= E_spark/m_gem [use]; no upper edge (O1); pick 4e
 | Bound | Side | Kind | Inequality | Value (J/kg) | Status | Case or rule | Source | Inputs read |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | A2e.L1 | lower | [use] | a held gem of at most m_gem holds a 1 kJ spark at s = 1: e_1 >= E_spark_min / m_gem | 1e+04 | ASM | reply 11 section 2 (a spark costs kJ to 100 kJ) | sheet A2 (e_1 >= 1e4 J/kg) | E_spark_min, m_gem |
-| A2e.L2 | lower | [use] | heat delivered by contact in t_ignite at the ignition flux q = dT sqrt(pi k rho c / (4 t)): e_1 m_gem f_transfer >= q A t  (weaker than A2e.L1, shown so the case is not lost) | 640.7 | U | reply 11 section 2 (a contact gem lights wood within seconds) | thermal-slab ignition time (Carslaw and Jaeger; Babrauskas, Ignition Handbook), wood properties (u) | t_ignite, k_rho_c_wood, dT_ignite, A_contact, f_transfer, m_gem |
+| A2e.L2 | lower | [use] | heat delivered by contact in t_ignite at the ignition flux q = q_cr + dT sqrt(pi k rho c / (4 t)) (q_cr about 14 kW/m2, run 8): e_1 m_gem f_transfer >= q A t  (weaker than A2e.L1, shown so the case is not lost) | 920.7 | U | reply 11 section 2 (a contact gem lights wood within seconds) | thermal-slab ignition time (Carslaw and Jaeger; Babrauskas, Ignition Handbook), critical flux q_cr (Library 2026-12-02 (window inputs), Buschman 1961 and McAllister et al. 2010), wood properties k rho c and t_ignite (u) | t_ignite, k_rho_c_wood, dT_ignite, A_contact, f_transfer, q_cr_wood, m_gem |
 
 ### A2r  r = e_cap / e_1 (cracking ratio)
 
@@ -254,21 +332,21 @@ Sheet row: A2 one-sided: r >= 2 [use, G6]; no upper edge (O1); pick 4.  Window (
 
 ### A3  eta_b (field watts per fuel watt at sigma = 1)
 
-Sheet row: A3: 30 kJ burst [use] (O3 settled) / no fireball from a body [A2]; owner pick 0.45.  Window (default): [0.2, 0.9987] 1; verdict NARROW.
+Sheet row: A3: 30 kJ burst [use] (O3 settled) / no fireball from a body [A2]; owner pick 0.45.  Window (default): [0.25, 0.9992] 1; verdict NARROW.
 
 | Bound | Side | Kind | Inequality | Value (1) | Status | Case or rule | Source | Inputs read |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A3.L1 | lower | [use] | eta_b P_peak t_burst >= E_burst (30 kJ of field energy within the burst, t_burst = 60 s by O3), P_peak 2.5 kW: eta_b >= E_burst / (P_peak t_burst) | 0.2 | U | Q12, C26: the body alone delivers a thrown-rock burst | docs/magic-design.md Q12 and 2.5; sheet B2 | E_burst, P_peak_max, t_burst |
-| A3.U1 | upper | [A2] | field energy a body delivers before its waste reaches the heat cap, eta/(1-eta) Q_body_max, stays below a fireball: eta <= E_fireball / (E_fireball + Q_body_max) | 0.9987 | U | C26, Q6: a body alone is not a fireball | case C26; docs/magic-design.md 2.5 (waste (1-eta) E/eta goes to the body); Q6 | E_fireball, Q_body_max |
+| A3.L1 | lower | [use] | eta_b P_peak t_burst >= E_burst (30 kJ of field energy within the burst, t_burst = 60 s by O3), P_peak 2.0 kW (trained, run 8; O3 reopened by the library P_peak): eta_b >= E_burst / (P_peak t_burst) | 0.25 | ASM | Q12, C26: the body alone delivers a thrown-rock burst | docs/magic-design.md Q12 and 2.5; Library 2026-12-02 (window inputs), Spencer and Gastin 2001 Table 2 (31 W/kg over 49 s) | E_burst, P_peak_max, t_burst |
+| A3.U1 | upper | [A2] | field energy a body delivers before its waste reaches the heat cap, eta/(1-eta) Q_body_max, stays below a fireball: eta <= E_fireball / (E_fireball + Q_body_max) | 0.9992 | SRC | C26, Q6: a body alone is not a fireball | case C26; docs/magic-design.md 2.5 (waste (1-eta) E/eta goes to the body); Q6; Library 2026-12-02 (window inputs), ACSM 2023 (core to 40 C, 0.7 MJ) | E_fireball, Q_body_max |
 
 Sensitivity for A3.L1 (a table, not a bound):
 
-| burst length | eta_min at 1 kW peak | eta_min at 2.5 kW peak |
-| --- | --- | --- |
-| 10 s | 3.00 (impossible, > 1) | 1.20 (impossible, > 1) |
-| 20 s | 1.50 (impossible, > 1) | 0.60 |
-| 30 s | 1.00 | 0.40 |
-| 60 s | 0.50 | 0.20 |
+| burst length | eta_min at 1 kW peak | eta_min at 1.5 kW peak (fit) | eta_min at 2.0 kW peak (trained) |
+| --- | --- | --- | --- |
+| 10 s | 3.00 (impossible, > 1) | 2.00 (impossible, > 1) | 1.50 (impossible, > 1) |
+| 20 s | 1.50 (impossible, > 1) | 1.00 | 0.75 |
+| 30 s | 1.00 | 0.67 | 0.50 |
+| 60 s | 0.50 | 0.33 | 0.25 |
 
 ### A4  x = omega_0,air / omega_bot (default air; omega_bot = band bottom)
 
@@ -343,11 +421,11 @@ A6 reference: flux count of a 30 kA bolt and of a 1 kJ human ring against g_M, a
 
 ### A7  k_x (eps_x = k_x g_M)
 
-Sheet row: A7: compass twitches [use] / pump [G4] (O5) / leak [A2].  Window (default): [1.13e-06, 0.01] 1; verdict OK.
+Sheet row: A7: compass twitches [use] / pump [G4] (O5) / leak [A2].  Window (default): [1.39e-06, 0.01] 1; verdict OK.
 
 | Bound | Side | Kind | Inequality | Value (1) | Status | Case or rule | Source | Inputs read |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A7.L1 | lower | [use] | eps_x B_M >= B_ext_max tan(theta): k_x >= B_ext_max tan(theta) / (g_M B_M), B_M = sqrt(2 mu0 E_cast / V), E_cast = 100 kJ (the top of the spark range) | 1.13e-06 | U | C110, C183: a compass twitches near strong casting | sheet A7 (1.1e-6), T3, B7; reply 11 spark range; field energy density B^2/(2 mu0) | B_ext_max, theta_compass, E_spark_max, V_cast, g_M_ref |
+| A7.L1 | lower | [use] | eps_x B_M >= B_ext_max tan(theta): k_x >= B_ext_max tan(theta) / (g_M B_M), B_M = sqrt(2 mu0 E_cast / V), E_cast = 100 kJ (the top of the spark range) | 1.39e-06 | U | C110, C183: a compass twitches near strong casting | sheet A7 (1.1e-6), T3, B7; reply 11 spark range; field energy density B^2/(2 mu0) | H_horiz_max, theta_compass, E_spark_max, V_cast, g_M_ref |
 | A7.U1 | upper | [G4] | the pump k_x^2 g_M^2 E_bolt <= E_allow: k_x <= sqrt(E_allow / E_bolt) / g_M | 0.01 | ASM | C146, G4: no runaway in a lightning bolt (owner O5 settled) | sheet A7, O5 settled (neutral carriers: the R6.1 pin does not apply) | E_allow, E_G4_bolt, g_M_ref |
 | A7.U2 | upper | [A2] | k_x^2 g_M^4 / (16 pi^2) <= leak_max: k_x <= 4 pi sqrt(leak_max) / g_M^2 | 0.3974 | ASM | C189 scale: the light leak stays below 1e-3 | sheet A7 (0.40), A1; leak threshold ASSUMED | leak_max, g_M_ref |
 
@@ -443,7 +521,7 @@ s_* = (1 - T/T_c)^(1/2) tanh(B/B_c(T)), B_c(T) = B_c0 (1 - T/T_c).  Magnetite us
 | gem class (A2 pick) | 65 microtesla | 4800 | 1.35e-08 | 8.88e-05 | 1.24e-08 | 2.71e-08 | 2.71e-08 | 2.93e-10 |
 | gem class (A2 pick) | 0.35 T regional | 4800 | 7.29e-05 | 0.006518 | 6.68e-05 | 0.000146 | 0.000146 | 0.008506 |
 
-Oddness residual 0.0e+00; largest |s_*| over the sweep 1 (<= 1).  Lava, s = 1 on 5e7 kg: 1.3e+08 J; at 65 microtesla with law and limiter 33.16 J.  Gem-class ore, 1e3 kg: 8.506 J.
+Oddness residual 0.0e+00; largest |s_*| over the sweep 1 (<= 1).  Small lava flow, s = 1 on 5e7 kg: 1.3e+08 J; at 65 microtesla with law and limiter 33.16 J (typical eruptions: F7).  Gem-class ore, 1e3 kg: 8.506 J.
 
 ### 6.2 Doorway gate across the G4 environments
 
@@ -460,9 +538,10 @@ A perfectly wound ring (n_s at n_s0, W at W_th, surgery paid) at 275 K is still 
 
 | Check | Result | Source |
 | --- | --- | --- |
-| 1 MJ warms a 70 kg body | 4.08 K (sheet says about 4 K) | Q6; c = 3.5 kJ/kg/K (u) |
-| field delivered before the 1.2 MJ heat cap at eta = 0.6 | 1.80 MJ (design note says 1.8 MJ) | docs/magic-design.md 2.5 |
-| eta ceiling so a body alone is not a 0.9 GJ fireball | 0.99867 | C26; A3.U1 |
+| 1 MJ warms a 70 kg body | 4.76 K (sheet says about 4 K; run 7 gave 4.08 at c = 3.5) | Q6; c = 3.0 kJ/kg/K (Xu et al. 2022, Library 2026-12-02 (window inputs)) |
+| field delivered before the 0.7 MJ heat cap at eta = 0.6 | 1.05 MJ (design note says 1.8 MJ at 1.2 MJ) | docs/magic-design.md 2.5; ACSM 2023 (core to 40 C) |
+| field delivered before the 0.7 MJ heat cap at eta = 0.45 | 0.57 MJ (was 0.98 MJ) | Library 2026-12-02 (window inputs) |
+| eta ceiling so a body alone is not a 0.9 GJ fireball | 0.99922 | C26; A3.U1 (at the 1 MJ hard ceiling: 0.99889) |
 | slow cadence | 1.000 s | sheet section 8 |
 | explicit wave limit on the grid | 1.155 m/s (sheet: 1.155) | N6 |
 | flux quantum h/2e | 2.0678e-15 Wb | CODATA |
@@ -483,7 +562,7 @@ Not solved here: the column-consistency check e_1 rho <= B_c0 m_1 n_c / 2 (it ho
 - W10: the means of forming a dead zone is not decided, so the lower edge of T_pair cannot be written.  (bounds: A10T.L1)
 - W10b: no decision says how many cells per screening length the solve needs.  (bounds: A10L.L1)
 - W11: no case gives a settling time for borders, tangles or conduction.  (bounds: A11.U1)
-- No owner item is open: O1 (section 2), O2, O3, O4, O5 and O6 are settled; the natural-accumulation inputs (strike rate, tau_0) are (u).
+- O3 is REOPENED by the library P_peak (section 3: 'O3 reopened (library P_peak)'); O1, O2, O4, O5 and O6 stay settled.  The deposit strike rates (0.1 to 1 a year) are (u).
 
 ## 8. Inputs and their sources
 
@@ -495,17 +574,20 @@ Not solved here: the column-consistency check e_1 rho <= B_c0 m_1 n_c / 2 (it ho
 | E_spark_min | 1000 | J | SRC | reply 11 section 2 ('spark costs kJ-100 kJ'); sheet A2 |
 | E_spark_max | 1e+05 | J | SRC | reply 11 section 2; sheet A2 |
 | m_gem | 0.1 | kg | ASM | sheet A2: 1 kJ spark, 0.1 kg gem, ASM |
-| E_G4_bolt | 1e+09 | J | SRC | reply 11 section 2 ('1 GJ lightning bolt'); sheet A1 pump edge and G4 |
+| E_G4_bolt | 1e+09 | J | SRC | reply 11 section 2 ('1 GJ lightning bolt'); sheet A1 pump edge and G4; Library 2026-12-02 (window inputs), Cooray 1997: 0.95 GJ for a four-stroke flash; Maggio et al. 2009 (via Salinas et al. 2021): 0.2-7 GJ from charge x potential; survey range 1e7-1e10 J |
 | e1_pick | 4e+05 | J/kg | ASM | owner O1 (settled 2026-12-02): e_1 = 4e5 J/kg |
 | r_pick | 4 | 1 | ASM | owner O1: r = e_cap/e_1 = 4 (a store cracks at s = 2) |
 | E_pump_O5b | 1e+05 | J | ASM | O5(b): a 1 GJ bolt pumps at most 100 kJ into the magic field; O1 assumes it |
 | E_allow | 1e+05 | J | ASM | owner O5 (settled 2026-12-02): a 1 GJ bolt may pump at most 100 kJ into the magic field, k_x g_M <= 1e-2; carriers are neutral, so the R6.1 pin does not apply |
-| strike_rate_yr | 5 | 1/yr | U | about 5 strikes a year on a peak (u), main-session figure in magic-science O1 |
-| tau0_s | 1e-09 | s | U | Neel-Arrhenius attempt time about 1e-9 s (u), magic-science O1 |
+| strike_rate_yr | 5 | 1/yr | SRC | Library 2026-12-02 (window inputs), Eriksson's law (Diendorfer 2010): 5 a year only for a PROMINENT SUMMIT (effective height 200-300 m at ground flash density 2-5 per km2 a year); Hodanish et al. 2019 for the flash density |
+| strike_rate_deposit_lo | 0.1 | 1/yr | U | Library 2026-12-02 (window inputs) (library inference, not measured): one deposit tens of metres across catches 0.1 to 1 strike a year |
+| strike_rate_deposit_hi | 1 | 1/yr | U | Library 2026-12-02 (window inputs) (library inference, not measured): one deposit tens of metres across catches 0.1 to 1 strike a year |
+| tau0_s | 1e-09 | s | SRC | Library 2026-12-02 (window inputs), Moreno et al. 2024 (arxiv:2401.12080): computed 1.8 ns for magnetite; published estimates span 1e-13 to 1e-7 s, which moves n by +-7 at a fixed retention, so a store is better specified by its retention time than by tau_0 |
 | G6_factor | 2 | 1 | SRC | G6: a phenomenon must hold over a factor of 2-10 in its parameters (docs/magic-science.md G6) |
 | t_ignite | 10 | s | U | 'within seconds' read as at most 10 s |
 | k_rho_c_wood | 1.2e+05 | W2 s/(m4 K2) | U | wood k 0.14 W/m/K x rho 500 kg/m3 x c 1.7 kJ/kg/K (u), thermally thick slab |
-| dT_ignite | 330 | K | U | piloted ignition about 350 C from 20 C (u) |
+| dT_ignite | 330 | K | SRC | Library 2026-12-02 (window inputs), Babrauskas (Ignition Handbook): piloted flaming ignition at a surface temperature of 300-365 C, from 20 C |
+| q_cr_wood | 1.4e+04 | W/m2 | SRC | Library 2026-12-02 (window inputs), Buschman 1961 (NBS Report 7306, Table 1): critical flux for piloted ignition of wood 11.1-17.4 kW/m2 (poplar 16.1); McAllister, Finney & Cohen 2010: dry poplar ignites in 9.7 s at 50 kW/m2; the library takes about 14 kW/m2 (critical flux 11-17) |
 | A_contact | 0.0001 | m2 | U | 1 cm2 contact patch (u) |
 | f_transfer | 0.5 | 1 | U | share of the gem's heat that enters the wood face (u) |
 | B_ext_min | 2.5e-05 | T | SRC | sheet B7 (Q1.2): 25-65 microtesla analogue |
@@ -515,22 +597,34 @@ Not solved here: the column-consistency check e_1 rho <= B_c0 m_1 n_c / 2 (it ho
 | e1_magnetite | 2.6 | J/kg | U | sheet B8 / notes 6: K1 = 1.35e4 J/m3 over rho = 5.2e3 (u) |
 | Ms_magnetite | 4.8e+05 | A/m | U | sheet B8: m_1 n_c = 4.8e5 A/m (u) |
 | rho_magnetite | 5200 | kg/m3 | U | notes 6 (u) |
-| Tc_magnetite | 858 | K | SRC | sheet B5: Curie 858 K magnetite |
+| Tc_magnetite | 858 | K | SRC | sheet B5: Curie 858 K magnetite; Library 2026-12-02 (window inputs): kept for magnetite, but the real basalt carrier is titanomagnetite (Tc_titanomagnetite_lo, _hi) |
 | rho_gem | 3000 | kg/m3 | U | notes 3: gem-class density (u) |
 | Ms_gem | 5e+05 | A/m | U | notes 3: M_s like magnetite (u) |
 | N_demag | 0.3333 | 1 | ASM | sheet T5: N_d = 1/3 (ASSUMED) |
-| M_lava_mag | 5e+07 | kg | U | one small flow: 1e6 m3 x 2.7e3 kg/m3 x 2% magnetite (u); order of magnitude only |
+| M_lava_mag | 5e+07 | kg | SRC | Library 2026-12-02 (window inputs), State of Hawaii Data Book Table 5.19: a SMALL flow of 1e6 m3 (Kilauea 1973) x 2.7e3 kg/m3 x 1-3 wt% magnetite-equivalent; typical eruptions are bigger, see M_lava_typ_lo and M_lava_typ_hi |
+| M_lava_typ_lo | 3e+08 | kg | SRC | Library 2026-12-02 (window inputs): typical eruptions hold 3e8 to 8e10 kg of magnetite (Hawaii Data Book Table 5.19 volumes 2e5 to 4.4e9 m3; Yang et al. 2024 magnetite content) |
+| M_lava_typ_hi | 8e+10 | kg | SRC | Library 2026-12-02 (window inputs): typical eruptions hold 3e8 to 8e10 kg of magnetite (Hawaii Data Book Table 5.19; Yang et al. 2024) |
+| Tc_titanomagnetite_lo | 473 | K | SRC | Library 2026-12-02 (window inputs), Kent et al. 1978: the real basalt carrier is titanomagnetite, Curie often 200-400 C in oceanic basalt |
+| Tc_titanomagnetite_hi | 673 | K | SRC | Library 2026-12-02 (window inputs): titanomagnetite Curie 200-400 C (473-673 K); 500-580 C in oxidised subaerial flows |
+| Mrs_Ms_ideal | 0.5 | 1 | SRC | Library 2026-12-02 (window inputs), Stoner and Wohlfarth 1948: 0.5 is the IDEAL ceiling for non-interacting uniaxial single-domain grains with random axes |
+| Mrs_Ms_basalt_median | 0.24 | 1 | SRC | Library 2026-12-02 (window inputs), Yang et al. 2024 (doi:10.1029/2023gc011222) Table 2: submarine basalts 0.12-0.78, median 0.24 (n 17) |
+| Mrs_Ms_lodestone_lo | 0.1 | 1 | SRC | Library 2026-12-02 (window inputs), Wasilewski and Kletetschka 1999 (abstract): lodestones Mrs/Ms 0.10-0.26 |
+| Mrs_Ms_lodestone_hi | 0.26 | 1 | SRC | Library 2026-12-02 (window inputs), Wasilewski and Kletetschka 1999 (abstract): lodestones Mrs/Ms 0.10-0.26 |
 | t_burst | 60 | s | ASM | owner O3 (settled 2026-12-02): a 30 kJ burst from the body alone may take up to about 60 s |
 | E_burst | 3e+04 | J | SRC | Q12 in docs/magic-design.md: thrown-rock scale, about 30 kJ burst |
-| P_peak_max | 2500 | W | U | sheet B2: 1-2.5 kW peak for seconds (u) |
-| P_peak_min | 1000 | W | U | sheet B2 |
-| Q_body_max | 1.2e+06 | J | U | docs/magic-design.md 2.5: about 1.2 MJ of waste before organ damage (5 K x 245 kJ/K, c 3.5 kJ/kg/K (u)); Q6: 1 MJ warms 70 kg about 4 K |
+| P_peak_max | 2000 | W | SRC | Library 2026-12-02 (window inputs), Spencer and Gastin 2001 (doi:10.1097/00005768-200101000-00024) Table 2: highly trained runners burn 31 W/kg over 49 s (2.15 kW at 70 kg) and 27 W/kg over 113 s; the old 2.5 kW (sheet B2) is a peak of a few seconds, not a 60 s figure; library pick about 2.0 kW (trained) |
+| P_peak_fit | 1500 | W | SRC | Library 2026-12-02 (window inputs), Spencer and Gastin 2001 Table 2 and the VO2max reading: library fit-adult pick 1.5 kW (aerobic ceiling alone 1.1-1.35 kW at 70 kg) |
+| P_peak_min | 1000 | W | SRC | sheet B2; Library 2026-12-02 (window inputs): a fit adult's aerobic ceiling is 1.1-1.35 kW at 70 kg (VO2max 45-55 mL/(kg min)) |
+| Q_body_max | 7e+05 | J | SRC | Library 2026-12-02 (window inputs), ACSM 2023 heat-illness consensus (doi:10.1249/jsr.0000000000001058): core to 40 C is the heat-stroke line, 70 kg x 3.0 kJ/(kg K) x 3 K = 0.63-0.73 MJ; the old 1.2 MJ (+5 K, 42 C) is inside heat stroke |
+| Q_body_hard | 1e+06 | J | SRC | Library 2026-12-02 (window inputs), ACSM 2023 and the cyclists racing at 41.5 C (doi:10.1136/bjsports-2018-099881): 0.94-1.09 MJ to 41.5 C is the most seen without harm, a HARD CEILING |
 | E_fireball | 9e+08 | J | SRC | case C26: 0.9 GJ effect; docs/magic-design.md Q14 |
 | m_body | 70 | kg | SRC | Q6 (70 kg body) |
-| c_body | 3500 | J/(kg K) | U | docs/magic-design.md 2.5, (u) |
+| c_body | 3000 | J/(kg K) | SRC | Library 2026-12-02 (window inputs), Xu et al. 2022 (doi:10.1080/23328940.2022.2088034): tissue-weighted 2.98 (2.95-3.03); the old 3.5 traces to Burton 1935 and was assumed, never measured |
 | leak_max | 0.001 | 1 | ASM | sheet A1: leak <= 1e-3, ASSUMED at the C189 scale |
 | g_M_ref | 1 | 1 | ASM | reference point g_M = 1 (alpha_M = alpha_EM) for the k_x and ring edges; the sheet picks A7 at g_M = 1 |
-| theta_compass | 0.008727 | rad | U | a visible compass twitch of 0.5 degree (u) |
+| theta_compass | 0.01745 | rad | SRC | Library 2026-12-02 (window inputs), ISO 25862:2009 and TC 3-25.26 (library inference): a visible twitch of a hand compass is about 1 degree (0.5 degree for a large damped card); the old 0.5 degree was assumed |
+| H_horiz_max | 4e-05 | T | SRC | Library 2026-12-02 (window inputs), ISO 25862:2009: a compass responds to the HORIZONTAL field H, 15-40 microtesla, not the 65 microtesla total; the edge uses the worst case 40 |
+| H_horiz_min | 1.5e-05 | T | SRC | Library 2026-12-02 (window inputs), ISO 25862:2009: horizontal field 15-40 microtesla (the other end of the 0.26-0.70 microtesla range at 1 degree) |
 | V_cast | 1 | m3 | U | volume over which a strong casting's field energy sits (u) |
 | f_hum | 100 | Hz | ASM | owner O6 (settled 2026-12-02): ward hum 100 Hz |
 | f_band_top | 1e+11 | Hz | ASM | owner O6 (settled 2026-12-02): casting band top 100 GHz |
@@ -543,10 +637,10 @@ Not solved here: the column-consistency check e_1 rho <= B_c0 m_1 n_c / 2 (it ho
 | v_pack_hi | 99 | m/s | U | case C187 'tens of m/s' read as 10-99 m/s (O2 knife check only) |
 | R_ring | 0.1 | m | U | a hand-built ring of 10 cm radius (u) |
 | a_wire | 0.005 | m | U | wire radius 5 mm (u) |
-| I_bolt | 3e+04 | A | U | sheet notes 6: lightning tens of kA (u) |
+| I_bolt | 3e+04 | A | SRC | sheet notes 6; Library 2026-12-02 (window inputs), Berger, Anderson and Kroninger 1975 (as in Diendorfer 2010): median negative first-stroke peak 30 kA (n 101), 14-80 kA from the 95% to the 5% point |
 | k_x_pick | 0.0001 | 1 | ASM | sheet A7 pick (owner O5 settled); the A1 upper edges and the W_bolt reference row read it |
 | ns_gate_frac | 0.5 | 1 | ASM | sheet T7 gate (i): n_s >= n_s0/2 all round; the half is ASSUMED |
-| T_lightning | 3e+04 | K | U | notes 6: lightning channel 3e4 K (u) |
+| T_lightning | 3e+04 | K | SRC | notes 6; Library 2026-12-02 (window inputs): spectroscopic peak temperature about 28,000-31,000 K [background] |
 | T_magma | 1400 | K | U | notes 6: magma 1,400 K (u) |
 | T_crust | 275 | K | U | notes 6: deep crust 275 K (u) |
 | T_sun_core | 1.5e+07 | K | U | notes 6: sun's core 1.5e7 K (u) |

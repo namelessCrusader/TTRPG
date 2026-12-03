@@ -21,7 +21,7 @@ Rules kept here (owner rules, 2026-12-02):
   * Nothing is tuned to open a window.  Where an owner item changes a window, the window is shown
     under each option (OPTIONS below).  Since run 7 every owner item is settled and OPTIONS is empty.
 
-History: the report keeps "Run 1 to run 2", "Run 2 to run 3", "Run 3 to run 4", "Run 4 to run 5", "Run 5 to run 6" and "Run 6 to run 7" (sections 0.1 to 0.6).
+History: the report keeps "Run 1 to run 2", "Run 2 to run 3", "Run 3 to run 4", "Run 4 to run 5", "Run 5 to run 6", "Run 6 to run 7" and "Run 7 to run 8" (sections 0.1 to 0.7).
 Run 4 (owner decision O1, 2026-12-02): A2 is ONE-SIDED.  The tonne-ore product edge (e_1 r M_ore <= E_bolt)
 is gone as a window edge; C146 is met by "no runaway" and by an informational natural-accumulation check
 (bolt pump x strike rate x retention against e_cap x M).  The owner picks e_1 = 4e5 J/kg, r = 4.
@@ -34,6 +34,10 @@ and A1's upper edges are read at that k_x pick.  Nothing is tuned.
 Run 7 (owner decision O6, 2026-12-02): O6 settled (c): casting band 1 to 100 GHz, hum 100 Hz, light-like 0.999 c.  A4 is
 [1e-7, 0.0447] with the pick 6.7e-5 (67 kHz); A5 is [2e11, 5.73e12] with the pick 1.1e12 Hz.  No owner item keeps options.
 Nothing is tuned.
+Run 8 (Library 2026-12-02 (window inputs), no owner decision): measured inputs.  P_peak_max 2.5 -> 2.0 kW (trained; P_peak_fit 1.5 kW), c_body 3.5 -> 3.0,
+Q_body_max 1.2 -> 0.7 MJ (1.0 MJ hard ceiling), A2e.L2 gains the critical flux q_cr, A7.L1 reads the horizontal field and 1 degree, the strike rate is
+qualified (5 a year only for a prominent summit; 0.1 to 1 for a deposit), remanence is 0.5 only as the ideal ceiling, F7 now rests on the store law.
+O3 is REOPENED by the new P_peak (the settled t_burst = 60 s and the pick 0.45 are not changed).  Nothing is tuned.
 
 Run:  python l1_windows.py [--out PATH]   (writes the report; default lab/results/magicL/M1/report.md)
 """
@@ -89,20 +93,23 @@ _inp("m5_ticks", 40, "ticks", ASM, "level1 sheet section 8: slow cadence 40 tick
 _inp("E_spark_min", 1.0e3, "J", SRC, "reply 11 section 2 ('spark costs kJ-100 kJ'); sheet A2")
 _inp("E_spark_max", 1.0e5, "J", SRC, "reply 11 section 2; sheet A2")
 _inp("m_gem", 0.1, "kg", ASM, "sheet A2: 1 kJ spark, 0.1 kg gem, ASM")
-_inp("E_G4_bolt", 1.0e9, "J", SRC, "reply 11 section 2 ('1 GJ lightning bolt'); sheet A1 pump edge and G4")
+_inp("E_G4_bolt", 1.0e9, "J", SRC, "reply 11 section 2 ('1 GJ lightning bolt'); sheet A1 pump edge and G4; Library 2026-12-02 (window inputs), Cooray 1997: 0.95 GJ for a four-stroke flash; Maggio et al. 2009 (via Salinas et al. 2021): 0.2-7 GJ from charge x potential; survey range 1e7-1e10 J")
 # owner decision O1 (settled 2026-12-02, docs/magic-science.md): the pick, and the natural-accumulation inputs
 _inp("e1_pick", 4.0e5, "J/kg", ASM, "owner O1 (settled 2026-12-02): e_1 = 4e5 J/kg")
 _inp("r_pick", 4.0, "1", ASM, "owner O1: r = e_cap/e_1 = 4 (a store cracks at s = 2)")
 _inp("E_pump_O5b", 1.0e5, "J", ASM, "O5(b): a 1 GJ bolt pumps at most 100 kJ into the magic field; O1 assumes it")
 _inp("E_allow", 1.0e5, "J", ASM, "owner O5 (settled 2026-12-02): a 1 GJ bolt may pump at most 100 kJ into the magic field, "
      "k_x g_M <= 1e-2; carriers are neutral, so the R6.1 pin does not apply")
-_inp("strike_rate_yr", 5.0, "1/yr", U, "about 5 strikes a year on a peak (u), main-session figure in magic-science O1")
-_inp("tau0_s", 1.0e-9, "s", U, "Neel-Arrhenius attempt time about 1e-9 s (u), magic-science O1")
+_inp("strike_rate_yr", 5.0, "1/yr", SRC, "Library 2026-12-02 (window inputs), Eriksson's law (Diendorfer 2010): 5 a year only for a PROMINENT SUMMIT (effective height 200-300 m at ground flash density 2-5 per km2 a year); Hodanish et al. 2019 for the flash density")
+_inp("strike_rate_deposit_lo", 0.1, "1/yr", U, "Library 2026-12-02 (window inputs) (library inference, not measured): one deposit tens of metres across catches 0.1 to 1 strike a year")
+_inp("strike_rate_deposit_hi", 1.0, "1/yr", U, "Library 2026-12-02 (window inputs) (library inference, not measured): one deposit tens of metres across catches 0.1 to 1 strike a year")
+_inp("tau0_s", 1.0e-9, "s", SRC, "Library 2026-12-02 (window inputs), Moreno et al. 2024 (arxiv:2401.12080): computed 1.8 ns for magnetite; published estimates span 1e-13 to 1e-7 s, which moves n by +-7 at a fixed retention, so a store is better specified by its retention time than by tau_0")
 _inp("G6_factor", 2.0, "1", SRC, "G6: a phenomenon must hold over a factor of 2-10 in its parameters (docs/magic-science.md G6)")
 # wood ignition by contact (A2 lower, case 'a contact gem lights wood within seconds')
 _inp("t_ignite", 10.0, "s", U, "'within seconds' read as at most 10 s")
 _inp("k_rho_c_wood", 1.2e5, "W2 s/(m4 K2)", U, "wood k 0.14 W/m/K x rho 500 kg/m3 x c 1.7 kJ/kg/K (u), thermally thick slab")
-_inp("dT_ignite", 330.0, "K", U, "piloted ignition about 350 C from 20 C (u)")
+_inp("dT_ignite", 330.0, "K", SRC, "Library 2026-12-02 (window inputs), Babrauskas (Ignition Handbook): piloted flaming ignition at a surface temperature of 300-365 C, from 20 C")
+_inp("q_cr_wood", 1.4e4, "W/m2", SRC, "Library 2026-12-02 (window inputs), Buschman 1961 (NBS Report 7306, Table 1): critical flux for piloted ignition of wood 11.1-17.4 kW/m2 (poplar 16.1); McAllister, Finney & Cohen 2010: dry poplar ignites in 9.7 s at 50 kW/m2; the library takes about 14 kW/m2 (critical flux 11-17)")
 _inp("A_contact", 1.0e-4, "m2", U, "1 cm2 contact patch (u)")
 _inp("f_transfer", 0.5, "1", U, "share of the gem's heat that enters the wood face (u)")
 # store law (IR5 v1.4) and lava: magnetite is Bucket B (sheet B8, all (u)); gem class is the A2 pick
@@ -113,24 +120,36 @@ _inp("Bc0_magnetite", 0.056, "T", U, "sheet B8: B_c0 = 0.056 T (u)")
 _inp("e1_magnetite", 2.6, "J/kg", U, "sheet B8 / notes 6: K1 = 1.35e4 J/m3 over rho = 5.2e3 (u)")
 _inp("Ms_magnetite", 4.8e5, "A/m", U, "sheet B8: m_1 n_c = 4.8e5 A/m (u)")
 _inp("rho_magnetite", 5.2e3, "kg/m3", U, "notes 6 (u)")
-_inp("Tc_magnetite", 858.0, "K", SRC, "sheet B5: Curie 858 K magnetite")
+_inp("Tc_magnetite", 858.0, "K", SRC, "sheet B5: Curie 858 K magnetite; Library 2026-12-02 (window inputs): kept for magnetite, but the real basalt carrier is titanomagnetite (Tc_titanomagnetite_lo, _hi)")
 _inp("rho_gem", 3.0e3, "kg/m3", U, "notes 3: gem-class density (u)")
 _inp("Ms_gem", 5.0e5, "A/m", U, "notes 3: M_s like magnetite (u)")
 _inp("N_demag", 1.0 / 3.0, "1", ASM, "sheet T5: N_d = 1/3 (ASSUMED)")
-_inp("M_lava_mag", 5.0e7, "kg", U, "one small flow: 1e6 m3 x 2.7e3 kg/m3 x 2% magnetite (u); order of magnitude only")
+_inp("M_lava_mag", 5.0e7, "kg", SRC, "Library 2026-12-02 (window inputs), State of Hawaii Data Book Table 5.19: a SMALL flow of 1e6 m3 (Kilauea 1973) x 2.7e3 kg/m3 x 1-3 wt% magnetite-equivalent; typical eruptions are bigger, see M_lava_typ_lo and M_lava_typ_hi")
+_inp("M_lava_typ_lo", 3.0e8, "kg", SRC, "Library 2026-12-02 (window inputs): typical eruptions hold 3e8 to 8e10 kg of magnetite (Hawaii Data Book Table 5.19 volumes 2e5 to 4.4e9 m3; Yang et al. 2024 magnetite content)")
+_inp("M_lava_typ_hi", 8.0e10, "kg", SRC, "Library 2026-12-02 (window inputs): typical eruptions hold 3e8 to 8e10 kg of magnetite (Hawaii Data Book Table 5.19; Yang et al. 2024)")
+_inp("Tc_titanomagnetite_lo", 473.0, "K", SRC, "Library 2026-12-02 (window inputs), Kent et al. 1978: the real basalt carrier is titanomagnetite, Curie often 200-400 C in oceanic basalt")
+_inp("Tc_titanomagnetite_hi", 673.0, "K", SRC, "Library 2026-12-02 (window inputs): titanomagnetite Curie 200-400 C (473-673 K); 500-580 C in oxidised subaerial flows")
+_inp("Mrs_Ms_ideal", 0.5, "1", SRC, "Library 2026-12-02 (window inputs), Stoner and Wohlfarth 1948: 0.5 is the IDEAL ceiling for non-interacting uniaxial single-domain grains with random axes")
+_inp("Mrs_Ms_basalt_median", 0.24, "1", SRC, "Library 2026-12-02 (window inputs), Yang et al. 2024 (doi:10.1029/2023gc011222) Table 2: submarine basalts 0.12-0.78, median 0.24 (n 17)")
+_inp("Mrs_Ms_lodestone_lo", 0.10, "1", SRC, "Library 2026-12-02 (window inputs), Wasilewski and Kletetschka 1999 (abstract): lodestones Mrs/Ms 0.10-0.26")
+_inp("Mrs_Ms_lodestone_hi", 0.26, "1", SRC, "Library 2026-12-02 (window inputs), Wasilewski and Kletetschka 1999 (abstract): lodestones Mrs/Ms 0.10-0.26")
 # A3: body (burst time: owner item O3 is settled)
 _inp("t_burst", 60.0, "s", ASM, "owner O3 (settled 2026-12-02): a 30 kJ burst from the body alone may take up to about 60 s")
 _inp("E_burst", 3.0e4, "J", SRC, "Q12 in docs/magic-design.md: thrown-rock scale, about 30 kJ burst")
-_inp("P_peak_max", 2.5e3, "W", U, "sheet B2: 1-2.5 kW peak for seconds (u)")
-_inp("P_peak_min", 1.0e3, "W", U, "sheet B2")
-_inp("Q_body_max", 1.2e6, "J", U, "docs/magic-design.md 2.5: about 1.2 MJ of waste before organ damage (5 K x 245 kJ/K, c 3.5 kJ/kg/K (u)); Q6: 1 MJ warms 70 kg about 4 K")
+_inp("P_peak_max", 2.0e3, "W", SRC, "Library 2026-12-02 (window inputs), Spencer and Gastin 2001 (doi:10.1097/00005768-200101000-00024) Table 2: highly trained runners burn 31 W/kg over 49 s (2.15 kW at 70 kg) and 27 W/kg over 113 s; the old 2.5 kW (sheet B2) is a peak of a few seconds, not a 60 s figure; library pick about 2.0 kW (trained)")
+_inp("P_peak_fit", 1.5e3, "W", SRC, "Library 2026-12-02 (window inputs), Spencer and Gastin 2001 Table 2 and the VO2max reading: library fit-adult pick 1.5 kW (aerobic ceiling alone 1.1-1.35 kW at 70 kg)")
+_inp("P_peak_min", 1.0e3, "W", SRC, "sheet B2; Library 2026-12-02 (window inputs): a fit adult's aerobic ceiling is 1.1-1.35 kW at 70 kg (VO2max 45-55 mL/(kg min))")
+_inp("Q_body_max", 0.7e6, "J", SRC, "Library 2026-12-02 (window inputs), ACSM 2023 heat-illness consensus (doi:10.1249/jsr.0000000000001058): core to 40 C is the heat-stroke line, 70 kg x 3.0 kJ/(kg K) x 3 K = 0.63-0.73 MJ; the old 1.2 MJ (+5 K, 42 C) is inside heat stroke")
+_inp("Q_body_hard", 1.0e6, "J", SRC, "Library 2026-12-02 (window inputs), ACSM 2023 and the cyclists racing at 41.5 C (doi:10.1136/bjsports-2018-099881): 0.94-1.09 MJ to 41.5 C is the most seen without harm, a HARD CEILING")
 _inp("E_fireball", 9.0e8, "J", SRC, "case C26: 0.9 GJ effect; docs/magic-design.md Q14")
 _inp("m_body", 70.0, "kg", SRC, "Q6 (70 kg body)")
-_inp("c_body", 3.5e3, "J/(kg K)", U, "docs/magic-design.md 2.5, (u)")
+_inp("c_body", 3.0e3, "J/(kg K)", SRC, "Library 2026-12-02 (window inputs), Xu et al. 2022 (doi:10.1080/23328940.2022.2088034): tissue-weighted 2.98 (2.95-3.03); the old 3.5 traces to Burton 1935 and was assumed, never measured")
 # A1 / A7: weak link (lightning pump: owner item O5)
 _inp("leak_max", 1.0e-3, "1", ASM, "sheet A1: leak <= 1e-3, ASSUMED at the C189 scale")
 _inp("g_M_ref", 1.0, "1", ASM, "reference point g_M = 1 (alpha_M = alpha_EM) for the k_x and ring edges; the sheet picks A7 at g_M = 1")
-_inp("theta_compass", math.radians(0.5), "rad", U, "a visible compass twitch of 0.5 degree (u)")
+_inp("theta_compass", math.radians(1.0), "rad", SRC, "Library 2026-12-02 (window inputs), ISO 25862:2009 and TC 3-25.26 (library inference): a visible twitch of a hand compass is about 1 degree (0.5 degree for a large damped card); the old 0.5 degree was assumed")
+_inp("H_horiz_max", 40e-6, "T", SRC, "Library 2026-12-02 (window inputs), ISO 25862:2009: a compass responds to the HORIZONTAL field H, 15-40 microtesla, not the 65 microtesla total; the edge uses the worst case 40")
+_inp("H_horiz_min", 15e-6, "T", SRC, "Library 2026-12-02 (window inputs), ISO 25862:2009: horizontal field 15-40 microtesla (the other end of the 0.26-0.70 microtesla range at 1 degree)")
 _inp("V_cast", 1.0, "m3", U, "volume over which a strong casting's field energy sits (u)")
 # A4, A5 (casting band, hum, light-like: owner item O6 is settled)
 _inp("f_hum", 100.0, "Hz", ASM, "owner O6 (settled 2026-12-02): ward hum 100 Hz")
@@ -146,10 +165,10 @@ _inp("v_pack_hi", 99.0, "m/s", U, "case C187 'tens of m/s' read as 10-99 m/s (O2
 # A6: doorway ring and gate
 _inp("R_ring", 0.1, "m", U, "a hand-built ring of 10 cm radius (u)")
 _inp("a_wire", 5.0e-3, "m", U, "wire radius 5 mm (u)")
-_inp("I_bolt", 3.0e4, "A", U, "sheet notes 6: lightning tens of kA (u)")
+_inp("I_bolt", 3.0e4, "A", SRC, "sheet notes 6; Library 2026-12-02 (window inputs), Berger, Anderson and Kroninger 1975 (as in Diendorfer 2010): median negative first-stroke peak 30 kA (n 101), 14-80 kA from the 95% to the 5% point")
 _inp("k_x_pick", 1.0e-4, "1", ASM, "sheet A7 pick (owner O5 settled); the A1 upper edges and the W_bolt reference row read it")
 _inp("ns_gate_frac", 0.5, "1", ASM, "sheet T7 gate (i): n_s >= n_s0/2 all round; the half is ASSUMED")
-_inp("T_lightning", 3.0e4, "K", U, "notes 6: lightning channel 3e4 K (u)")
+_inp("T_lightning", 3.0e4, "K", SRC, "notes 6; Library 2026-12-02 (window inputs): spectroscopic peak temperature about 28,000-31,000 K [background]")
 _inp("T_magma", 1.4e3, "K", U, "notes 6: magma 1,400 K (u)")
 _inp("T_crust", 275.0, "K", U, "notes 6: deep crust 275 K (u)")
 _inp("T_sun_core", 1.5e7, "K", U, "notes 6: sun's core 1.5e7 K (u)")
@@ -487,15 +506,17 @@ def _wood(c):
     # Thermally thick slab: t_ig = (pi/4) k rho c dT^2 / q^2  ->  q = dT sqrt(pi k rho c / (4 t)).
     t, krc, dT, A, f = (c.v("t_ignite"), c.v("k_rho_c_wood"), c.v("dT_ignite"),
                         c.v("A_contact"), c.v("f_transfer"))
-    q = dT * math.sqrt(math.pi * krc / (4.0 * t))
+    # run 8: q = q_cr + dT sqrt(pi k rho c / (4 t)); the surface-loss term q_cr is the critical flux below which no ignition occurs
+    q = c.v("q_cr_wood") + dT * math.sqrt(math.pi * krc / (4.0 * t))
     E = q * A * t / f
     return E / c.v("m_gem")
 
 
 _bound("A2e.L2", "A2e", "lower", "reply 11 section 2 (a contact gem lights wood within seconds)", "[use]",
-       "heat delivered by contact in t_ignite at the ignition flux q = dT sqrt(pi k rho c / (4 t)): "
+       "heat delivered by contact in t_ignite at the ignition flux q = q_cr + dT sqrt(pi k rho c / (4 t)) (q_cr about 14 kW/m2, run 8): "
        "e_1 m_gem f_transfer >= q A t  (weaker than A2e.L1, shown so the case is not lost)",
-       "thermal-slab ignition time (Carslaw and Jaeger; Babrauskas, Ignition Handbook), wood properties (u)", _wood)
+       "thermal-slab ignition time (Carslaw and Jaeger; Babrauskas, Ignition Handbook), critical flux q_cr (Library 2026-12-02 (window inputs), "
+       "Buschman 1961 and McAllister et al. 2010), wood properties k rho c and t_ignite (u)", _wood)
 _bound("A2r.L1", "A2r", "lower", "G6, sheet T5 (e_cap >= e_1), IR6", "[use, G6]",
        "cracking is not a knife edge at full alignment: s_crack^2 = r >= G6 factor (2)",
        "G6; sheet T5", lambda c: c.v("G6_factor"))
@@ -528,15 +549,17 @@ def retention_times_s() -> Tuple[float, float]:
     return (t0 * math.exp(INPUTS["n_ret_lo"].value), t0 * math.exp(INPUTS["n_ret_hi"].value))
 
 
-def natural_accumulation(sizes=ORE_SIZES_KG) -> dict:
+def natural_accumulation(sizes=ORE_SIZES_KG, rate_yr: Optional[float] = None) -> dict:
     """INFORMATION, not an edge (owner O1, reply 12).  A peak struck `strike_rate_yr` times a year, each strike
     pumping E_pump_O5b (O5(b), 100 kJ) into the struck deposit, with retention tau: the stored energy that can
     build up is at most E rate tau (a steady state of pump against leak; no decay would give more).  Against the
-    crack energy e_cap M of a deposit of mass M.  A deposit can crack naturally only if e_cap M < E rate tau.
+    crack energy e_cap M of a deposit of mass M.  `rate_yr` overrides the strike rate (run 8: 0.1, 1 and 5 a year; the
+    result is an UPPER BOUND, see natural_gem_write_check).  A deposit can crack naturally only if e_cap M < E rate tau.
     The crossover mass M* = E rate tau / e_cap is the LARGEST deposit that can ever crack; smaller deposits crack
     sooner (time to crack t = -tau ln(1 - e_cap M / (E rate tau)), None if never)."""
     I = INPUTS
-    E, rate = I["E_pump_O5b"].value, I["strike_rate_yr"].value / YEAR_S
+    E = I["E_pump_O5b"].value
+    rate = (I["strike_rate_yr"].value if rate_yr is None else rate_yr) / YEAR_S
     e1, e_cap = I["e1_pick"].value, I["e1_pick"].value * I["r_pick"].value
     taus = retention_times_s()
     acc = tuple(E * rate * t for t in taus)
@@ -547,7 +570,7 @@ def natural_accumulation(sizes=ORE_SIZES_KG) -> dict:
         rows.append({"M": M, "crack_J": crack, "acc_lo": acc[0], "acc_hi": acc[1],
                      "ratio_lo": crack / acc[0], "ratio_hi": crack / acc[1],
                      "t_crack_yr": tc, "s_one_strike": math.sqrt(E / (M * e1))})
-    return {"rows": rows, "tau_yr": tuple(t / YEAR_S for t in taus), "acc_J": acc,
+    return {"rate_yr": rate * YEAR_S, "rows": rows, "tau_yr": tuple(t / YEAR_S for t in taus), "acc_J": acc,
             "M_cross": tuple(a / e_cap for a in acc), "M_one_strike": E / e_cap, "e_cap": e_cap}
 
 
@@ -560,22 +583,22 @@ def _burst_sens(c):
     rows = []
     for t in (10.0, 20.0, 30.0, 60.0):
         row = [f"{t:g} s"]
-        for P in (INPUTS["P_peak_min"].value, INPUTS["P_peak_max"].value):
+        for P in (INPUTS["P_peak_min"].value, INPUTS["P_peak_fit"].value, INPUTS["P_peak_max"].value):
             eta = INPUTS["E_burst"].value / (P * t)
             row.append(f"{eta:.2f}" if eta <= 1 else f"{eta:.2f} (impossible, > 1)")
         rows.append(tuple(row))
-    return ("burst length", "eta_min at 1 kW peak", "eta_min at 2.5 kW peak"), rows
+    return ("burst length", "eta_min at 1 kW peak", "eta_min at 1.5 kW peak (fit)", "eta_min at 2.0 kW peak (trained)"), rows
 
 
 _bound("A3.L1", "A3", "lower", "Q12, C26: the body alone delivers a thrown-rock burst", "[use]",
-       "eta_b P_peak t_burst >= E_burst (30 kJ of field energy within the burst, t_burst = 60 s by O3), P_peak 2.5 kW: "
+       "eta_b P_peak t_burst >= E_burst (30 kJ of field energy within the burst, t_burst = 60 s by O3), P_peak 2.0 kW (trained, run 8; O3 reopened by the library P_peak): "
        "eta_b >= E_burst / (P_peak t_burst)",
-       "docs/magic-design.md Q12 and 2.5; sheet B2",
+       "docs/magic-design.md Q12 and 2.5; Library 2026-12-02 (window inputs), Spencer and Gastin 2001 Table 2 (31 W/kg over 49 s)",
        lambda c: c.v("E_burst") / (c.v("P_peak_max") * c.v("t_burst")), sens=_burst_sens)
 _bound("A3.U1", "A3", "upper", "C26, Q6: a body alone is not a fireball", "[A2]",
        "field energy a body delivers before its waste reaches the heat cap, eta/(1-eta) Q_body_max, stays below "
        "a fireball: eta <= E_fireball / (E_fireball + Q_body_max)",
-       "case C26; docs/magic-design.md 2.5 (waste (1-eta) E/eta goes to the body); Q6",
+       "case C26; docs/magic-design.md 2.5 (waste (1-eta) E/eta goes to the body); Q6; Library 2026-12-02 (window inputs), ACSM 2023 (core to 40 C, 0.7 MJ)",
        lambda c: c.v("E_fireball") / (c.v("E_fireball") + c.v("Q_body_max")))
 
 # ---- A4 air cutoff -------------------------------------------------------------------------
@@ -679,7 +702,7 @@ _dial("A7", "k_x (eps_x = k_x g_M)", "1",
 
 
 def _a7_l1(c):
-    dB = c.v("B_ext_max") * math.tan(c.v("theta_compass"))
+    dB = c.v("H_horiz_max") * math.tan(c.v("theta_compass"))      # run 8: horizontal field, not the 65 microtesla total
     B_M = math.sqrt(2.0 * MU0 * c.v("E_spark_max") / c.v("V_cast"))
     return dB / (c.v("g_M_ref") * B_M)
 
@@ -787,8 +810,47 @@ def check_body_numbers():
     """The sheet's own body arithmetic: 1 MJ warms 70 kg about 4 K; eta 0.6 gives 1.8 MJ."""
     dT = 1.0e6 / (INPUTS["m_body"].value * INPUTS["c_body"].value)
     Q = INPUTS["Q_body_max"].value
-    return {"dT_1MJ": dT, "field_at_eta_0.6": 0.6 / 0.4 * Q,
-            "eta_max": INPUTS["E_fireball"].value / (INPUTS["E_fireball"].value + Q)}
+    return {"dT_1MJ": dT, "field_at_eta_0.6": 0.6 / 0.4 * Q, "field_at_eta_0.45": 0.45 / 0.55 * Q,
+            "heat_to_40C": INPUTS["m_body"].value * INPUTS["c_body"].value * 3.0,
+            "eta_max": INPUTS["E_fireball"].value / (INPUTS["E_fireball"].value + Q),
+            "eta_max_hard": INPUTS["E_fireball"].value / (INPUTS["E_fireball"].value + INPUTS["Q_body_hard"].value)}
+
+
+def a3_p_peak_table() -> List[dict]:
+    """O3 REOPENED by the library P_peak (run 8).  The settled t_burst = 60 s stays the default and the pick 0.45 is NOT
+    changed; the A3 window is shown under each P_peak.  needs_t_s is the burst time at which the geometric middle has a
+    margin of G6 (2), that is the window factor is G6^2 = 4: lower edge = upper edge / 4, t = 4 E_burst / (P hi)."""
+    I = INPUTS
+    hi = I["E_fireball"].value / (I["E_fireball"].value + I["Q_body_max"].value)
+    hi_hard = I["E_fireball"].value / (I["E_fireball"].value + I["Q_body_hard"].value)
+    g6 = I["G6_factor"].value
+    pick = SHEET_DEFAULT_PICKS["A3"]
+    rows = []
+    for label, key in (("2.0 kW (trained)", "P_peak_max"), ("1.5 kW (fit)", "P_peak_fit")):
+        P = I[key].value
+        lo = I["E_burst"].value / (P * I["t_burst"].value)
+        mid = math.sqrt(lo * hi)
+        t_need = g6 * g6 * I["E_burst"].value / (P * hi)
+        rows.append({"label": label, "P": P, "lo": lo, "hi": hi, "hi_hard": hi_hard, "ratio": hi / lo, "geomid": mid,
+                     "margin_lo": pick / lo, "margin_hi": hi / pick, "needs_t_s": t_need,
+                     "mid_at_t_need": hi / g6})
+    return rows
+
+
+STRIKE_RATES_YR = (0.1, 1.0, 5.0)
+
+
+def natural_gem_write_check() -> dict:
+    """Why the natural-accumulation table is an UPPER bound (run 8, Library 2026-12-02 (window inputs)): the table credits each
+    strike with the full E_pump_O5b = 100 kJ, but a bolt cannot passively write a gem-class store.  The bolt's magic field is
+    about eps_x = k_x g_M times its ordinary field; at 1 cm from a 30 kA channel that is 0.6 T x eps_x, against B_c0 of the
+    gem class (2 e_1 rho / M_s = 4,800 T)."""
+    I = INPUTS
+    B_chan = MU0 * I["I_bolt"].value / (2.0 * math.pi * 0.01)
+    eps = I["k_x_pick"].value * I["g_M_ref"].value
+    Bc0g = 2.0 * I["e1_pick"].value * I["rho_gem"].value / I["Ms_gem"].value
+    return {"B_channel_1cm": B_chan, "eps_x": eps, "B_magic_1cm": eps * B_chan, "Bc0_gem": Bc0g,
+            "ratio": Bc0g / (eps * B_chan)}
 
 
 ORE_REF_KG = 1.0e3     # one tonne of gem-class ore, only the reference row of check_store_law
@@ -827,6 +889,27 @@ def check_store_law():
             "lava_limited_J": lava_limited, "ore_gem_J": ore_gem, "Bc0_gem": Bc0g,
             "e_dm_magnetite": e_dm_per_kg(I["Ms_magnetite"].value, I["rho_magnetite"].value, Nd),
             "e_dm_gem": e_dm_per_kg(I["Ms_gem"].value, I["rho_gem"].value, Nd)}
+
+
+def check_lava() -> dict:
+    """F7 (run 8).  Lava safety rests on the STORE LAW, not on flow size.  A passively written store never exceeds |s| = 1,
+    below the crack point s = sqrt(r) = 2, and releases only by slow leak (retention 40 to 43 kT), so no flow can crack or run
+    away.  But a large flow cooling in the strong regional field (0.35 T) becomes a saturated, low-density natural store: the
+    energy at s = 1 is e_1 M, 0.7 to 200 GJ over typical eruptions (up to 200 bolts).  A world feature, not a hazard."""
+    I = INPUTS
+    e1 = I["e1_magnetite"].value
+    Tc_lo, Tc_hi = I["Tc_titanomagnetite_lo"].value, I["Tc_titanomagnetite_hi"].value
+    Bc0 = I["Bc0_magnetite"].value
+    worst = 0.0
+    for Tc in (Tc_lo, Tc_hi, I["Tc_magnetite"].value):
+        for B in (I["B_ext_min"].value, I["B_ext_max"].value, I["B_regional"].value, 1.0):
+            worst = max(worst, store_scan_max(B, Bc0, Tc, n=800)[0])
+    s_reg = store_scan_max(I["B_regional"].value, Bc0, I["Tc_magnetite"].value)[0]
+    masses = (I["M_lava_mag"].value, I["M_lava_typ_lo"].value, I["M_lava_typ_hi"].value)
+    return {"s_max_any": worst, "s_regional_magnetite": s_reg, "s_crack": math.sqrt(I["r_pick"].value),
+            "masses_kg": masses, "E_s1_J": tuple(e1 * m for m in masses),
+            "bolts": tuple(e1 * m / I["E_G4_bolt"].value for m in masses),
+            "leak_years": tuple(t / YEAR_S for t in retention_times_s())}
 
 
 G4_ENVIRONMENTS = (("lightning channel", "T_lightning"), ("magma and lava", "T_magma"),
@@ -958,12 +1041,16 @@ def build_report() -> str:
     bn = check_body_numbers()
     oth = check_other()
     nat = natural_accumulation()
+    nats = {r: natural_accumulation(rate_yr=r) for r in STRIKE_RATES_YR}
+    a3t = a3_p_peak_table()
+    gw = natural_gem_write_check()
+    lv = check_lava()
 
-    a("# M-Lab 1 report: Bucket A windows (Level 1 target sheet v1.5 frozen, run 7)")
+    a("# M-Lab 1 report: Bucket A windows (Level 1 target sheet v1.5 frozen, run 8)")
     a("")
     a("Produced by `lab/magicL/l1_windows.py` (tests: `test_l1_windows.py`).  Every window below is arithmetic on the "
       "inputs listed at the end; nothing is fitted and no window is opened by choosing a number.  Method: reply 11 "
-      "section 2 and sheet section 7.  Run 4 applies owner decision O1: A2 is one-sided (lower edges only) and the tonne-ore edge is replaced by a natural-accumulation table.  Run 5 applies the owner decisions O2, O3, O4: A3 has the settled window [0.2, 0.9987] with the pick 0.45, and the dial A12 is deleted.  Run 6 applies O5: E_allow = 100 kJ is an input, A7 is [1.13e-6, 1e-2] with the pick 1e-4, and A1's upper edge is read at that pick.  Run 7 applies O6: the casting band is 1 to 100 GHz, A4 is [1e-7, 0.0447] with the pick 6.7e-5 and A5 is [2e11, 5.73e12] with the pick 1.1e12 Hz; no owner item keeps options.  Runs 1 to 6 are kept as history in sections 0.1 to 0.6.")
+      "section 2 and sheet section 7.  Run 4 applies owner decision O1: A2 is one-sided (lower edges only) and the tonne-ore edge is replaced by a natural-accumulation table.  Run 5 applies the owner decisions O2, O3, O4: A3 has the settled window [0.2, 0.9987] with the pick 0.45, and the dial A12 is deleted.  Run 6 applies O5: E_allow = 100 kJ is an input, A7 is [1.13e-6, 1e-2] with the pick 1e-4, and A1's upper edge is read at that pick.  Run 7 applies O6: the casting band is 1 to 100 GHz, A4 is [1e-7, 0.0447] with the pick 6.7e-5 and A5 is [2e11, 5.73e12] with the pick 1.1e12 Hz; no owner item keeps options.  Run 8 applies the measured inputs of Library 2026-12-02 (window inputs): P_peak 2.0 kW (trained) or 1.5 kW (fit) reopens O3 for A3, the compass edge reads the horizontal field, lava safety (F7) rests on the store law, and the natural-accumulation table is an upper bound at 0.1, 1 and 5 strikes a year.  Runs 1 to 7 are kept as history in sections 0.1 to 0.7.")
     a("")
     a("**How to read it.**  A bound is a lower or an upper edge on the dial, an inequality in physical units.  Its "
       "status is the weakest status of the inputs it reads (an edge it reads from another dial counts): SRC (every "
@@ -984,14 +1071,17 @@ def build_report() -> str:
       f"Owner pick e_1 = {_fmt(j['e1'])} J/kg, r = {_fmt(j['r'])}, e_cap = {_fmt(j['e_cap'])} J/kg: margins "
       f"{j['margin_e']:.3g} over the e_1 edge and {j['margin_r']:.3g} over the r edge.  Information, not an edge: a "
       f"{INPUTS['m_gem'].value:g} kg gem holds {_fmt(j['gem_full_J'])} J at s = 1, that is {j['bursts_full']:.2g} Q12 bursts "
-      f"(30 kJ), and cracks at {_fmt(j['gem_crack_J'])} J.  Natural accumulation (section 2): at most "
-      f"{_fmt(nat['acc_J'][0])} to {_fmt(nat['acc_J'][1])} J, so only a deposit under {nat['M_cross'][0]:.2g} to "
+      f"(30 kJ), and cracks at {_fmt(j['gem_crack_J'])} J.  Natural accumulation (section 2, an UPPER bound): at most "
+      f"{_fmt(nat['acc_J'][0])} to {_fmt(nat['acc_J'][1])} J at 5 strikes a year (a prominent summit), so only a deposit under {nat['M_cross'][0]:.2g} to "
       f"{nat['M_cross'][1]:.2g} kg can ever crack from lightning; a tonne needs {nat['rows'][6]['crack_J'] / nat['acc_J'][1]:.0f} "
-      f"times the best case.")
+      f"times the best case.  A deposit gets 0.1 to 1 a year: at most {_fmt(nats[0.1]['acc_J'][0])} to {_fmt(nats[1.0]['acc_J'][1])} J "
+      f"(crossover {nats[0.1]['M_cross'][0]:.2g} to {nats[1.0]['M_cross'][1]:.3g} kg).")
     w3 = default["A3"]
-    a(f"- **A3 is settled (owner O3, option (c)).**  A 30 kJ burst from the body alone may take about {_fmt(INPUTS['t_burst'].value)} s, so "
-      f"eta_b is in [{_fmt(w3.lo)}, {_fmt(w3.hi)}] ({w3.verdict}, factor {_fmt(w3.ratio)}); owner pick {_fmt(SHEET_DEFAULT_PICKS['A3'])} "
-      f"(geometric middle {_fmt(w3.geomid)}); margins {_margins(w3, SHEET_DEFAULT_PICKS['A3'])} (low / high).  "
+    a(f"- **A3: O3 reopened (library P_peak).**  The settled burst time stays {_fmt(INPUTS['t_burst'].value)} s (owner O3 (c)) and the pick "
+      f"{_fmt(SHEET_DEFAULT_PICKS['A3'])} is unchanged, but the measured burst power is lower than the old 2.5 kW.  eta_b is in "
+      f"[{_fmt(w3.lo)}, {_fmt(w3.hi)}] ({w3.verdict}, factor {_fmt(w3.ratio)}) at P_peak = 2.0 kW (trained); geometric middle {_fmt(w3.geomid)}; "
+      f"pick margins {_margins(w3, SHEET_DEFAULT_PICKS['A3'])} (low / high), so the low margin is {SHEET_DEFAULT_PICKS['A3'] / w3.lo:.3g}, UNDER the G6 factor 2.  "
+      f"At P_peak = 1.5 kW (fit) the lower edge is {_fmt(a3t[1]['lo'])} and the low margin {a3t[1]['margin_lo']:.3g} (section 3).  "
       f"A12 is deleted (owner O4): a crack dumps the whole store energy as heat.  O2 is settled (a): no dial changes.")
     a(f"- **Store law (IR5 v1.4) holds:** |s_*| <= {sl['worst_abs_s']:.3g} over a sweep of fields and temperatures, odd in B "
       f"(residual {sl['odd_residual']:.1e}), zero at T_c.  Lava stays safe.")
@@ -1096,9 +1186,9 @@ def build_report() -> str:
       "1e-1 x g_M, charged carriers only) does not apply and k_x is free inside its window.  E_allow = 1e5 J is now a settled "
       "input (ASM, source 'owner O5'), as t_burst is for O3.  The O5 options (a), (b), (c) are removed from the option "
       "table, the item list and the item titles.  Only O6 keeps options.")
-    a(f"2. **A7 [{_fmt(default['A7'].lo)}, {_fmt(default['A7'].hi)}]** (was [1.13e-6, 0.397] with the pump OPEN): the pump edge at "
-      f"g_M = 1 binds below the leak edge 0.397.  Sheet pick {_fmt(SHEET_DEFAULT_PICKS['A7'])} (k_x at g_M = 1), geometric middle "
-      f"{_fmt(default['A7'].geomid)}, margins {_margins(default['A7'], SHEET_DEFAULT_PICKS['A7'])} (low / high).")
+    a("2. **A7 [1.13e-6, 0.01]** (as solved in run 6; was [1.13e-6, 0.397] with the pump OPEN; run 8 moves the lower edge, section 0.7): the pump edge at "
+      "g_M = 1 binds below the leak edge 0.397.  Sheet pick 1e-4 (k_x at g_M = 1), geometric middle "
+      "1.06e-4, margins 88.4 / 100 (low / high).")
     a(f"3. **A1 is ONE-SIDED, upper edge {_fmt(default['A1'].hi)}** (was UNBOUNDED).  Both upper edges are read at the k_x pick "
       f"{_fmt(SHEET_DEFAULT_PICKS['A7'])}: the leak g_M <= 0.63/sqrt(k_x) gives {_fmt(0.6304 / math.sqrt(1e-4))} and the pump "
       f"g_M <= 1e-2/k_x gives 100, so the leak binds.  The lower edge stays OPEN (OQ15).  The edges move with the k_x pick "
@@ -1123,6 +1213,75 @@ def build_report() -> str:
     a("4. **Note:** the band bottom (1 to 6 GHz) is a mixed regime where M3 ray packets need a diffraction spread (sheet A5 line).")
     a("5. **Other windows:** none changed (see the solver output; every other dial reproduces run 6).")
     a("")
+    a("## 0.7 Run 7 to run 8")
+    a("")
+    a("Run 8 applies the library's measured inputs (Library 2026-12-02 (window inputs), `responses/2026-12-02-mark1-magic-window-inputs.md`; "
+      "primary sources named per input in section 8).  No owner decision is involved, the sheet is untouched, and nothing is tuned.  "
+      "O3 is REOPENED by the new P_peak; its settled t_burst = 60 s stays the default and the pick 0.45 is not changed.")
+    a("")
+    a("1. **Inputs kept (status SRC now):** E_bolt 1 GJ, I_bolt 30 kA, T_lightning 3e4 K, tau_0 1 ns.  Magnetite tau_0 values span 1e-13 to "
+      "1e-7 s in the literature (computed 1.8 ns, Moreno et al. 2024), which shifts n by +-7 at a fixed retention, so a store is "
+      "better specified by its retention time than by tau_0.")
+    a("")
+    a(_table(("Input", "run 7", "run 8", "status (was)", "primary source (via Library 2026-12-02 (window inputs))"), [
+        ("P_peak_max", "2.5 kW", f"{_fmt(INPUTS['P_peak_max'].value)} W (trained); new P_peak_fit {_fmt(INPUTS['P_peak_fit'].value)} W", "SRC (U)",
+         "Spencer and Gastin 2001 Table 2: 31 W/kg over 49 s"),
+        ("c_body", "3.5 kJ/(kg K)", f"{_fmt(INPUTS['c_body'].value)} J/(kg K)", "SRC (U)", "Xu et al. 2022: 2.98 (2.95-3.03)"),
+        ("Q_body_max", "1.2 MJ", f"{_fmt(INPUTS['Q_body_max'].value)} J (core to 40 C); new Q_body_hard {_fmt(INPUTS['Q_body_hard'].value)} J hard ceiling", "SRC (U)",
+         "ACSM 2023 heat-illness consensus; 41.5 C cyclists"),
+        ("A2e.L2 flux", "dT sqrt(pi k rho c/(4t))", f"q_cr + the same; q_cr = {_fmt(INPUTS['q_cr_wood'].value)} W/m2 (critical flux 11-17 kW/m2)", "new SRC",
+         "Buschman 1961 Table 1; McAllister et al. 2010"),
+        ("dT_ignite", "330 K", "330 K", "SRC (U)", "Babrauskas: piloted flaming at a surface 300-365 C"),
+        ("A7.L1 field and angle", "65 microtesla x tan 0.5 deg = 0.57 microtesla",
+         f"H {_fmt(INPUTS['H_horiz_min'].value * 1e6)}-{_fmt(INPUTS['H_horiz_max'].value * 1e6)} microtesla x tan 1 deg = 0.26-0.70 microtesla (edge uses 40)",
+         "SRC (U)", "ISO 25862:2009; TC 3-25.26"),
+        ("strike_rate_yr", "5 per year (peak)", "5 per year only for a prominent summit; deposit 0.1 to 1 per year", "SRC (U); deposit rates U",
+         "Eriksson's law (Diendorfer 2010); Hodanish et al. 2019"),
+        ("M_lava_mag", "5e7 kg", f"5e7 kg is a small flow; typical eruptions {_fmt(INPUTS['M_lava_typ_lo'].value)}-{_fmt(INPUTS['M_lava_typ_hi'].value)} kg", "SRC (U)",
+         "Hawaii Data Book Table 5.19; Yang et al. 2024"),
+        ("remanence anchor", "random grains keep half", "0.5 is the ideal Stoner-Wohlfarth ceiling; measured 0.24 median (basalts), 0.10-0.26 (lodestones)", "new SRC",
+         "Stoner and Wohlfarth 1948; Yang et al. 2024 Table 2; Wasilewski and Kletetschka 1999"),
+        ("Tc_magnetite", "858 K", "858 K for magnetite; titanomagnetite 473-673 K", "SRC", "Kent et al. 1978"),
+    ]))
+    a("")
+    a(f"2. **A3: O3 reopened (library P_peak).**  The window under both burst powers, at the settled t_burst = {_fmt(INPUTS['t_burst'].value)} s "
+      f"(upper edge from Q_body_max = {_fmt(INPUTS['Q_body_max'].value)} J; with the {_fmt(INPUTS['Q_body_hard'].value)} J hard ceiling it would be {a3t[0]['hi_hard']:.5f}):")
+    a("")
+    for r in a3t:
+        a(f"- A3 at P_peak {r['label']}: eta_b in [{_fmt(r['lo'])}, {r['hi']:.4f}], factor {r['ratio']:.3f}, geometric middle {r['geomid']:.4f}; "
+          f"margins of the pick {_fmt(SHEET_DEFAULT_PICKS['A3'])}: {r['margin_lo']:.3g} (low) / {r['margin_hi']:.3g} (high); burst time for a margin of 2 at the "
+          f"geometric middle (window factor 4): {r['needs_t_s']:.2f} s.")
+    a("")
+    a(f"   The pick does not clear the G6 margin of 2 on the low side under either value ({a3t[0]['margin_lo']:.3g} and {a3t[1]['margin_lo']:.3g}).  "
+      "The sheet pick, t_burst and the label are NOT changed here; the decision goes back to the owner.  Body-only delivery at eta 0.45 before the heat "
+      f"cap is {bn['field_at_eta_0.45'] / 1e6:.2f} MJ (was 0.98 MJ); upper edge {_fmt(bn['eta_max'])} (was 0.9987); 1 MJ now warms 70 kg {bn['dT_1MJ']:.2f} K (was 4.08).")
+    old_q = INPUTS['dT_ignite'].value * math.sqrt(math.pi * INPUTS['k_rho_c_wood'].value / (4.0 * INPUTS['t_ignite'].value))
+    new_q = INPUTS['q_cr_wood'].value + old_q
+    kk = INPUTS['A_contact'].value * INPUTS['t_ignite'].value / INPUTS['f_transfer'].value / INPUTS['m_gem'].value
+    a(f"3. **A2e.L2 gains the surface-loss term.**  The ignition flux at {_fmt(INPUTS['t_ignite'].value)} s is {old_q / 1e3:.1f} kW/m2 without q_cr and {new_q / 1e3:.1f} kW/m2 with it "
+      f"(measured: 50 kW/m2 at 9.7 s, dry poplar).  The A2e edge L2 moves from {_fmt(old_q * kk)} to {_fmt(new_q * kk)} J/kg; it stays far below A2e.L1, "
+      "so the A2 edges and the owner pick are unchanged.")
+    a(f"4. **A7 [{_fmt(default['A7'].lo)}, {_fmt(default['A7'].hi)}]** (was [1.13e-6, 0.01]).  A compass responds to the horizontal field H = 15 to 40 microtesla, not the 65 microtesla "
+      f"total; at about 1 degree the twitch needs {INPUTS['H_horiz_min'].value * math.tan(INPUTS['theta_compass'].value) * 1e6:.2f} to "
+      f"{INPUTS['H_horiz_max'].value * math.tan(INPUTS['theta_compass'].value) * 1e6:.2f} microtesla.  The edge stays an edge of order 1e-6 and uses the worst case H = 40: "
+      f"{_fmt(default['A7'].lo)} (at H = 15 it would be {_fmt(INPUTS['H_horiz_min'].value * math.tan(INPUTS['theta_compass'].value) / (INPUTS['g_M_ref'].value * math.sqrt(2.0 * MU0 * INPUTS['E_spark_max'].value / INPUTS['V_cast'].value)))}).  "
+      f"Geometric middle {_fmt(default['A7'].geomid)}, margins of the pick 1e-4: {_margins(default['A7'], SHEET_DEFAULT_PICKS['A7'])}; the solver middle now sits "
+      f"{default['A7'].geomid / SHEET_DEFAULT_PICKS['A7'] - 1:.0%} above the sheet's hand pick (the pick is still inside the window).")
+    a("5. **Natural accumulation (section 2) is recomputed at 0.1, 1 and 5 strikes a year and is an UPPER bound.**  5 a year holds only for a "
+      "prominent summit; a deposit gets 0.1 to 1.  Also the bolt's magic field is about eps_x times its ordinary field, far below the gem-class B_c0, "
+      f"so a bolt cannot passively write a gem-class store (B_c0 {_fmt(gw['Bc0_gem'])} T against {_fmt(gw['B_magic_1cm'])} T at 1 cm from the channel, {_fmt(gw['ratio'])} times).")
+    for r in STRIKE_RATES_YR:
+        n_ = nats[r]
+        a(f"   - {r:g} a year: accumulation {_fmt(n_['acc_J'][0])} to {_fmt(n_['acc_J'][1])} J; crossover deposit {n_['M_cross'][0]:.3g} to {n_['M_cross'][1]:.3g} kg.")
+    a("6. **Remanence anchor.**  0.5 is the ideal Stoner-Wohlfarth ceiling (non-interacting uniaxial single-domain grains); measured Mrs/Ms is "
+      f"{INPUTS['Mrs_Ms_basalt_median'].value:g} median in basalts (0.12-0.78, n 17) and {INPUTS['Mrs_Ms_lodestone_lo'].value:g}-{INPUTS['Mrs_Ms_lodestone_hi'].value:g} in lodestones.")
+    a("7. **F7 rewritten** (section 4): lava safety rests on the store law, not on flow size.  Typical eruptions hold "
+      f"{_fmt(INPUTS['M_lava_typ_lo'].value)} to {_fmt(INPUTS['M_lava_typ_hi'].value)} kg of magnetite, {_fmt(lv['E_s1_J'][1] / 1e9)} to {_fmt(lv['E_s1_J'][2] / 1e9)} GJ at s = 1; "
+      "the real carrier is titanomagnetite (Curie often 200-400 C).")
+    a("8. **Other windows:** none changed (A1, A2, A4, A5, A6, A8 to A11 reproduce run 7; A2e.L2 moved but is not binding).  Statuses: U became SRC for "
+      "P_peak_max, P_peak_min, c_body, Q_body_max, dT_ignite, theta_compass, strike_rate_yr, tau0_s, I_bolt, T_lightning, M_lava_mag; "
+      "A3.U1 is now fully SRC.  Still U: t_ignite, k_rho_c_wood, A_contact, f_transfer, V_cast, the deposit strike rates and the rest of Bucket B.")
+    a("")
     a("## 1. Windows")
     a("")
     hdr = ("Dial", "min", "max", "max/min", "pick (middle; A2: owner pick)", "G6 verdict", "binding lower",
@@ -1138,7 +1297,7 @@ def build_report() -> str:
     a("Units: " + "; ".join(f"{d}: {DIALS[d].unit}" for d in DIALS) + ".  A7's sheet pick 1e-4 is the k_x pick (g_M = 1); "
       "its margins are read against the settled O5 pump edge 1e-2.  A1's upper edges are read at that k_x pick; its lower edge is OPEN.  A2 rows are ONE-SIDED by decision "
       "(O1): the pick is the owner's and its margins are over the lower edges only.  A3's sheet pick 0.45 is the owner pick "
-      "of O3 (c).  A4p is not a sheet dial: its wide "
+      "of O3 (c); O3 is reopened (library P_peak), its low margin is under 2 (section 3).  A4p is not a sheet dial: its wide "
       "window is a knife in spectral width (F9), kept as a recorded reference and retired by O2.")
     a("")
     a("### 1.1 Strict windows (only fully sourced bounds, status SRC)")
@@ -1148,8 +1307,10 @@ def build_report() -> str:
         rows.append((d, _fmt(w.lo), _fmt(w.hi), _fmt(w.ratio), _verdict(d, w), w.lo_id or "-", w.hi_id or "-"))
     a(_table(("Dial", "min", "max", "max/min", "verdict", "lower from", "upper from"), rows))
     a("")
-    a("Only A2r (r >= 2, G6) and A5 (brain 30 Hz, Q2.4) have a fully sourced edge.  Everything else "
-      "reads a sheet-ASSUMED or unverified number.")
+    a("Dials with a fully sourced edge: " + ", ".join(
+        f"{d} ({'lower' if w.lo is not None else ''}{' and ' if w.lo is not None and w.hi is not None else ''}{'upper' if w.hi is not None else ''})"
+        for d, w in strict.items() if w.lo is not None or w.hi is not None) +
+      ".  Every other edge reads a sheet-ASSUMED or unverified number.")
     a("")
     a("### 1.2 Sheet picks against the solved windows (all owner items settled; no options)")
     a("")
@@ -1187,8 +1348,9 @@ def build_report() -> str:
       "exceed a bolt.  C146 forbids runaway.  (i) No runaway: a crack releases at most the energy pumped in, as heat through P1 "
       "and fragment motion through P3, and it pumps no neighbour store beyond that neighbour's own input.  (ii) One bolt pumps "
       "at most 100 kJ (O5(b)), so no strike charges any deposit to a bomb; the table below is the check.  Real anchor: lodestones are "
-      "lightning-magnetised magnetite ore (Wasilewski and Kletetschka 1999); a random polycrystal keeps about half its "
-      "saturation remanence (Stoner and Wohlfarth 1948).")
+      "lightning-magnetised magnetite ore (Wasilewski and Kletetschka 1999).  Random-grain remanence: 0.5 is the IDEAL "
+      "Stoner-Wohlfarth ceiling (non-interacting uniaxial single-domain grains, Stoner and Wohlfarth 1948); measured Mrs/Ms is 0.24 median in basalts "
+      "(0.12-0.78, Yang et al. 2024) and 0.10-0.26 in lodestones (Library 2026-12-02 (window inputs)).")
     a("")
     a("**Information, not an edge: the gem at the pick.**")
     a("")
@@ -1200,23 +1362,34 @@ def build_report() -> str:
         ("e_1 against TNT (4.6 MJ/kg) and wood (16 MJ/kg)", f"{j['tnt_ratio']:.2g} and {j['wood_ratio']:.2g} times weaker (C10 holds)"),
     ]))
     a("")
-    a("**Natural accumulation (information, not an edge).**  Stored energy that lightning can build up in one deposit is at "
+    a("**Natural accumulation (information, not an edge; an UPPER bound).**  Stored energy that lightning can build up in one deposit is at "
       f"most E rate tau: E = {_fmt(INPUTS['E_pump_O5b'].value)} J per strike (O5(b)), {_fmt(INPUTS['strike_rate_yr'].value)} "
-      f"strikes a year on a peak (u), retention tau = tau_0 exp(E_b/kT) = {nat['tau_yr'][0]:.3g} to {nat['tau_yr'][1]:.3g} years "
-      f"at 40 to 43 kT with tau_0 = {_fmt(INPUTS['tau0_s'].value)} s (u).  That is {_fmt(nat['acc_J'][0])} to "
+      f"strikes a year (a prominent summit only; a single deposit gets 0.1 to 1, so the three tables below use 0.1, 1 and 5), retention tau = tau_0 exp(E_b/kT) = {nat['tau_yr'][0]:.3g} to {nat['tau_yr'][1]:.3g} years "
+      f"at 40 to 43 kT with tau_0 = {_fmt(INPUTS['tau0_s'].value)} s (SRC, but published values span 1e-13 to 1e-7 s).  At 5 a year that is {_fmt(nat['acc_J'][0])} to "
       f"{_fmt(nat['acc_J'][1])} J whatever the deposit's size, because one bolt strikes one deposit.  A deposit of mass M "
       f"cracks only if e_cap M = {_fmt(nat['e_cap'])} M J is below it.")
     a("")
     hdr = ("Deposit (kg)", "crack energy e_cap M (J)", "crack / accumulation (short tau)", "crack / accumulation (long tau)",
            "years to crack (short tau)", "years to crack (long tau)", "s after one strike")
-    rws = []
-    for r in nat["rows"]:
-        tc = ["never" if t is None else f"{t:.3g}" for t in r["t_crack_yr"]]
-        rws.append((f"{r['M']:g}", _fmt(r["crack_J"]), f"{r['ratio_lo']:.3g}", f"{r['ratio_hi']:.3g}", tc[0], tc[1],
-                    f"{r['s_one_strike']:.3g}"))
-    a(_table(hdr, rws))
+    for rate in reversed(STRIKE_RATES_YR):
+        n_ = nats[rate]
+        a(f"At {rate:g} strikes a year ({'a prominent summit' if rate == 5.0 else 'a single deposit' if rate < 5.0 else ''}): accumulation "
+          f"{_fmt(n_['acc_J'][0])} to {_fmt(n_['acc_J'][1])} J; crossover deposit {n_['M_cross'][0]:.3g} to {n_['M_cross'][1]:.3g} kg.")
+        a("")
+        rws = []
+        for r in n_["rows"]:
+            tc = ["never" if t is None else f"{t:.3g}" for t in r["t_crack_yr"]]
+            rws.append((f"{r['M']:g}", _fmt(r["crack_J"]), f"{r['ratio_lo']:.3g}", f"{r['ratio_hi']:.3g}", tc[0], tc[1],
+                        f"{r['s_one_strike']:.3g}"))
+        a(_table(hdr, rws))
+        a("")
+    a("These tables are an UPPER bound.  They credit every strike with the full 100 kJ of O5(b), but the bolt's magic field is about "
+      f"eps_x = k_x g_M = {_fmt(gw['eps_x'])} times the ordinary field.  At 1 cm from a 30 kA channel the ordinary field is {_fmt(gw['B_channel_1cm'])} T, so the magic field is "
+      f"{_fmt(gw['B_magic_1cm'])} T, against the gem-class B_c0 of {_fmt(gw['Bc0_gem'])} T ({_fmt(gw['ratio'])} times more): a bolt cannot passively "
+      "write a gem-class store, so real accumulation is far below the table.  (Library 2026-12-02 (window inputs): a deposit tens of metres across "
+      "catches 0.1 to 1 strike a year, 5 only a prominent summit.)")
     a("")
-    a(f"**Key numbers.**  The crossover deposit (the largest that can ever crack naturally) is {nat['M_cross'][0]:.3g} kg at "
+    a(f"**Key numbers (5 a year, the highest rate).**  The crossover deposit (the largest that can ever crack naturally) is {nat['M_cross'][0]:.3g} kg at "
       f"the short retention and {nat['M_cross'][1]:.3g} kg at the long one; any deposit under {nat['M_one_strike']:.3g} kg "
       f"cracks in one strike, releasing at most the 100 kJ put in.  Smaller deposits crack sooner: a 1 kg deposit in "
       f"{nat['rows'][0]['t_crack_yr'][0]:.3g} to {nat['rows'][0]['t_crack_yr'][1]:.3g} years.  A tonne of ore holds "
@@ -1229,7 +1402,8 @@ def build_report() -> str:
     a("")
     a("O1 (section 2), O2, O3, O4, O5 and O6 are settled, so no owner item has options and the option table is empty.  "
       "O3 (c): t_burst = 60 s is an input "
-      f"(ASM, owner); A3 is [{_fmt(default['A3'].lo)}, {_fmt(default['A3'].hi)}], pick {_fmt(SHEET_DEFAULT_PICKS['A3'])}.  "
+      f"(ASM, owner); A3 was [0.2, 0.9987] at the old 2.5 kW, pick {_fmt(SHEET_DEFAULT_PICKS['A3'])}; with the library P_peak A3 is [{_fmt(default['A3'].lo)}, {_fmt(default['A3'].hi)}] "
+      "and O3 is REOPENED (see below; the settled time and the pick are unchanged).  "
       "O2 (a) and O4 (d) change no solver dial; A12 is deleted.  O5 (b), neutral carriers: E_allow = 100 kJ is an input, "
       f"A7 is [{_fmt(default['A7'].lo)}, {_fmt(default['A7'].hi)}], pick {_fmt(SHEET_DEFAULT_PICKS['A7'])}; A1 upper edge {_fmt(default['A1'].hi)}.  "
       "O6 (c): band 1 to 100 GHz, hum 100 Hz, light-like 0.999 c are inputs (ASM, owner); "
@@ -1241,9 +1415,23 @@ def build_report() -> str:
     for k, v in SETTLED.items():
         a(f"- **{k}**: {v}")
     a("")
-    a("A3 reading (O3 settled (c)): at the 2.5 kW peak, 60 s needs eta_b >= 0.2, below the 0.9987 no-fireball ceiling: "
-      "[0.2, 0.9987], factor 5, pick 0.45, margins 2.25 and 2.22.  P_peak is (u) (B2), so the window is U.  The earlier "
-      "readings are history: 10 s needed eta_b >= 1.2 (EMPTY) and 30 s gave [0.4, 0.9987], factor 2.5.")
+    a("A3: O3 reopened (library P_peak).  The settled t_burst = 60 s stays the default and the pick 0.45 is not changed.  At the old 2.5 kW "
+      "(history) the window was [0.2, 0.9987], factor 5, margins 2.25 and 2.22.  Library 2026-12-02 (window inputs) measured the 60 s burst power "
+      "(Spencer and Gastin 2001: 31 W/kg over 49 s; 2.5 kW is a peak of a few seconds), so P_peak_max is 2.0 kW (trained) and P_peak_fit 1.5 kW "
+      f"(fit adult); Q_body_max is {_fmt(INPUTS['Q_body_max'].value)} J (core to 40 C), so the upper edge is {a3t[0]['hi']:.4f} "
+      f"(with the {_fmt(INPUTS['Q_body_hard'].value)} J hard ceiling it would be {a3t[0]['hi_hard']:.5f}).  Under both values:")
+    a("")
+    a(_table(("P_peak", "lower edge", "upper edge", "factor", "geometric middle", "margin of pick 0.45 (low / high)", "burst time for margin 2 at the middle (window factor 4)"),
+             [(r["label"], _fmt(r["lo"]), f"{r['hi']:.4f}", f"{r['ratio']:.3f}", f"{r['geomid']:.4f}",
+               f"{r['margin_lo']:.3g} / {r['margin_hi']:.3g}", f"{r['needs_t_s']:.2f} s") for r in a3t]))
+    a("")
+    for r in a3t:
+        a(f"A3 at P_peak {r['label']}: window [{_fmt(r['lo'])}, {r['hi']:.4f}], lower {_fmt(r['lo'])}, margins {r['margin_lo']:.3g} / {r['margin_hi']:.3g}, "
+          f"burst time needed for a margin of 2 at the geometric middle {r['needs_t_s']:.2f} s.")
+        a("")
+    a("The pick 0.45 has a low margin under 2 at either power (the G6 factor), and the high margin 2.22 is unchanged.  Nothing is moved: the "
+      "owner reopens O3 (a longer burst time, a lower pick, or accepting a margin under 2).  Earlier readings are history: 10 s needed "
+      "eta_b >= 1.2 (EMPTY) and 30 s gave [0.4, 0.9987], factor 2.5.  The window is ASM (t_burst is an owner input); its upper edge is SRC.")
     a("")
     a("O5 reading (settled (b), neutral carriers): the pump bounds k_x g_M <= 1e-2, not g_M: for A1 it matters only through "
       "the k_x pick (table under A1.U2 in section 5).  Magic carriers are neutral, so the R6.1 pin (k_x of 1e-2 to 1e-1 x "
@@ -1262,10 +1450,11 @@ def build_report() -> str:
       f"depended on an assumed tonne of ore and ignored that a bolt pumps at most 100 kJ.  A 0.1 kg gem holds "
       f"{j['bursts_full']:.2g} Q12 bursts, so O1 and O3 agree (information).")
     a("")
-    a(f"**F2. Natural accumulation caps what lightning can charge.**  At most {_fmt(nat['acc_J'][0])} to "
-      f"{_fmt(nat['acc_J'][1])} J builds up in one deposit; only deposits under {nat['M_cross'][0]:.3g} to "
-      f"{nat['M_cross'][1]:.3g} kg can crack naturally, and each releases no more than was pumped in.  Every input of the "
-      f"check is (u) or assumed (strike rate, tau_0, O5(b)); a 10-fold rate or a 1e3-fold tau_0 changes the crossover "
+    a(f"**F2. Natural accumulation caps what lightning can charge (an upper bound).**  At most {_fmt(nat['acc_J'][0])} to "
+      f"{_fmt(nat['acc_J'][1])} J builds up in one deposit at 5 strikes a year (a prominent summit; a deposit gets 0.1 to 1 a year: "
+      f"{_fmt(nats[0.1]['acc_J'][0])} to {_fmt(nats[1.0]['acc_J'][1])} J, section 2); only deposits under {nat['M_cross'][0]:.3g} to "
+      f"{nat['M_cross'][1]:.3g} kg can crack naturally, and each releases no more than was pumped in.  The inputs of the "
+      f"check are sourced or assumed (strike rate and tau_0 SRC with the caveats in section 2, deposit rates U, O5(b) ASM); a 10-fold rate or a 1e3-fold tau_0 changes the crossover "
       f"mass proportionally and never makes a tonne crack at a tonne's crack energy {_fmt(nat['rows'][6]['crack_J'])} J "
       f"unless the accumulation reaches about {nat['rows'][6]['ratio_hi']:.0f} times the best case.")
     a("")
@@ -1298,10 +1487,16 @@ def build_report() -> str:
       f"{_fmt(sl['ore_gem_J'])} J in 1e3 kg of gem-class ore.  The sheet should say 'at T well below T_c' or quote the "
       f"limiter value.")
     a("")
-    a(f"**F7. Lava is safe with margin even without the limiter.**  Magnetite at s = 1 over a 5e7 kg flow holds "
-      f"{_fmt(sl['lava_s1_J'])} J, {INPUTS['E_G4_bolt'].value / sl['lava_s1_J']:.1f} times under one bolt; with the "
-      f"saturating law and the limiter in the planetary field (65 microtesla) it holds {_fmt(sl['lava_limited_J'])} J.  "
-      f"(Flow mass is (u); in a 0.35 T region magnetite saturates, s = 1, and the first number applies.)")
+    a("**F7. Lava safety rests on the store law, not on flow size.**  A passively written store never exceeds |s| = 1 "
+      f"(largest |s_*| over the sweep, with titanomagnetite Curie points of {INPUTS['Tc_titanomagnetite_lo'].value:g} to {INPUTS['Tc_titanomagnetite_hi'].value:g} K as well, is {lv['s_max_any']:.4g}), "
+      f"below the crack point s = sqrt(r) = {lv['s_crack']:g}, and releases only by slow leak (retention {lv['leak_years'][0]:.3g} to {lv['leak_years'][1]:.3g} years at 40 to 43 kT), "
+      "so no flow can crack or run away.  But a large flow cooling in a strong (0.35 T) regional field becomes a saturated, low-density natural store "
+      f"holding 0.7-200 GJ in total (typical eruptions of {_fmt(INPUTS['M_lava_typ_lo'].value)} to {_fmt(INPUTS['M_lava_typ_hi'].value)} kg of magnetite at "
+      f"e_1 = {_fmt(INPUTS['e1_magnetite'].value)} J/kg and s = 1 give {_fmt(lv['E_s1_J'][1] / 1e9)} to {_fmt(lv['E_s1_J'][2] / 1e9)} GJ, {lv['bolts'][1]:.2g} to {lv['bolts'][2]:.3g} bolts; "
+      f"the small flow of {_fmt(INPUTS['M_lava_mag'].value)} kg holds {_fmt(lv['E_s1_J'][0])} J) (a world feature to report to the owner, not a hazard).  "
+      "The old text said lava was safe even without the limiter; that holds only for small flows (below about 7e6 m3).  The real carrier is titanomagnetite "
+      "(Curie often 200-400 C), not magnetite (585 C); in a planetary field (65 microtesla) with the law and limiter the small flow holds "
+      f"{_fmt(sl['lava_limited_J'])} J.")
     a("")
     a("**F8. Windows that stay OPEN after the sheet's updates:** A1 lower (OQ15), A6 lower (CR12) and both new upper edges, A8 (W8), A9 (W9, OQ34), A10 T_pair lower (W10) and "
       "lambda_L lower (W10b), A11 upper (W11).  None is tuned; each names its question.")
@@ -1371,7 +1566,7 @@ def build_report() -> str:
                _fmt(r["cap"]), _fmt(r["s_eff"]), _fmt(r["J_per_kg"])) for r in sl["rows"]]))
     a("")
     a(f"Oddness residual {sl['odd_residual']:.1e}; largest |s_*| over the sweep {sl['worst_abs_s']:.4g} (<= 1).  "
-      f"Lava, s = 1 on 5e7 kg: {_fmt(sl['lava_s1_J'])} J; at 65 microtesla with law and limiter {_fmt(sl['lava_limited_J'])} J.  Gem-class "
+      f"Small lava flow, s = 1 on 5e7 kg: {_fmt(sl['lava_s1_J'])} J; at 65 microtesla with law and limiter {_fmt(sl['lava_limited_J'])} J (typical eruptions: F7).  Gem-class "
       f"ore, 1e3 kg: {_fmt(sl['ore_gem_J'])} J.")
     a("")
     a("### 6.2 Doorway gate across the G4 environments")
@@ -1389,10 +1584,11 @@ def build_report() -> str:
     a("### 6.3 Arithmetic")
     a("")
     a(_table(("Check", "Result", "Source"), [
-        ("1 MJ warms a 70 kg body", f"{bn['dT_1MJ']:.2f} K (sheet says about 4 K)", "Q6; c = 3.5 kJ/kg/K (u)"),
-        ("field delivered before the 1.2 MJ heat cap at eta = 0.6", f"{bn['field_at_eta_0.6'] / 1e6:.2f} MJ (design note says 1.8 MJ)",
-         "docs/magic-design.md 2.5"),
-        ("eta ceiling so a body alone is not a 0.9 GJ fireball", f"{bn['eta_max']:.5f}", "C26; A3.U1"),
+        ("1 MJ warms a 70 kg body", f"{bn['dT_1MJ']:.2f} K (sheet says about 4 K; run 7 gave 4.08 at c = 3.5)", "Q6; c = 3.0 kJ/kg/K (Xu et al. 2022, Library 2026-12-02 (window inputs))"),
+        ("field delivered before the 0.7 MJ heat cap at eta = 0.6", f"{bn['field_at_eta_0.6'] / 1e6:.2f} MJ (design note says 1.8 MJ at 1.2 MJ)",
+         "docs/magic-design.md 2.5; ACSM 2023 (core to 40 C)"),
+        ("field delivered before the 0.7 MJ heat cap at eta = 0.45", f"{bn['field_at_eta_0.45'] / 1e6:.2f} MJ (was 0.98 MJ)", "Library 2026-12-02 (window inputs)"),
+        ("eta ceiling so a body alone is not a 0.9 GJ fireball", f"{bn['eta_max']:.5f}", "C26; A3.U1 (at the 1 MJ hard ceiling: " + f"{bn['eta_max_hard']:.5f})"),
         ("slow cadence", f"{oth['cadence_s']:.3f} s", "sheet section 8"),
         ("explicit wave limit on the grid", f"{oth['explicit_c_limit']:.3f} m/s (sheet: 1.155)", "N6"),
         ("flux quantum h/2e", f"{PHI0:.4e} Wb", "CODATA"),
@@ -1411,8 +1607,8 @@ def build_report() -> str:
             seen.setdefault(b.open_q, []).append(b.id)
     for q, ids in seen.items():
         a(f"- {q}  (bounds: {', '.join(ids)})")
-    a("- No owner item is open: O1 (section 2), O2, O3, O4, O5 and O6 are settled; the natural-accumulation inputs "
-      "(strike rate, tau_0) are (u).")
+    a("- O3 is REOPENED by the library P_peak (section 3: 'O3 reopened (library P_peak)'); O1, O2, O4, O5 and O6 stay settled.  The deposit strike rates "
+      "(0.1 to 1 a year) are (u).")
     a("")
 
     # ---- inputs ----
