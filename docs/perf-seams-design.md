@@ -337,6 +337,17 @@ Why this order: the reviewer's three next moves (r) put the bitmap and the count
 7. **`pfext` and `rate_mult`** are new World attributes (class defaults, so a snapshot still restores). `test_w13_snapshot.py` needs them in `ALLOWED_NEW` with a reason. Any objection to these two names?
 8. **Idle target.** The reviewer's 8 to 9 ms (r) is an estimate. The design reports what each slice measures and does not stop at a number. Is a median under 10 ms on this scene the line for "done", or is every slice judged only by "exact and not slower"?
 
+### 8b. Proposed answers (main session, 2026-12-02; for the owner and the reviewer to confirm or change)
+
+1. **A store is an id into a table owned by magic**, not a callable. A table is data the ledger tests can audit; a callable could move joules nobody books. `magic_E` is the sum of the table. `deposit` refuses a store that cannot pay (no energy from nowhere).
+2. **No negative deposit and no `withdraw`.** Joules are always positive; the direction is set by which side pays. Charging a store: the payer (fuel through P2, or work) is the debit and the store is the destination. A store discharging or leaking: the store is the debit (`debit=("store", id)`) and the destination is heat in cells. Heat never flows into a store directly: by the second law that needs work, and in the sheet passive writing is paid by field free energy (IR5), not by the cell pool.
+3. **Hold "bricks decide where, never how" strictly.** Exact always (the owner's rule): a speed-up that changes bits is not taken.
+4. **Flip body heat in this lane, as its last slice, declared,** once the cost fix (slice 15) brings it under its ceiling. Reply 11 puts the body-heat re-measure in this lane, and the M2 slice (body-only spark) needs body heat on anyway, so M2 stays a pure magic slice.
+5. **Done:** slice 0 landed in f967307 (fuzzer clean, stepcheck passed with 5 declared moves, full suite 0 failed). Slices 1 onward start from base28.
+6. **Slice 10 may edit `ledgers.py` and `w13_manifest.py`,** because this lane runs alone on src; the edit is guarded by the ledger and manifest tests. If another src lane ever runs in parallel, the end-lane rule returns.
+7. **No objection** to `pfext` and `rate_mult` as class defaults, each listed in `ALLOWED_NEW` with its reason.
+8. **The gate is "exact and not slower" for every slice.** The idle median (target under 10 ms on this scene) is measured and reported each slice as a goal, not a gate (the owner's "optimize first": take usable speed-ups at once, exact always).
+
 ## 9. Files this design touches (index)
 
 | File | Slices |
