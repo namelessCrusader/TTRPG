@@ -1,0 +1,24 @@
+PASS RULE M2 ADDENDUM (2026-12-02, written BEFORE the new checks R1, R2 and the chain checks were coded; PASS_RULE_M2.txt is not edited)
+Why: a sceptic found the M-Lab 2 first pass tautological in places and short of the rule's own SCOPE list (ray-marched pulses, T9/IR11
+ring-up, T8 beyond one launch, flux creep). This file adds checks for those and tightens how existing ones are built. No threshold of
+PASS_RULE_M2.txt is changed; the new checks use its tolerance section unchanged (event 1e-12 S, run 1e-9 S, momentum 1e-9).
+STRUCTURE. Core laws in l1_toy.py (one impulse law kin1 used by every body), drivers in l1_toy_checks.py. A check may not compute its
+own heat or "masked energy left" as the difference of the same two numbers it is asserting equal: the heat comes from the core law
+(quench, crack, transition) and the other side from an independent evaluation (post-state terms, a stepwise write-ramp sum, entropy).
+R1 ray-marched pulse. 1D ray of omega^2 = omega_0^2(x - X) + c^2 k^2 through a Gaussian omega_0 bump carried by a body of mass M (moving
+  at V), RK4 on H = a omega + P^2/2M (a = J/omega). Pass: pulse J + body K closes to 1e-9 of S = J0+J1+K0+K1 over the run; total
+  momentum a k + P closes to 1e-9 (structural, says so); transmitted and reflected branches each >= 1% of draws; v_ph v_g = c^2 on the
+  dispersion; a 2x-wrong lens force must FAIL the closure (control).
+R2 resonator ring-up (T9/IR11). dE/dt = P_in - E omega_r/Q_L, P_in = P_drive/(1 + (2 Q_L delta/omega_r)^2), Q_L from Q_loss = omega_r/(alpha v_g)
+  and Q_rad. Pass: drive energy = delta E_r + heat quadrature + pulse quadrature, 64-point Gauss-Legendre, to 1e-9 of S; E(tau) = (1 - 1/e)
+  E* for tau = Q_L/omega_r; jerk dump: heat + pulses = E_r, both >= 0; P_in <= P_drive; fuel P_in/eta_b >= P_in. Control: a resonator with
+  no loss row must FAIL the closure.
+CHAINS. C2 gets a Fermi chain (two approaching finite-mass mirror faces, 300 bounce pairs): per bounce 1e-12 S, whole chain 1e-9 S, momentum
+  1e-9. C5 cycles get random W_max headroom and IR9 creep between crossings (W only falls, whole quanta; no cycle ends with higher E_pair).
+  C8 gets a fuel chain (60 cart cycles on a finite fuel store, T8): fuel drop = body heat + escaped J_T + A + H3 + cart kinetic change, 1e-9
+  S; with the fuel store empty every launch refused and the cart velocity unchanged.
+MUTATION TESTS (test file). Dropping the quadratic term of kin1 must fail C2, C3, C5, C8 and G2g; zero toll or zero grav_pe must fail C5;
+  a quench that leaves E_surg must fail C7; a crack that leaves 10 percent of the store must fail G2e; a transition without the pulse term
+  must fail C4. A check that passes with its mutant is vacuous.
+C6 T5 numbers: compared to the sheet's printed digits at the rule's literal 1e-3 relative. A miss is a Level 1 finding (sheet digits),
+  reported, never loosened.
