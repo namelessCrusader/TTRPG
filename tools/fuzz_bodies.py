@@ -66,6 +66,11 @@ from src.voxel.things import ThingsMixin               # noqa: E402
 
 TICKS = 300
 
+# NAMED REGRESSION SEEDS: worlds that once exposed a defect. --strict-fp always runs them.
+REGRESSION_SEEDS = {
+    92: "below 0 K: a falling hot cell left its skin behind (bodies.CARRIED_OPT lacked 'skin')",
+}
+
 
 def audit_on():
     """Make every World built from now on audit its bodies. `harvest.world`
@@ -282,10 +287,15 @@ def main():
     ap.add_argument("--seed0", type=int, default=0)
     ap.add_argument("--audit", action="store_true",
                     help="print what the claim adopted (E6, E7)")
+    ap.add_argument("--strict-fp", action="store_true",
+                    help="np.seterr(invalid='raise'): a NaN made by a bad operand (a surface below "
+                         "0 K) is a failure, counted as fp_error; REGRESSION_SEEDS always run")
     ap.add_argument("--others", default=None,
                     help="with --audit: write every 'other' case here, as "
                          "JSON lines")
     args = ap.parse_args()
+    if args.strict_fp:
+        np.seterr(invalid="raise")
     audit = None
     if args.audit:
         audit_on()
@@ -293,12 +303,24 @@ def main():
 
     t0 = time.time()
     totals = {"shared_voxel": 0, "not_one_lump": 0, "nan": 0, "stuck_aloft": 0,
-              "claims_dead": 0, "oversized": 0}
+              "claims_dead": 0, "oversized": 0, "fp_error": 0}
     worst_drift = 0.0
     worlds_with = dict.fromkeys(totals, 0)
-    for i in range(args.worlds):
-        seed = args.seed0 + i
-        bugs = run_one(seed, args.ticks, audit)
+    seeds = [args.seed0 + i for i in range(args.worlds)]
+    if args.strict_fp:
+        seeds += [r for r in REGRESSION_SEEDS if r not in seeds]
+    for seed in seeds:
+        if seed in REGRESSION_SEEDS and args.strict_fp:
+            print(f"  seed {seed}: regression case ({REGRESSION_SEEDS[seed]})", flush=True)
+        try:
+            bugs = run_one(seed, args.ticks, audit)
+        except FloatingPointError as e:
+            import traceback
+            print(f"  seed {seed}: FP ERROR {e}", flush=True)
+            traceback.print_exc(limit=-4)
+            totals["fp_error"] += 1
+            worlds_with["fp_error"] += 1
+            continue
         if bugs.get("audit"):
             print(f"  seed {seed}: " + ", ".join(
                 f"{k} {c} cells/{pt} ticks from t{first}"
@@ -308,6 +330,8 @@ def main():
             print(f"  seed {seed}: {name} in pieces from t{t}: {sizes} "
                   f"({n} of the {built} he was built as)", flush=True)
         for k in totals:
+            if k == "fp_error":
+                continue
             totals[k] += bugs[k]
             if bugs[k]:
                 worlds_with[k] += 1
@@ -315,11 +339,11 @@ def main():
             worst_drift = max(worst_drift, bugs["mass_drift"])
     dt = time.time() - t0
 
-    print(f"{args.worlds} worlds, {args.ticks} ticks each, in {dt:.1f} s "
-          f"({dt / args.worlds:.2f} s/world)")
+    print(f"{len(seeds)} worlds, {args.ticks} ticks each, in {dt:.1f} s "
+          f"({dt / len(seeds):.2f} s/world)")
     for k in totals:
         print(f"  {k}: {totals[k]} ticks over {worlds_with[k]} of "
-              f"{args.worlds} worlds")
+              f"{len(seeds)} worlds")
     print(f"  worst mass drift (no-burn worlds): {worst_drift:.3f} g")
     if audit is None:
         return

@@ -34,7 +34,7 @@ BASE19_AS_BODY = ("mats", "masses", "Es", "fls", "fvols", "fpots", "edges", "fal
                   "rubbles", "eids")
 OPT_DTYPES = {"scomp": np.uint32, "fcomp": np.uint32, "dmg": np.float32,
               "bzone": np.uint16, "ice_g": np.float32, "wood_sp": np.uint8, "wood_grain": np.uint8,
-              "wood_bound": np.float32}
+              "wood_bound": np.float32, "skin": np.float32}
 
 
 # ── the base19 functions, verbatim: the REFERENCE ────────────────────────────
@@ -158,8 +158,8 @@ def test_CARRIED_and_AS_BODY_are_exactly_base19_and_the_optional_list_is_the_pla
     assert CARRIED_OPT == (("scomp", "scomps"), ("fcomp", "fcomps"), ("dmg", "dmgs"),
                            ("bzone", "bzones"), ("ice_g", "ice_gs"),
                            ("wood_sp", "wood_sps"), ("wood_grain", "wood_grains"),
-                           ("wood_bound", "wood_bounds"))
-    assert OPT_BODY == ("scomps", "fcomps", "dmgs", "bzones", "ice_gs", "wood_sps", "wood_grains", "wood_bounds")
+                           ("wood_bound", "wood_bounds"), ("skin", "skins"))
+    assert OPT_BODY == ("scomps", "fcomps", "dmgs", "bzones", "ice_gs", "wood_sps", "wood_grains", "wood_bounds", "skins")
     assert not set(f for f, _ in CARRIED_OPT) & set(CARRIED), "an optional field is not carried"
     assert not set(OPT_BODY) & set(AS_BODY)
 
@@ -302,10 +302,10 @@ def test_a_lift_in_a_world_with_one_array_leaves_the_others_alone():
     put = with_optional(w, idx, 6, ["dmg"])
     got = w._lift(idx)
     assert set(got.opt) == {"dmg"}
-    for f in ("scomp", "fcomp", "bzone", "ice_g"):
+    for f in ("scomp", "fcomp", "bzone", "ice_g", "skin"):
         assert getattr(w, f, None) is None
     b = w._as_body(got)
-    assert "dmgs" in b and not {"scomps", "fcomps", "bzones", "ice_gs"} & set(b)
+    assert "dmgs" in b and not {"scomps", "fcomps", "bzones", "ice_gs", "skins"} & set(b)
     assert np.array_equal(b["dmgs"], put["dmg"])
 
 
@@ -523,3 +523,35 @@ def test_a_release_splits_the_optional_rows_with_the_rest():
 def test_the_per_cell_list_names_the_optional_keys():
     assert set(OPT_BODY) <= set(bodies.BodiesMixin._PERCELL)
     assert bodies.BodiesMixin._PERCELL == ("cells",) + AS_BODY + OPT_BODY + ("segof",)
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# 5. the skin (surface excess, K) rides with the matter (wave 16, below-0 K fix)
+# ═════════════════════════════════════════════════════════════════════════════
+def test_skin_is_lazy_and_float32_and_round_trips_through_lift_and_put():
+    w, idx = scattered(40)
+    assert getattr(w, "skin", None) is None, "absent until made"
+    assert "skin" not in w._lift(tuple(a[:1] for a in idx)).opt
+    put = with_optional(w, idx, 40, ["skin"])
+    assert put["skin"].dtype == np.float32 and w.skin.dtype == np.float32
+    dst = free_cells(w, idx)
+    got = w._lift(idx)
+    assert np.array_equal(got.opt["skin"], put["skin"]) and not w.skin.any()
+    w._put(dst, got)
+    assert np.array_equal(w.skin[dst], put["skin"])
+
+
+def test_a_free_body_lands_with_its_skin():
+    w = floor_world(30, 14, 20)
+    cells, idx = _block(w)
+    put = with_optional(w, idx, 41, ["skin"])
+    b = w._launch(cells, (1.0, 0.0, 2.0))
+    assert "skins" in b and not w.skin.any()
+    for _ in range(400):
+        w._law_bodies()
+        if not w.bodies:
+            break
+    assert not w.bodies
+    landed = tuple(np.argwhere(w.mat == IRON).T)
+    assert sorted(w.skin[landed].tolist()) == sorted(put["skin"].tolist())
+    assert np.count_nonzero(w.skin) == len(cells)

@@ -48,7 +48,12 @@ assert AIR == 0 and NOFLUID == 0, "an empty cell is all zeros (`_lift`)"
 CARRIED_OPT = (("scomp", "scomps"), ("fcomp", "fcomps"), ("dmg", "dmgs"),
                ("bzone", "bzones"), ("ice_g", "ice_gs"),
                ("wood_sp", "wood_sps"), ("wood_grain", "wood_grains"),
-               ("wood_bound", "wood_bounds"))
+               ("wood_bound", "wood_bounds"),
+               # the SURFACE EXCESS (K above the cell mean, heat._skin_field) is a property of
+               # the matter at the surface, so it falls, flies and lands with it. Left behind,
+               # a hot cell's large negative excess sat under cooler arriving matter and the
+               # surface read AMBIENT + E/C + skin went below 0 K (fuzz seed 92, tick 4).
+               ("skin", "skins"))
 # the body keys of those fields, in order
 OPT_BODY = tuple(k for _, k in CARRIED_OPT)
 
