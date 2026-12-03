@@ -1954,6 +1954,7 @@ records:
   rederived_under_FQ1: 'n/a'
   history:
   - '2026-12-02: owner with the reviewer (references/mark_1_reply_12.md); replaces the first recommendation (e_1 about 3.7e4 J/kg, which rested on the tonne-ore edge); the reviewer''s polycrystal argument corrected (Stoner and Wohlfarth 1948: random grains keep about half their remanence)'
+  - '2026-12-02 (library, Library responses/2026-12-02-mark1-magic-window-inputs.md): random-grain remanence 0.5 is the ideal Stoner-Wohlfarth ceiling; measured Mrs/Ms is median 0.24 in basalts and 0.10-0.26 in lodestones. Lightning saturates magnetite only within 6-16 cm of a 30-80 kA path (detectable remanence to 5-10 m), and one deposit gets 0.1-1 strikes a year (5 only on a prominent summit), so the natural-accumulation table is a loose upper bound, 5-50 times lower. Main session: the bolt''s magic field is about eps_x times the ordinary field (1e-4 x 0.06-1 T), far below the gem-class B_c0 of 4,800 T, so lightning cannot passively write a gem-class store at all; lodestones are the anchor for ordinary magnetism only. C146 holds with more margin.'
   label:
   - A2
   - A3
@@ -1989,7 +1990,7 @@ records:
   - Q12
   - O1
   - CONST2
-  status: settled
+  status: needs-recheck
   entrenchment: 3
   decides: []
   discriminates: 'about 10 s gives an empty window and about 30 s a margin of 1.6 (below G6); 60 s is the only option with margin 2 or more'
@@ -1998,6 +1999,7 @@ records:
   rederived_under_FQ1: 'n/a'
   history:
   - '2026-12-02: owner chose (c) after the main session showed (b) fails the G6 margin and O1 already puts bursts in gems'
+  - '2026-12-02 (library, Library responses/2026-12-02-mark1-magic-window-inputs.md): P_peak 2.5 kW is a peak of a few seconds; fuel power over about 60 s is about 2.0 kW trained (31 W/kg over 49 s) and 1.5 kW fit. The A3 lower edge moves from 0.20 to 0.25-0.33, so the 0.45 pick keeps a margin of only 1.35-1.8 (below G6''s 2). Reopened for the owner. Also c_body 3.0 kJ/(kg K), Q_body_max about 0.7 MJ (core to 40 C), A3 upper 0.9992.'
   label:
   - A3
   - Q12
@@ -2017,6 +2019,7 @@ records:
   rederived_under_FQ1: 'n/a'
   history:
   - '2026-12-02: owner with the reviewer, option (d); main session: the gem reaches about its melting point (latent heat, c rising); in water the quench-film law gives film boiling, not a steam explosion (that needs molten fine fragmentation); the gas-flow pop waits for the gas-flow law to be on'
+  - '2026-12-02 (library, Library responses/2026-12-02-mark1-magic-window-inputs.md): shards driven by stored elastic energy at fracture fly only 1-2 m/s for thermally shocked glass or quartz and under 1 m/s for rock (no measured fraction exists; impact analogues give 2-18 percent); throws of 10 m/s or more need a gas driver (steam from inclusions or pores). The earlier tens of m/s (reviewer 20-60 m/s, main session 100-200 m/s) are withdrawn.'
   label:
   - A12
   - C150
