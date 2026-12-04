@@ -2,19 +2,34 @@
 import weakref
 
 import numpy as np
-from .kernels import HAVE_NUMBA, _diff4
+from .kernels import HAVE_NUMBA
 from .window import box_volume
 from . import lazyaudit as _audit
 from . import matterchange as _MC
 from . import lazymemo as _memo
-from .lazykernels import any_nz, nz_box, same4
+from .lazykernels import any_nz, nz_box
+from . import bricks as _BR
 from .materials import (AIR, AIR_C, AMBIENT, FLUID, MISCIBLE, NOFLUID, OIL, SOLID, _CSOLID_ARR, _DENS_ARR, _FC_ARR, _FDENS_ARR, _REACTIVE)
 
 
-# world -> (the `_cap_key` they were made for, heat capacity, porosity): the
-# derived fields `_matter_moved` kept up cell by cell. Outside the world, so
+# world -> what `_matter_refresh` keeps: the derived fields (heat capacity, porosity) brought up to date
+# brick by brick, and what it looked at last (versions, hashes). Outside the world, so
 # its state (`_cap`, `_por`, None until asked for) is just what it always was.
 _KEPT = weakref.WeakKeyDictionary()
+
+
+class _Kept:
+    """`cap` and `por`: the derived fields for the matter as of the last look, or None (`valid` False: not made
+    for it). `arrs`: the four arrays that look was at (a rebind of one is a change of all)."""
+    __slots__ = ("cap", "por", "valid", "arrs")
+
+
+class _Seen:
+    """What the last look of `_matter_refresh` saw, small enough to ride in a snapshot (a world's `_cap_key`,
+    which used to hold four whole copies of the matter arrays): `chk` the hash of each brick, `seen` the brick
+    versions, `epoch` the matter counter, all as of that look. A snapshot copies it and a restore puts it back,
+    so a world restored to a moment is judged against what that moment last saw, as it always was."""
+    __slots__ = ("chk", "seen", "epoch")
 
 
 # Below this, the cells of fuel catch no flame: even a fuel with the lowest
@@ -59,8 +74,8 @@ class FieldsMixin:
         """Field `n` (1 heat capacity, 2 porosity) as `_matter_moved` kept it
         up for the matter there is now, or None."""
         kept = _KEPT.get(self)
-        if kept is not None and kept[0] is self._cap_key:
-            return kept[n]
+        if kept is not None and kept.valid:
+            return kept.cap if n == 1 else kept.por
         return None
 
     def _cap_of(self, mat, smass, fl, fvol, scomp=None, fcomp=None):
@@ -126,125 +141,168 @@ class FieldsMixin:
 
     def _matter_moved(self):
         """Has any matter changed since the derived fields were last built? The
-        question of `_matter_scan`, answered at once when it can be.
+        question of `_matter_refresh`, answered at once when it can be.
 
         THE MEMO OF THE LAZY LAWS (wave 15, S4-3b; `lazy_exact`, lazylaws.py).
-        The scan compares four whole arrays (about 1.2 ms at 1.6 M voxels) and
-        the laws ask it ten times a tick. In a tick of a lazy world, once a
-        scan has said the kept copy is the matter, the answer stays "no" until a
-        law that can write matter has run (`lazymemo`): the laws that cannot
-        (conduction, buoyancy, the air) leave it standing, every other one
-        switches it off while it runs and ends it. A "no" from the memo is
-        exactly what the scan would have said: the audit mode (MARK1_AUDIT_LAZY=1)
-        runs the scan beside every memo answer and raises when they differ."""
+        In a tick of a lazy world, once a refresh has said the kept copy is the
+        matter, the answer stays "no" until a law that can write matter has run
+        (`lazymemo`): the laws that cannot (conduction, buoyancy, the air) leave
+        it standing, every other one switches it off while it runs and ends it.
+        A "no" from the memo is exactly what the refresh would have said: the
+        audit mode (MARK1_AUDIT_LAZY=1) runs the full compare beside every memo answer
+        and raises when they differ."""
         st = _memo.get(self)
         if st is None or not st.live:
-            return self._matter_scan()
+            return self._matter_refresh()
         if st.mm == 2 and not self.mixes_live:
             if _audit.enabled():
                 _audit.check("matter_moved", False, self._matter_differs)
             return False
-        moved = self._matter_scan()
+        moved = self._matter_refresh()
         if st.mm == 1:
             st.mm = 2
         return moved
 
-    def _same_as_key(self, k):
-        """Are the four arrays the kept copy `k`? `np.array_equal` four times, or
-        (a lazy world) one compiled pass over all four that stops at the first
-        difference: the same answer with no temporaries (audited)."""
-        if (getattr(self, "lazy_exact", False) and HAVE_NUMBA
-                and all(a.shape == b.shape and a.dtype == b.dtype and a.flags.c_contiguous
-                        and b.flags.c_contiguous for a, b in zip(k, (self.mat, self.smass, self.fl, self.fvol)))):
-            now = (self.mat, self.smass, self.fl, self.fvol)
-            same = bool(same4(now[0].reshape(-1), k[0].reshape(-1), now[1].reshape(-1), k[1].reshape(-1),
-                              now[2].reshape(-1), k[2].reshape(-1), now[3].reshape(-1), k[3].reshape(-1)))
-            return _audit.check("matter_same", same, lambda: self._same_as_key_np(k))
-        return self._same_as_key_np(k)
+    def _matter_arrays(self):
+        return (self.mat, self.smass, self.fl, self.fvol)
 
-    def _same_as_key_np(self, k):
-        return (np.array_equal(k[0], self.mat) and np.array_equal(k[1], self.smass)
-                and np.array_equal(k[2], self.fl) and np.array_equal(k[3], self.fvol))
+    def _matter_hash_all(self):
+        """The hash of every brick (a grid of uint64), for the matter now."""
+        b = _BR.state(self)
+        g = np.indices(b.grid).reshape(3, -1).T
+        return _BR.hash_bricks(self._matter_arrays(), g).reshape(b.grid)
 
     def _matter_differs(self):
-        """Would `_matter_scan` find matter that moved? Asks and changes
-        nothing (the audit's full answer)."""
-        k = self._cap_key
-        if k is None:
+        """Would `_matter_refresh` find matter that moved? Asks and changes
+        nothing: the whole-lattice answer, which is the audit's definition."""
+        k = _KEPT.get(self)
+        sn = self._cap_key if isinstance(self._cap_key, _Seen) else None
+        if k is None or sn is None or not self._matter_same_arrays(k):
             return True
         if self.mixes_live:
             mk = self.__dict__.get("_mix_key")
             if not (mk is not None and np.array_equal(mk[0], self.scomp)
                     and np.array_equal(mk[1], self.fcomp)):
                 return True
-        return not (np.array_equal(k[0], self.mat) and np.array_equal(k[1], self.smass)
-                    and np.array_equal(k[2], self.fl) and np.array_equal(k[3], self.fvol))
+        return not np.array_equal(self._matter_hash_all(), sn.chk)
 
-    def _matter_scan(self):
+    def _matter_same_arrays(self, k):
+        return len(k.arrs) == 4 and all(a is b for a, b in zip(k.arrs, self._matter_arrays()))
+
+    def _matter_refresh(self):
         """Has any matter changed since the derived fields were last built? If
         it has, throw them away and remember the new state.
 
-        One comparison serves both heat capacity and porosity, because both are
-        made of the same four fields — so the price of checking is paid once
-        however many derived fields come to depend on it.
+        WHERE THE WRITERS SAID (bricks, perf-seams design slice 3). Every writer of
+        mat, smass, fl or fvol reports the cells it touched (`bricks.touch*`: the
+        matter gate, the fluid laws, the burn, ...), and this looks only at the
+        bricks whose version moved. Their cells are hashed and compared with the
+        hash from the last look: a brick that was reported but holds the very same
+        cells (a writer's box is allowed to be bigger than its change) is not a
+        change, as the whole-lattice compare this replaces did not call it one.
+        Bricks decide WHERE to look; nothing here sums over bricks.
 
         ONLY WHERE IT MOVED (`sleep_regions`). A fire eats a little wood every
         tick, and that threw both fields away and built them again for the
         whole world, a dozen passes over it for a few hundred cells. Each
         cell's capacity and porosity are made of its own four fields alone, so
-        the cells that changed are worked out again (`_cap_of`, `_por_of`) and
+        the bricks that changed are worked out again (`_cap_of`, `_por_of`) and
         every other cell keeps what it had, which is what a full build would
         give it: the same bits. They are kept beside the world (`_KEPT`) and
         handed out when asked for, as NEW arrays, as a full build would be, so
         whoever still holds the old one keeps the old state, and
-        `_surface_geometry` still sees a change by identity."""
-        k = self._cap_key
-        now = (self.mat, self.smass, self.fl, self.fvol)
-        # A MIX CHANGES WHAT A CELL HOLDS WITHOUT CHANGING THESE FOUR (T1): a
-        # convert() moves grams between forms and leaves mat, smass, fl and
-        # fvol where they were. So a world with mixes keeps a fifth and a
-        # sixth copy beside the key (`_mix_key`), and a change in either throws
-        # the fields away. `_cap_key` itself stays four arrays: it is hashed.
+        `_surface_geometry` still sees a change by identity.
+
+        A MIX CHANGES WHAT A CELL HOLDS WITHOUT CHANGING THESE FOUR (T1): a
+        convert() moves grams between forms and leaves mat, smass, fl and
+        fvol where they were. So a world with mixes keeps a copy of scomp and
+        fcomp beside (`_mix_key`, which a golden holds), and a change in either
+        throws the fields away, as it always did."""
+        k = _KEPT.get(self)
+        b = _BR.state(self)
         mix_same = True
         if self.mixes_live:
             mk = self.__dict__.get("_mix_key")
             mix_same = (mk is not None and np.array_equal(mk[0], self.scomp)
                         and np.array_equal(mk[1], self.fcomp))
-        if mix_same and k is not None and self._same_as_key(k):
+        sn = self._cap_key if isinstance(self._cap_key, _Seen) else None
+        fresh = sn is None or sn.chk.shape != b.grid
+        if not fresh and k is None:                      # (a snapshot restored into another world)
+            k = _KEPT[self] = _Kept()
+            k.cap = k.por = None
+            k.valid = False
+            k.arrs = ()
+        ep = b.epoch["matter"]
+        if not fresh and not self._matter_same_arrays(k):
+            # AN ARRAY WAS REBOUND (a restore, a rewind): the compare this replaces looked at the values, so
+            # arrays holding what the last look saw are no change, whoever holds them. What was derived from
+            # the matter of the world before is not kept: it is made again when asked for (the same bits).
+            if mix_same and np.array_equal(self._matter_hash_all(), sn.chk):
+                k.arrs = self._matter_arrays()
+                k.cap = k.por = None
+                k.valid = False
+                sn.seen = b.ver["matter"].copy()
+                sn.epoch = ep
+            else:
+                fresh = True
+        if not fresh and mix_same and sn.epoch == ep:
+            if self.lazy_exact and _audit.enabled():
+                _audit.check("matter_bricks", False, self._matter_differs)
             return False
-        if (k is not None and not self.mixes_live
+        changed = None
+        if not fresh:
+            seen = b.ver["matter"]
+            # (a world with mixes is looked at whole: the mix tables write cells through arrays handed to
+            # them, which no writer of this lane reports; it was a whole-lattice compare before and stays one)
+            todo = np.argwhere(seen != sn.seen) if not self.mixes_live else np.argwhere(seen > 0)
+            sn.seen = seen.copy()
+            sn.epoch = ep
+            if len(todo):
+                h = _BR.hash_bricks(self._matter_arrays(), todo)
+                diff = h != sn.chk[tuple(todo.T)]
+                if diff.any():
+                    changed = todo[diff]
+                    sn.chk[tuple(changed.T)] = h[diff]
+            if changed is None and mix_same:
+                if self.lazy_exact and _audit.enabled():
+                    _audit.check("matter_bricks", False, self._matter_differs)
+                return False
+        if (changed is not None and not self.mixes_live and mix_same
                 and self.fused and HAVE_NUMBA and self._sleeps()
-                and all(a.shape == b.shape and a.dtype == b.dtype
-                        for a, b in zip(k, now))):
-            flat = [np.ascontiguousarray(a).reshape(-1) for a in now]
-            out = np.empty(max(flat[0].size // 8, 1), np.int64)
-            n = _diff4(*flat, *(a.reshape(-1) for a in k), out)
-            if n > 0:                            # a few cells: just those
-                i = out[:n]
-                cells = [b[i] for b in flat]
-                cap = self._cap if self._cap is not None else self._kept(1)
-                por = self._por if self._por is not None else self._kept(2)
+                and len(changed) * 8 <= b.n):
+            cap = self._cap if self._cap is not None else self._kept(1)
+            por = self._por if self._por is not None else self._kept(2)
+            if cap is not None:
+                cap = cap.copy()
+            if por is not None:
+                por = por.copy()
+            for bx, by, bz in changed:                  # a few bricks: just those
+                sl = (slice(bx * 16, bx * 16 + 16), slice(by * 16, by * 16 + 16), slice(bz * 16, bz * 16 + 16))
+                m, sm, fl, fv = (a[sl] for a in self._matter_arrays())
                 if cap is not None:
-                    cap = cap.copy()
-                    cap.reshape(-1)[i] = self._cap_of(*cells)
+                    cap[sl] = self._cap_of(m, sm, fl, fv)
                 if por is not None:
-                    por = por.copy()
-                    por.reshape(-1)[i] = self._por_of(cells[0], cells[1], cells[3])
-                self._cap = self._por = None
-                # THE KEPT COPIES ARE BROUGHT UP TO DATE CELL BY CELL, too: they
-                # are ours alone, so only the cells that changed are written
-                # (four copies of the lattice were a fifth of this law's
-                # cost). The tuple is a new object, because `_kept` knows
-                # which state a field was made for by its identity.
-                for a, kk in zip(cells, k):
-                    kk.reshape(-1)[i] = a
-                self._cap_key = tuple(k)
-                _KEPT[self] = (self._cap_key, cap, por)
-                self._matter_gen = getattr(self, "_matter_gen", 0) + 1
-                return True
+                    por[sl] = self._por_of(m, sm, fv)
+            self._cap = self._por = None
+            # a new object each time, because `_kept` knows which state a field was made for by
+            # `valid` and the arrays it holds: they are ours alone, handed out only as copies
+            k.cap, k.por, k.valid = cap, por, True
+            self._matter_gen = getattr(self, "_matter_gen", 0) + 1
+            if self.lazy_exact and _audit.enabled():
+                _audit.check("matter_bricks", False, self._matter_differs)
+            return True
         self._cap = self._por = None
-        self._cap_key = (self.mat.copy(), self.smass.copy(),
-                         self.fl.copy(), self.fvol.copy())
+        if fresh:
+            k = _KEPT[self] = _Kept()
+            sn = self._cap_key = _Seen()
+            sn.chk = self._matter_hash_all()
+            sn.seen = b.ver["matter"].copy()
+            sn.epoch = ep
+        elif changed is None:                    # only a mix moved: the bricks hold what they held
+            pass
+        k.cap = k.por = None
+        k.valid = False
+        k.arrs = self._matter_arrays()
         if self.mixes_live:
             self._mix_key = (self.scomp.copy(), self.fcomp.copy())
         # AND A GENERATION, because this RESETS as it answers: whoever asks
@@ -253,6 +311,8 @@ class FieldsMixin:
         # "has matter moved since I last looked" has to compare a stamp rather
         # than ask, or it goes stale exactly when a second caller appears.
         self._matter_gen = getattr(self, "_matter_gen", 0) + 1
+        if self.lazy_exact and _audit.enabled():
+            _audit.check("matter_bricks", False, self._matter_differs)
         return True
 
     @property
@@ -491,6 +551,7 @@ class FieldsMixin:
             _MC.matter_change(self, idx, mat=new_mat, book_mass=False, cause="changes kind")
             return
         self.mixes.set_mat(self.mat, self.scomp, self.smass, idx, new_mat)
+        _BR.touch_index(self, "matter", idx)
 
     def set_solid(self, idx, rows):
         """Write the solid mix of the cells `idx` (an int row or an array),
@@ -509,6 +570,7 @@ class FieldsMixin:
         view = self._view_of(self.mixes.mat_view, "prev_mat", rows, cur)
         self.scomp[idx] = rows
         self.mat[idx] = np.where(rows == 0, cur, view)
+        _BR.touch_index(self, "matter", idx)
         if rows.any():
             self.mixes_live = True
 
@@ -526,6 +588,7 @@ class FieldsMixin:
         view = self._view_of(self.mixes.fl_view, "prev_fl", rows, cur)
         self.fcomp[idx] = rows
         self.fl[idx] = np.where(rows == 0, cur, view)
+        _BR.touch_index(self, "matter", idx)
         if rows.any():
             self.mixes_live = True
 
@@ -677,6 +740,7 @@ class FieldsMixin:
             self.fl[dst] = int(T.fl_view(np.array([row]), prev_fl=prev)[0])
             self.mixes_live = True
         self.fvol[dst] = v32
+        _BR.touch_index(self, "matter", dst)
 
     @staticmethod
     def _mix(f_in, f_at):

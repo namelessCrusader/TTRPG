@@ -34,6 +34,7 @@ import numpy as np
 
 from . import matedge as ME
 from .materials import AIR, FLESH, MATREC
+from . import bricks as _BR
 
 MU_FLANK = 0.4
 MAX_CHUNKS = 4
@@ -189,6 +190,7 @@ def _deposit(w, b, i, struck, n, holder):
         b["Es"][i] -= dE
         w.mat[c] = int(b["mats"][i])
         w.smass[c] = ME.FILING_CHUNK_G
+        _BR.touch_index(w, "matter", c)
         w.E[c] += dE
         w.rubble[c] = True
         w.edge[c] = 0.0

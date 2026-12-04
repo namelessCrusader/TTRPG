@@ -290,10 +290,15 @@ def main():
     ap.add_argument("--strict-fp", action="store_true",
                     help="np.seterr(invalid='raise'): a NaN made by a bad operand (a surface below "
                          "0 K) is a failure, counted as fp_error; REGRESSION_SEEDS always run")
+    ap.add_argument("--lazy-audit", action="store_true",
+                    help="MARK1_AUDIT_LAZY=1: every lazy answer (the matter bricks among them) is also made "
+                         "the full way, and a LazyMismatch is a failure, counted as lazy_mismatch")
     ap.add_argument("--others", default=None,
                     help="with --audit: write every 'other' case here, as "
                          "JSON lines")
     args = ap.parse_args()
+    if args.lazy_audit:
+        os.environ["MARK1_AUDIT_LAZY"] = "1"
     if args.strict_fp:
         np.seterr(invalid="raise")
     audit = None
@@ -303,7 +308,7 @@ def main():
 
     t0 = time.time()
     totals = {"shared_voxel": 0, "not_one_lump": 0, "nan": 0, "stuck_aloft": 0,
-              "claims_dead": 0, "oversized": 0, "fp_error": 0}
+              "claims_dead": 0, "oversized": 0, "fp_error": 0, "lazy_mismatch": 0}
     worst_drift = 0.0
     worlds_with = dict.fromkeys(totals, 0)
     seeds = [args.seed0 + i for i in range(args.worlds)]
@@ -321,6 +326,15 @@ def main():
             totals["fp_error"] += 1
             worlds_with["fp_error"] += 1
             continue
+        except AssertionError as e:                  # (a LazyMismatch is an AssertionError)
+            if type(e).__name__ != "LazyMismatch":
+                raise
+            import traceback
+            print(f"  seed {seed}: LAZY MISMATCH {e}", flush=True)
+            traceback.print_exc(limit=-6)
+            totals["lazy_mismatch"] += 1
+            worlds_with["lazy_mismatch"] += 1
+            continue
         if bugs.get("audit"):
             print(f"  seed {seed}: " + ", ".join(
                 f"{k} {c} cells/{pt} ticks from t{first}"
@@ -330,7 +344,7 @@ def main():
             print(f"  seed {seed}: {name} in pieces from t{t}: {sizes} "
                   f"({n} of the {built} he was built as)", flush=True)
         for k in totals:
-            if k == "fp_error":
+            if k in ("fp_error", "lazy_mismatch"):
                 continue
             totals[k] += bugs[k]
             if bugs[k]:

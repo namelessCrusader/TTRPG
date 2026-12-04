@@ -10,6 +10,7 @@ from the surface law, the boil, the saturation adjustment and the ice law.
 """
 from .materials import AIR, AMBIENT, IRON, STONE, WATER, WOOD
 from .wetworld import WetWorld
+from . import bricks as _BR
 
 
 def _pot(w, x0=8, y0=8, n=5, h=4):
@@ -66,6 +67,7 @@ def wet_log(rh=0.5, moisture=0.30):
     sm = w.smass[5:9, 5:9, 1:5]
     w.fl[5:9, 5:9, 1:5] = WATER
     w.fvol[5:9, 5:9, 1:5] = sm * moisture
+    _BR.touch_all(w, "matter")          # bricks: a raw scene write
     w.enable_wet(rh=rh)
     return w
 

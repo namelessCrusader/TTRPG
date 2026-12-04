@@ -27,6 +27,7 @@ so `bound_enthalpy_J()` + total_energy() is conserved by these laws.
 import numpy as np
 
 from .materials import AIR, AMBIENT, BOIL, NOFLUID, TICK_S, WATER, WOOD
+from . import bricks as _BR
 
 EVERY = 40                      # ticks between applications (1 s)
 FSP = 0.30                      # g/g, fibre saturation point at room temperature. Wood Handbook ch.4
@@ -248,6 +249,7 @@ class WoodWaterMixin:
             if dB.any():
                 u1, u2 = B / np.maximum(m, 1e-12), (B + dB) / np.maximum(m, 1e-12)
                 self.fvol[idx] = np.maximum(self.fvol[idx] - (dB / D_W).astype(self.fvol.dtype), 0.0)
+                _BR.touch_index(self, "matter", idx)
                 gone = self.fvol[idx] <= 0
                 if gone.any():
                     g_ = tuple(a[gone] for a in idx)

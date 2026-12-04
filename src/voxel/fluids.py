@@ -6,6 +6,7 @@ import numpy as np
 from .kernels import HAVE_NUMBA, njit
 from .woodwater import WoodWaterMixin
 from . import matterchange as _MC
+from . import bricks as _BR
 from .materials import (ACID, AIR, AMBIENT, BLOOD, BOIL, CHAR, FLUID, GRAVITY, MIRON, MLEAD, MTIN, NMAT, NMAT_PAD,
                         NOFLUID, OIL, REACTIONS, ROPE, SOLID, TICK_S, WATER, WEAK_ACID, WOOD, _CSOLID_ARR, _FDENS_ARR,
                         _FLIDS, _MIXHEAT, _RATE_PTS, _REACTIVE, _SKIN_DEPTH_ARR, MISCIBLE)
@@ -516,6 +517,7 @@ def _head(nx, ny, nz, mat, fl, fvol, fpot, E, smass, cap, cab32, ids, idxmap, tb
     sx, sy = ny * nz, nz
     cap32_half = _F(cap - 0.5)
     N = mat.size
+    lo_t, hi_t = N, -1                   # the flat cells a move wrote (bricks: what to report)
     nw = 0
     for i in range(N):
         if fvol[i] > 1.0 and mat[i] == AIR:
@@ -655,10 +657,13 @@ def _head(nx, ny, nz, mat, fl, fvol, fpot, E, smass, cap, cab32, ids, idxmap, tb
                     if amount > 0.5:
                         _move(gi, ti, amount, False, fl, fvol, fpot, E, smass, mat,
                               _F(cap), cab32, tb)
+                        lo_t = min(lo_t, gi, ti)
+                        hi_t = max(hi_t, gi, ti)
             for s in range(nc):
                 colslot[cx[s] * ny + cy[s]] = -1
         for j in range(m):
             idxmap[cells[j]] = -1
+    return lo_t, hi_t
 
 
 _KEEP = weakref.WeakKeyDictionary()          # per world: the wet list and its order
@@ -898,6 +903,8 @@ class FluidsMixin(WoodWaterMixin):
         self.fl[dst] = f_out
         self.fvol[dst] += ml
         self.E[dst] += dE
+        _BR.touch_index(self, "matter", src)
+        _BR.touch_index(self, "matter", dst)
 
     def _move_mixed(self, src, dst, ml):
         """`_move_fluid` for a hand-over where either side is a mix (T1 4.7).
@@ -952,6 +959,8 @@ class FluidsMixin(WoodWaterMixin):
                 T.book("f32", ent.species, ent.frac * ((old_s - got) - float(v)) * rho_s)
         self.E[src] -= dE
         self.E[dst] += dE
+        _BR.touch_index(self, "matter", src)
+        _BR.touch_index(self, "matter", dst)
 
     @staticmethod
     def _dilution_heat(f, v1, p1, v2, p2, p):
@@ -1007,6 +1016,7 @@ class FluidsMixin(WoodWaterMixin):
                             fo, old, p_at, add, d[8], float(self.fpot[x, y, zz]))
                     self.fl[x, y, zz] = fo
                     self.fvol[x, y, zz] += add
+                    _BR.touch_index(self, "matter", (x, y, zz))
                     d[6] -= add
             if d[6] > 0.5:                               # remainder keeps falling
                 d[0], d[1], d[2] = x, y, min(zz + 1, nz - 1)
@@ -1042,6 +1052,7 @@ class FluidsMixin(WoodWaterMixin):
                     self.E[at] += self._dilution_heat(fo, old, p_at, add, d[8], float(self.fpot[at]))
                 self.fl[at] = fo
                 self.fvol[at] += add
+                _BR.touch_index(self, "matter", at)
                 d[6] -= add
         elif self.mat[at] == AIR and fo is not None:
             old = float(self.fvol[at])
@@ -1078,8 +1089,10 @@ class FluidsMixin(WoodWaterMixin):
             nx, ny, nz = self.shape
             mat, fl, fvol, fpot, E, smass = (a.reshape(-1) for a in (
                 self.mat, self.fl, self.fvol, self.fpot, self.E, self.smass))
-            _head(nx, ny, nz, mat, fl, fvol, fpot, E, smass, self.cap,
-                  _F(self.c_airbase), ids, idxmap, _tb())
+            lo, hi = _head(nx, ny, nz, mat, fl, fvol, fpot, E, smass, self.cap,
+                           _F(self.c_airbase), ids, idxmap, _tb())
+            if hi >= 0:                          # bricks: the slabs of x the moves were in
+                _BR.touch(self, "matter", (lo // (ny * nz), hi // (ny * nz) + 1, 0, ny, 0, nz))
             return
         wet = flv = None
         if self._sleeps():
@@ -1163,6 +1176,7 @@ class FluidsMixin(WoodWaterMixin):
             _swap_layers(nx, ny, nz, mat, fl, fvol, fpot, E, tb)
             _sweep(cells, nx, ny, nz, mat, fl, fvol, fpot, E, smass, self.cap,
                    _F(self.c_airbase), film, ret, kdr, tol, tb)
+            self._touch_wet_box(cells)
         self._law_soak(cells)
 
     def _law_flow(self):
@@ -1196,6 +1210,7 @@ class FluidsMixin(WoodWaterMixin):
                         else (self.fl, self.fvol, self.E, self.fpot, self.fcomp)):
                 a, b = arr[box][up], arr[box][lo]
                 a[m], b[m] = b[m], a[m].copy()
+            _BR.touch_index(self, "matter", box)         # (the box the swaps were found in)
         nx, ny, nz = self.shape
         if active is None:
             active = np.argwhere(self.fvol > 0)
@@ -1262,6 +1277,15 @@ class FluidsMixin(WoodWaterMixin):
                     self._move_fluid((x, y, z), p, min(diff * visc / 4.0,
                                                        self.cap - self.fvol[p], give))
 
+    def _touch_wet_box(self, cells):
+        """Report to the bricks the cells a settling sweep over the wet `cells` can write: fluid moves only
+        from a listed cell to one beside it or below it, and a layer swap is between two listed cells, so the
+        box round the list grown by one cell is every cell it can touch."""
+        if len(cells):
+            lo = np.maximum(cells.min(axis=0) - 1, 0)
+            hi = cells.max(axis=0) + 2
+            _BR.touch(self, "matter", (lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]))
+
     def _sweep_mixed(self, cells, nx, ny, film, ret, tol32, kdr, tol):
         """The settling sweep for a world with mixes: compiled where no mixed liquid is near,
         Python (`_flow_cell`) for the cells that touch one. Same cells, same order, same
@@ -1280,6 +1304,7 @@ class FluidsMixin(WoodWaterMixin):
             x, y, z = cells[k]
             self._flow_cell(x, y, z, nx, ny, film, ret, tol32, kdr)
             k += 1
+        self._touch_wet_box(cells)
 
     def _law_soak(self, cells):
         """SORPTION: a porous solid drinks from a wet face. The water taken in
@@ -1379,6 +1404,8 @@ class FluidsMixin(WoodWaterMixin):
             fl[b] = f
             fvol[b] += ml32
             E[b] += dE
+            _BR.touch_cells(self, "matter", a)           # bricks: the cells it drew from and gave to
+            _BR.touch_cells(self, "matter", b)
 
     def skin_water(self):
         """ml of liquid held in the SKIN of each porous solid cell: the outer
@@ -1475,6 +1502,7 @@ class FluidsMixin(WoodWaterMixin):
                 dml = 0.2 * vol / len(room)              # an arcing crown parcel
                 if dml > 1.0:
                     self.fvol[x, y, z] -= dml
+                    _BR.touch_index(self, "matter", (x, y, z))
                     side = SPLASH_SIDE * TICK_S / (0.1 * self.scale)   # m/s -> cells/tick
                     up = SPLASH_UP * TICK_S / (0.1 * self.scale)
                     drop = [float(x + dx), float(y + dy), float(tz + 1),

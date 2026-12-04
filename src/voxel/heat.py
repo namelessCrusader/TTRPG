@@ -14,6 +14,7 @@ from .materials import (AIR, AIR_C, AMBIENT, ASH, BOIL, boil_shift, BURN_AREA, C
 from . import heatmix as _heatmix
 from . import matterchange as _MC
 from . import shapeclass as _shape
+from . import bricks as _BR
 
 
 def _to_gas(gas_heat, at):
@@ -2269,6 +2270,7 @@ class HeatMixin:
         self.E[at] -= dE.astype(np.float32)
         skin[at] -= (dE / Cs * Cb / C).astype(np.float32)
         self.fvol[at] -= ml
+        _BR.touch_index(self, "matter", at)
         self.p_add[at] += (ml * 0.1).astype(np.float32)
         dry = (self.fl == WATER) & (self.fvol <= 0.01)
         if ok is not None:
@@ -2276,6 +2278,7 @@ class HeatMixin:
         if dry.any():
             self.fl[dry] = NOFLUID
             self.fvol[dry] = 0.0
+            _BR.touch_index(self, "matter", dry)
             self.fpot[dry] = 0.0
 
     def _burn_cells(self):
@@ -2489,6 +2492,7 @@ class HeatMixin:
                 chd[w] += (dm / (dens * 1000.0 * np.maximum(area, 1e-9))   # inward as the
                            / (1.0 - CHAR_YIELD)).astype(np.float32)        # fuel is lost
             self.smass[w] -= dm
+            _BR.touch_index(self, "matter", w)
             self.E[w] += to_skin.astype(np.float32)
             skin[w] += np.where(has[w], to_skin * (1.0 / Cnode[w] - 1.0 / C[w]),
                                 0.0).astype(np.float32)
@@ -2582,6 +2586,7 @@ class HeatMixin:
                 t_flame = tm if t_flame is None else max(t_flame, tm)
             burnt[o] = (dg * heat).astype(np.float32)
             self.fvol[o] -= (dg + vap) / dens
+            _BR.touch_index(self, "matter", o)
             self.E[o] += (to_skin - sens).astype(np.float32)
             skin[o] += np.where(has[o], (to_skin - sens) * (1.0 / Cnode[o] - 1.0 / C[o]),
                                 0.0).astype(np.float32)
@@ -2596,6 +2601,7 @@ class HeatMixin:
                 out &= ok_f
             self.fl[out] = NOFLUID
             self.fvol[out] = 0.0
+            _BR.touch_index(self, "matter", out)
         self._flame_T = t_flame if t_flame is not None else _T_FREE
         self._blasts = []
         _FIRES[self] = (self.tick, None)

@@ -6,6 +6,7 @@ books every joule and gram. The mutation each test catches is named in the test.
 import numpy as np
 import pytest
 
+from src.voxel import bricks as _BR
 from src.voxel import matterchange as MC
 from src.voxel import sim
 from src.voxel.materials import AIR, AMBIENT, IRON, STONE, WATER, WOOD
@@ -45,6 +46,7 @@ def test_cold_stone_that_goes_away_stays_cold_and_the_books_close():
     w2.fill(2, 5, 2, 5, 1, 2, STONE)
     _heat(w2, (slice(2, 5), slice(2, 5), slice(1, 2)), -5.0)
     w2.mat[m], w2.smass[m] = AIR, 0.0
+    _BR.touch_all(w2, "matter")      # (a raw write says where it wrote: perf-seams slice 3)
     assert w2.T()[3, 3, 1] < -1000.0
 
 

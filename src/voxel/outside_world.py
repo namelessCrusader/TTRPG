@@ -253,10 +253,14 @@ class OutsideMixin:
         # mat, smass, fl or fvol changed), so asking "did the structure change?" is an identity
         # test, not two passes over the lattice. The airspaces are labelled by the world.
         reg_id = id(getattr(self, "air_region", None))
-        quick = (id(self.heat_capacity()), reg_id)
+        cap_now = self.heat_capacity()
+        quick = (id(cap_now), reg_id)
         if quick == cache.get("quick"):
             return cache
         cache["quick"] = quick
+        # (the array itself is kept beside its id: an id alone can repeat once the old array is freed and a new one
+        # is made where it stood, which gave a stale "no change" for a hut built after the world; perf-seams slice 3)
+        cache["quick_ref"] = cap_now
         Hs = self._static_heights()
         gas = (self.mat == AIR) & (self.fvol < 0.01 * self.cap)
         key = (hash(Hs.tobytes()), hash(gas.tobytes()), reg_id)      # a person walking changes `gas`

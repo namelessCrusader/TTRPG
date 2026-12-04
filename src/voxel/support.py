@@ -6,6 +6,7 @@ from .kernels import HAVE_NUMBA, _relax_nb
 from .label import label
 from .window import _piece_bounds, _relax_list, compact_labels
 from .bodies import CARRIED
+from . import bricks as _BR
 
 
 class SupportMixin:
@@ -475,12 +476,14 @@ class SupportMixin:
             # broken, not new glass from nowhere; which pieces it is now is
             # the identity pass's question, and it needs the eid to ask it.
             self.eid[tx, ty, tz] = e0
+            _BR.touch_index(self, "matter", (tx, ty, tz))
         if fv > 0 and f != NOFLUID:              # the held fluid pours out where
             self.fl[x, y, z] = f                 # the cell used to be — the flow
             self.fvol[x, y, z] = fv              # law takes it from there
             self.fpot[x, y, z] = fp
             if self.mixes_live:
                 self.fcomp[x, y, z] = fc0
+            _BR.touch_index(self, "matter", (x, y, z))
 
     def _law_crack(self):
         """THERMAL SHOCK — a brittle solid spanning a steep temperature

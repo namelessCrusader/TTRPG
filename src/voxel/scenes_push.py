@@ -12,6 +12,7 @@ import numpy as np
 from .materials import AIR, IRON, STONE, TICK_S
 from .push import Surface, patch_grid
 from .sim import World
+from . import bricks as _BR
 
 DX = 0.05                                   # m, the voxel of these scenes (5 cm)
 
@@ -20,6 +21,7 @@ def _air(w, x0, x1, y0, y1, z0, z1):
     """Make a box of the lattice empty air (the mass of what stood there goes too)."""
     w.mat[x0:x1, y0:y1, z0:z1] = AIR
     w.smass[x0:x1, y0:y1, z0:z1] = 0
+    _BR.touch_all(w, "matter")          # bricks: a raw scene write
 
 
 class _Driver:

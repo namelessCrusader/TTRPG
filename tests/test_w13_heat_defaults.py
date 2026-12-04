@@ -10,6 +10,8 @@ import inspect
 import re
 
 import numpy as np
+
+from src.voxel import bricks as _BR   # (a raw write in a test says where it wrote: perf-seams s3fix)
 import pytest
 
 from src.voxel import heat as H
@@ -198,6 +200,7 @@ def test_a_boiling_brine_keeps_its_salt_and_water_still_boils():
     assert w.fvol[5, 5, 1] < np.float32(300.0)                      # pure water boils off
     # and boiled dry it still holds its row: the guard also covers the dry-out clear
     w.fvol[2, 2, 1] = 0.005
+    _BR.touch_index(w, "matter", (2, 2, 1))              # (a raw write says where it wrote)
     w._law_boil()
     assert w.fl[2, 2, 1] == WATER and w.fvol[2, 2, 1] == 0.005
 

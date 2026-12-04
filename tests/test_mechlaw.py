@@ -11,6 +11,7 @@ import math
 import numpy as np
 import pytest
 
+from src.voxel import bricks as _BR   # (a raw write in a test says where it wrote: perf-seams s3fix)
 from src.voxel import mechanisms as M
 from src.voxel import scenes
 from src.voxel.materials import AIR, ASH, STONE, TICK_S, TIN, WATER, WOOD
@@ -225,6 +226,7 @@ def test_a_swing_loses_no_mass_and_no_fluid_into_hot_air_or_over_a_thin_puddle()
     for y in range(WALL_Y - 19, WALL_Y, 3):
         w.fl[10, y, 1] = WATER
         w.fvol[10, y, 1] = 0.5
+        _BR.touch_index(w, "matter", (10, y, 1))         # (a raw write says where it wrote)
     w.step()
     wood0 = w.total_mass(WOOD)
     water0 = w.total_fluid(WATER)
@@ -244,6 +246,7 @@ def test_a_swing_loses_no_mass_and_no_fluid_into_hot_air_or_over_a_thin_puddle()
     for y in range(WALL_Y - 19, WALL_Y, 3):
         w2.fl[10, y, 1] = WATER
         w2.fvol[10, y, 1] = 0.5
+        _BR.touch_index(w2, "matter", (10, y, 1))
     wood0, water0 = w2.total_mass(WOOD), w2.total_fluid(WATER)
     e0, wo0 = w2.total_energy(), w2.work_out
     _push_open(w2, mid2, p2)
@@ -671,6 +674,7 @@ def test_a_latched_door_whose_jamb_burned_loses_its_keeper_link_through_the_iden
         w.step()
     assert not w.is_open(mid)
     w.mat[keeper] = ASH                                    # what fire leaves behind
+    _BR.touch_index(w, "matter", keeper)                   # (a raw write says where it wrote)
     w.step()
     broken = {lk["id"] for lk in rec["links"] if M.link_failed(lk)}
     assert {"latch.keeper", "latch.strike", "latch.split"} <= broken

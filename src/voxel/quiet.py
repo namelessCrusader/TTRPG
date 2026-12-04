@@ -340,6 +340,9 @@ EXCLUDE = (
             "the tick of the last body claim; claims are redone when it is stale"),
     Exclude("matter.mpm.t", "clock", "particle solver time; grows by dt each tick while particles sleep"),
     Exclude("matter.bonds.t", "clock", "bonded solver time; grows by dt each tick"),
+    Exclude("_cap_key", "ignore", "what the last look of fields._matter_refresh saw (brick hashes, versions and the "
+            "matter counter): the bookkeeping of a cache, whose derived fields are rebuilt on demand (perf-seams "
+            "slice 3; it was four copies of the matter arrays, equal in a spare, and is now bookkeeping that is not)"),
     Exclude("_burning_now", "ignore",
             "(tick, lit, fire_at) stamped by _law_perceive and consumed by _law_will in the "
             "same tick; a fire makes the heat gate close, so only the stamp can differ"),

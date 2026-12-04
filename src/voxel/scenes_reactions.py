@@ -21,6 +21,7 @@ from .fick_solids import FickSolidsMixin
 from .materials import AIR, FLESH, STONE, WATER, WOOD
 from .reactions import ReactionMixin
 from .sim import World
+from . import bricks as _BR
 
 HIDE = [("collagen", "bound", 0, 1.0)]
 LIQUOR = [("water", "dissolved", 0, 0.95), ("tannin", "dissolved", 0, 0.05)]   # 5 % w/w (u)
@@ -42,15 +43,18 @@ def _lump(w, cell, mat_or_row, grams):
     x, y, z = cell
     if mat_or_row < 64:
         w.mat[x, y, z] = mat_or_row
+        _BR.touch_all(w, "matter")          # bricks: a raw scene write
     else:
         w.set_solid((x, y, z), mat_or_row)
     w.smass[x, y, z] = grams
+    _BR.touch_all(w, "matter")          # bricks: a raw scene write
 
 
 def _fluid(w, cell, row, ml):
     x, y, z = cell
     w.set_fluid((x, y, z), np.int64(row))
     w.fvol[x, y, z] = ml
+    _BR.touch_all(w, "matter")          # bricks: a raw scene write
 
 
 # 5 cm world cells hold 125 ml; the lumps below are small so a test runs in seconds
@@ -103,6 +107,7 @@ def tan_hide(n=12, voxel_cm=0.2, liquor=LIQUOR, hide_ml_frac=0.6, hide_rho_g_ml=
     for c in cells:
         _lump(w, c, hide, hide_rho_g_ml * ml_cell)
         w.mat[c] = FLESH                          # collagen has no mat of its own: it reads as flesh
+        _BR.touch_all(w, "matter")          # bricks: a raw scene write
         _fluid(w, c, pore, hide_ml_frac * ml_cell)
     res = (1, 1, 1)                                  # a reservoir: a free-liquor cell
     _fluid(w, res, liq, ml_cell)
@@ -118,6 +123,7 @@ def wash_hide(w, res):
     x, y, z = res
     w.fcomp[x, y, z] = 0
     w.fl[x, y, z] = WATER
+    _BR.touch_all(w, "matter")          # bricks: a raw scene write
     w.fick_hold(res)
 
 
@@ -159,6 +165,7 @@ def plaster_block(n=20, voxel_cm=0.2, rh=0.65, co2_g_m3=None, hold=True):
     for c in cells:
         w.mat[c] = 25
         w.smass[c] = 0.45 * w.cap                         # 450 g/L: a poured heap (limedata bulk)
+        _BR.touch_all(w, "matter")          # bricks: a raw scene write
     if co2_g_m3 is not None:
         from .gasstore import gas_volume
         w.chem_store().excess("CO2")[air] = np.float32(

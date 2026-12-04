@@ -8,7 +8,7 @@ import math
 import numpy as np
 import pytest
 
-from src.voxel import heat as H, shapeclass as SC, scenes_records, skinworld as SW
+from src.voxel import bricks as BR, heat as H, shapeclass as SC, scenes_records, skinworld as SW
 from src.voxel.materials import AIR, AMBIENT, IRON, STONE, TICK_S
 from src.voxel.sim import World
 
@@ -89,6 +89,7 @@ def test_the_partial_rebuild_of_the_geometry_agrees_with_a_full_one_for_shaped_c
     w, _ = scenes_records.quench_blade(6.0, water=False)
     w._surface_geometry()
     w.smass[5, 4, 1] *= 0.9                                    # a little matter goes: one cell mended
+    BR.touch_index(w, "matter", (5, 4, 1))                       # (a raw write says where it wrote: perf-seams slice 3)
     g = w._surface_geometry()
     fresh = H._GEO.pop(w)
     del fresh

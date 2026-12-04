@@ -16,6 +16,7 @@ Each test is under ~1 GB and ~20 s.
 """
 import numpy as np
 
+from src.voxel import bricks as _BR   # (a raw write in a test says where it wrote: perf-seams s3fix)
 from src.voxel.materials import (AIR, BODY, FLESH, O2_PER_L, SMOKE_EXT, STONE,
                                  TICK_S, WATER)
 from src.voxel.physiology import BREATH
@@ -43,6 +44,7 @@ def _boxes(nx, ny, nz, rooms, voxel_cm=10):
         x0 = 1 + r * (nx + 1)
         w.mat[x0:x0 + nx, 1:ny + 1, 1:nz + 1] = AIR
         w.smass[x0:x0 + nx, 1:ny + 1, 1:nz + 1] = 0.0
+        _BR.touch_all(w, "matter")                          # (a raw write says where it wrote)
     w.exits = []
     w.policy = _Wants(legs="stay", hands="hands free")
     return w
@@ -120,6 +122,7 @@ def test_B_T1_DROWNING_CLOCK_a_held_breath_lasts_minutes():
         wet[xs, 1:7, 1:19] = True
         wet &= w.mat == AIR
         w.fl[wet], w.fvol[wet] = WATER, w.cap
+        _BR.touch_index(w, "matter", wet)                  # (a raw write says where it wrote)
     w.fill(16, 20, 2, 5, 14, 18, STONE)               # the face in a solid
     w.fill(17, 19, 3, 4, 1, 17, FLESH, frac=0.9)      # (refilled: one body)
     out["ko_until"] = 10 ** 9   # a head blow keeps him out (C7: a bruise no longer would)
@@ -140,6 +143,7 @@ def test_B_T1_DROWNING_CLOCK_a_held_breath_lasts_minutes():
             xs = _room(w, nx, 1)
             w.fvol[xs] = 0.0
             w.fl[xs] = 0
+            _BR.touch_all(w, "matter")                    # (a raw write says where it wrote)
         clock(w)
     _breathe_only(w, int(9 * MIN), scene)
     clock(w)
@@ -282,10 +286,12 @@ def _side_rooms(cm):
     w.fill(0, nx, 0, ny, 0, nz, STONE)
     w.mat[1:nx - 1, 1:ny - 1, 1:nz - 1] = AIR
     w.smass[1:nx - 1, 1:ny - 1, 1:nz - 1] = 0.0
+    _BR.touch_all(w, "matter")                              # (a raw write says where it wrote)
     wx = 1 + X1                                      # the dividing wall
     w.fill(wx, wx + 1, 1, ny - 1, 1, nz - 1, STONE)
     door = (wx, slice(1 + n(0.3), 1 + n(0.5)), slice(1, 1 + n(1.5)))
     w.mat[door], w.smass[door] = AIR, 0.0
+    _BR.touch_index(w, "matter", door)                      # (a raw write says where it wrote)
     px, py = wx + 1 + n(0.6), 1 + n(0.35)
     p = _column(w, px, py, 1.2, "sitter")            # the nose at sitting height
     p["facing"] = (1.0, 0.0)                         # back to the door

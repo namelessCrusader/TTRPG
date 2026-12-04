@@ -6,6 +6,7 @@ from .materials import (AIR, AIR_DENS, BODY, DRAG_CD, FLESH, FRICTION, GRAVITY, 
                         NOFLUID, TICK_S, _CSOLID_ARR, _TOUGH_ARR)
 from .matdamage import shatter_threshold
 from . import contact, matlaws, edgewear
+from . import bricks as _BR
 
 
 _SIX = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
@@ -167,6 +168,7 @@ class BodiesMixin:
             if a is not None:
                 vals.opt[f] = a[idx].copy()
                 a[idx] = 0
+        _BR.touch_index(self, "matter", idx)          # bricks: the cells emptied
         self._things_moved(vals[-1])
         return vals
 
@@ -187,6 +189,7 @@ class BodiesMixin:
             a = getattr(self, f, None)
             if a is not None:
                 a[idx] = opt.get(f, 0)
+        _BR.touch_index(self, "matter", idx)          # bricks: the cells filled
 
     @staticmethod
     def _as_body(vals):

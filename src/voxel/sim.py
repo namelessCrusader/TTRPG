@@ -329,8 +329,8 @@ class World(OutsideMixin, LazyLawsMixin, HeatHistoryMixin, ReactionMixin, FickSo
         # on the numpy ones, which are what the laws MEAN — the compiled path
         # has to agree with them cell for cell, and a test says so.
         self.fused = HAVE_NUMBA
-        self._cap_key = None                            # derived fields, cached on
-        self._cap = self._por = None                    # what matter is where
+        self._cap_key = None                            # (no longer holds copies: kept as a name, a golden lists the fields)
+        self._cap = self._por = None                    # derived fields, cached on what matter is where (fields._KEPT)
         self._aircells = self._airblur = None           # and where the air is
         self._init_things()                             # which matter is one thing
         self._init_events()                             # what happened, and why

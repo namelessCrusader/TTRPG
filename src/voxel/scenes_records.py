@@ -9,6 +9,7 @@ import numpy as np
 from .materials import AIR, AMBIENT, IRON, STONE, WATER, WOOD
 from .scenes import thing
 from .sim import World
+from . import bricks as _BR
 
 
 def quench_blade(thick_mm=2.0, T0=850.0, water=True, length_cells=8, record=True):
@@ -36,6 +37,7 @@ def quench_blade(thick_mm=2.0, T0=850.0, water=True, length_cells=8, record=True
     cell_g = 7.8 * (thick_mm / 10.0) * 4.0 * 5.0              # g: rho x thick x width x 5 cm
     c = (slice(2, 2 + n), slice(4, 5), slice(1, 2))
     w.smass[c] = cell_g
+    _BR.touch_all(w, "matter")          # bricks: a raw scene write
     w.E[c] = (T0 - AMBIENT) * w.heat_capacity()[c]
     rid = None
     if record:

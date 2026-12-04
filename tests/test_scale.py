@@ -13,6 +13,7 @@ piece is checked alone against the whole-lattice code it stands in for.
 import numpy as np
 import pytest
 
+from src.voxel import bricks as _BR
 from src.voxel import label as labelmod
 from src.voxel.hands import _reach_distance
 from src.voxel.kernels import HAVE_NUMBA, _relax_nb
@@ -204,10 +205,10 @@ def test_the_KEPT_COPIES_of_the_derived_fields_follow_every_change_to_the_bit():
             w.smass[x, y, z] = float(rng.random()) * 20.0
             w.fvol[x, y, z] = float(rng.random()) * 5.0
             w.mat[x, y, z] = int(rng.choice([AIR, WOOD, STONE, IRON]))
+            _BR.touch_index(w, "matter", (x, y, z))   # (a raw write says where it wrote: perf-seams slice 3)
         cap = w.heat_capacity()
-        k = w._cap_key
-        for kept, now in zip(k, (w.mat, w.smass, w.fl, w.fvol)):
-            assert kept.tobytes() == now.tobytes()
+        # (the kept copies of the four arrays this once compared with are gone: the bricks say where matter
+        # moved, and the full build below is the check)
         want = w._cap_of(w.mat, w.smass, w.fl, w.fvol)
         assert cap.tobytes() == want.tobytes()
         assert held.tobytes() == was.tobytes(), "an older array is never written"

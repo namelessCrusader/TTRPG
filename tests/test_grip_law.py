@@ -3,6 +3,7 @@ import math
 
 import pytest
 
+from src.voxel import bricks as _BR   # (a raw write in a test says where it wrote: perf-seams s3fix)
 from src.voxel import fatigue as FT
 from src.voxel import grip as G
 from src.voxel import matfric as MF
@@ -142,6 +143,7 @@ def _carry(gate, oil=False, ticks=120, awake=True):
                 cl = w._held_cells(a)
                 w.fvol[tuple(cl.T)] = 0.5 * w.cap
                 w.fl[tuple(cl.T)] = 2
+                _BR.touch_index(w, "matter", tuple(cl.T))      # (a raw write says where it wrote)
             if not awake:
                 a["awake"] = False
         w.step()

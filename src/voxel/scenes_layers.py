@@ -6,6 +6,7 @@ smoke law, the deposition law and the emissivity read-out.
 """
 from .materials import AIR, STONE, WOOD
 from .sim import World
+from . import bricks as _BR
 
 
 def sooty_room(nx=50, ny=50, nz=25, voxel_cm=10, crib=3, layers=True, soot=True,
@@ -20,6 +21,7 @@ def sooty_room(nx=50, ny=50, nz=25, voxel_cm=10, crib=3, layers=True, soot=True,
     w.smass[1:nx + 1, 1:ny + 1, 1:nz + 1] = 0.0
     w.mat[0:1, ny // 2:ny // 2 + 1, 1:2] = AIR                     # the door crack
     w.smass[0:1, ny // 2:ny // 2 + 1, 1:2] = 0.0
+    _BR.touch_all(w, "matter")          # bricks: a raw scene write
     cx, cy = nx // 2, ny // 2
     for k in range(crib):                                           # a crib of sticks
         z = 1 + 2 * k

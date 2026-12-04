@@ -203,7 +203,10 @@ def _digest(obj, world=None, at=""):
 # Fields whose ORDER of keys in __dict__ is not state but whose value is.
 # `policy` is the mind, which snapshot() leaves out too; its own state (a
 # seeded RNG) shows up in the world the moment it matters.
-SKIP = {"policy"}
+SKIP = {"policy", "_cap_key"}   # `_cap_key`: perf-seams slice 3 deleted the cache's shadow copies of mat, smass, fl and
+#                                 fvol (the bricks say where matter moved), so the name is a bare None now and
+#                                 is not state: both the base and a check leave it out (the four arrays and
+#                                 `_matter_gen` are still hashed, as they were)
 
 
 def world_digest(w):

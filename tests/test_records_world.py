@@ -4,6 +4,7 @@ in tests/test_records_*.py; this file tests that the world carries them."""
 import numpy as np
 import pytest
 
+from src.voxel import bricks as _BR   # (a raw write in a test says where it wrote: perf-seams s3fix)
 from src.voxel import record as R
 from src.voxel.materials import AIR
 from src.voxel.scenes_records import glued_pair, quench_blade
@@ -99,6 +100,7 @@ def test_a_thing_that_comes_apart_takes_its_record_with_it():
     # cut the blade in two: remove the middle cell (air, nothing in it)
     w.mat[5, 4, 1] = AIR
     w.smass[5, 4, 1] = 0.0
+    _BR.touch_index(w, "matter", (5, 4, 1))              # (a raw write says where it wrote)
     w.E[5, 4, 1] = 0.0
     w._things_moved(np.array([e]))
     w._id_dirty.add(e)
@@ -122,6 +124,7 @@ def test_a_thing_that_is_gone_loses_its_record():
     w.step()
     w.mat[2:10, 4, 1] = AIR
     w.smass[2:10, 4, 1] = 0.0
+    _BR.touch_index(w, "matter", (slice(2, 10), 4, 1))   # (a raw write says where it wrote)
     w.E[2:10, 4, 1] = 0.0
     w._things_moved(np.array([e]))
     w._id_dirty.add(e)

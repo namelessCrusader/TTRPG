@@ -11,6 +11,7 @@ from src.voxel import lazyaudit, scenes
 from src.voxel import outside as O
 from src.voxel.bodyworld import BodyWorld
 from src.voxel.coldworld import ColdWorld
+from src.voxel import bricks as _BR
 from src.voxel.lazykernels import all_settled, any_nz, nz_box, same4
 from src.voxel.materials import IRON
 from src.voxel.sim import AIR, STONE, WOOD, World
@@ -159,7 +160,7 @@ def test_a_lazy_quiet_body_world_with_two_people_is_the_full_world(monkeypatch):
         assert lazy._matter_gen == full._matter_gen and (lazy._cap is None) == (full._cap is None)
         assert (lazy._por is None) == (full._por is None) and hasattr(lazy, "skin") == hasattr(full, "skin")
     for name in ("o2_asleep", "burn_asleep",      # (cells_por, cells_padd, law_air, warm_cells went with the pneumatic law, wave 15 F1)
-                 "quiet_boil", "quiet_melt", "skin_water", "hot", "busy", "matter_same", "burning"):
+                 "quiet_boil", "quiet_melt", "skin_water", "hot", "busy", "matter_bricks", "burning"):
         assert lazyaudit.COUNTS.get(name, 0) > 0, name
 
 
@@ -262,16 +263,17 @@ def test_the_audit_is_off_by_default(monkeypatch):
 def test_the_matter_memo_answers_no_inside_a_tick_and_never_between_ticks(monkeypatch):
     w = _room(True)
     _step(w)
-    # between ticks: every ask is a real scan, so a write is seen at once
+    # between ticks: every ask is a real look, so a write is seen at once
     w.heat_capacity()
     w.smass[8, 8, 1] += 1.0
+    _BR.touch_all(w, "matter")                        # (a raw write says where it wrote: perf-seams slice 3)
     gen = w._matter_gen
     w.heat_capacity()
     assert w._matter_gen == gen + 1
     # inside a tick the memo stands until a matter-writing law has run
     scans = []
-    real = type(w)._matter_scan
-    monkeypatch.setattr(type(w), "_matter_scan", lambda self: scans.append(1) or real(self))
+    real = type(w)._matter_refresh
+    monkeypatch.setattr(type(w), "_matter_refresh", lambda self: scans.append(1) or real(self))
     _step(w)
     n = len(scans)
     assert 0 < n < 12          # (it was 12 scans a tick before the memo; the count is the saving)

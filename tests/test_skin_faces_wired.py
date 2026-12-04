@@ -10,6 +10,7 @@ Each test says the mutation it must catch.
 import numpy as np
 import pytest
 
+from src.voxel import bricks as _BR   # (a raw write in a test says where it wrote: perf-seams s3fix)
 from src.voxel import skinburn as SB, skinworld as SW
 from src.voxel.materials import FLESH, OIL, TICK_S, WATER
 from src.voxel.scenes import _person
@@ -37,6 +38,7 @@ def _around(w, bones, p, T, value, liquid=None):
                     T[q] = value
                     if liquid is not None:
                         w.fl[q], w.fvol[q] = liquid, w.cap
+                        _BR.touch_index(w, "matter", q)    # (a raw write says where it wrote)
                     n += 1
     return n
 
@@ -156,6 +158,7 @@ def test_a_hot_solid_burns_by_the_interface_temperature():
     c = w._bone_parts(p, ["right forearm"])[0]
     x, y, z = int(c[:, 0].max()) + 1, int(c[0, 1]), int(c[0, 2])
     w.mat[x, y, z] = IRON
+    _BR.touch_index(w, "matter", (x, y, z))                # (a raw write says where it wrote)
     T = w.T().copy()
     T[x, y, z] = 300.0
     _expose(w, p, T, 0.5)

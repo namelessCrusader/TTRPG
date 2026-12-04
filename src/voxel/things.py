@@ -15,6 +15,7 @@ import numpy as np
 
 from .label import label
 from . import matterchange as _MC
+from . import bricks as _BR
 from .records_world import RecordsMixin
 from .materials import (ACID, AIR, AMBIENT, ASH, BLOOD, BODY, CHAR, FLESH,
                         FLUID, GRAVITY, MATNAME, MIRON, MLEAD, MTIN, OIL,
@@ -764,6 +765,7 @@ class ThingsMixin(RecordsMixin):
         T8 rest rule, which keeps hot heat in the cell and sends cold away. Its own books close it."""
         self.mat[mask] = AIR
         self.smass[mask] = 0.0
+        _BR.touch_index(self, "matter", mask)
         self._rest_post(mask, rest)
 
     def _rest_pre(self, mask):

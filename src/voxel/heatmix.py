@@ -31,6 +31,7 @@ from . import mixphase as PH
 from . import mixtures as MX
 from . import mixvle as VLE
 from . import mixwater as W
+from . import bricks as _BR
 from . import species as SP
 from .materials import AMBIENT, BLOOD, MTIN, boil_shift
 from .matterdata import CV, L0
@@ -196,6 +197,7 @@ def _store_fvol(w, cells, rows, grams):
     rho = np.where(np.isfinite(rho) & (rho > 0), rho, 1.0)
     vol = np.asarray(grams, np.float64) / rho
     w.fvol[cells] = vol.astype(w.fvol.dtype)         # float64 since F4: no rounding left to book (`f32`)
+    _BR.touch_index(w, "matter", cells)
 
 
 def _clear_fluid(w, cells):
@@ -204,6 +206,7 @@ def _clear_fluid(w, cells):
     w.fl[cells] = 0
     w.fvol[cells] = 0.0
     w.fpot[cells] = 0.0
+    _BR.touch_index(w, "matter", cells)
 
 
 _COLD_BOIL = 60.0      # C: below this no mixed liquid of the pool (methanol 65, ethanol 78) boils

@@ -21,6 +21,7 @@ from .sim import (ACID, AIR, AMBIENT, BODY, CHAR, FLESH, GLASS, IRON, LEAD,
                   LEAF, MIRON, MLEAD, MTIN, O2_PER_L, OIL, STONE, TICK_S, TIN,
                   WATER, WOOD)
 from .wetworld import HumidWorld as World, in_setting     # wave 14a: humidity everywhere
+from . import bricks as _BR
 
 
 def _save(w, frames_dir, t):
@@ -72,6 +73,7 @@ def two_rooms(frames_dir, ticks=800, every=10):
     w.fill(59, 61, 0, 60, 0, 44, STONE)                  # dividing wall...
     w.mat[59:61, 26:39, 1:38] = AIR                      # ...with an open doorway
     w.smass[59:61, 26:39, 1:38] = 0.0
+    _BR.touch_all(w, "matter")          # bricks: a raw scene write
     for y0 in (18, 24, 30, 36, 42):                      # a wood crib in room A:
         w.fill(16, 40, y0, y0 + 2, 1, 3, WOOD, frac=0.6)     # sticks along x
     for x0 in (18, 24, 30, 36):
@@ -116,6 +118,7 @@ def _grow_tree(w, cx, cy, trunk_top=41, ball_z=46, r=9, leader_top=50):
     w.smass[ball] = 200.0 * 0.4 * w.vox_l
     w.fl[ball] = WATER                                   # ...holding its own weight
     w.fvol[ball] = 0.06 * w.cap                          # of sap
+    _BR.touch_all(w, "matter")          # bricks: a raw scene write
     for (bx, by) in ((1, 0), (-1, 0), (0, 1), (0, -1),
                      (1, 1), (-1, -1), (1, -1), (-1, 1)):
         px, py = cx, cy                                  # branch spokes, from the
@@ -149,6 +152,7 @@ def tree_fell(frames_dir, ticks=160, every=3):
             k = (t // 15) - 1                            # each biting one slice deeper
             w.mat[21 - k, 18:22, 6:9] = AIR              # (from the camera side, so the
             w.smass[21 - k, 18:22, 6:9] = 0.0            # notch is visible in the clip)
+            _BR.touch_all(w, "matter")          # bricks: a raw scene write
             print(f"t{t}: axe stroke {k + 1}/4", flush=True)
         w.step()
         if t % every == 0 or t == ticks - 1:
@@ -174,6 +178,7 @@ def lamp_shelf(frames_dir, ticks=520, every=8):
         w.fill(cx - 1, cx + 3, 18, 22, 1, zc + 2, STONE)      # stand + cup with rim
         w.mat[cx:cx + 2, 19:21, zc + 1] = AIR
         w.smass[cx:cx + 2, 19:21, zc + 1] = 0.0
+        _BR.touch_all(w, "matter")          # bricks: a raw scene write
         for (x, y) in ((cx, 19), (cx, 20), (cx + 1, 19), (cx + 1, 20)):
             w.pour(x, y, zc + 1, OIL, 60.0)              # 240 ml of lamp oil
         lamps.append((cx, zc + 1))
@@ -203,6 +208,7 @@ def tree_hinge(frames_dir, ticks=120, every=3):
             k = (t // 15) - 1                            # the x=18 slice is LEFT standing
             w.mat[21 - k, 18:22, 6:9] = AIR
             w.smass[21 - k, 18:22, 6:9] = 0.0
+            _BR.touch_all(w, "matter")          # bricks: a raw scene write
             print(f"t{t}: axe stroke {k + 1}/3 (hinge left)", flush=True)
         w.step()
         if w.bodies or t % every == 0 or t == ticks - 1:     # every tick of the ARC
@@ -241,6 +247,7 @@ def torch_pillar(frames_dir, ticks=600, every=10):
     w.fill(9, 11, 19, 21, 1, 16, WOOD, frac=0.5)         # torch handle
     w.fl[9:11, 19:21, 14:16] = OIL                       # the head is SOAKED — oil
     w.fvol[9:11, 19:21, 14:16] = 50.0                    # held in the wood's fibers
+    _BR.touch_all(w, "matter")          # bricks: a raw scene write
                                                          # (like sap in a leaf), so it
                                                          # burns in place instead of
                                                          # dribbling off the top
@@ -269,12 +276,15 @@ def vessels(frames_dir, ticks=220, every=5):
     w.fill(1, 9, 1, 9, 1, 17, GLASS)                     # tank A, GLASS...
     w.mat[2:8, 2:8, 1:17] = AIR                          # ...hollowed
     w.smass[2:8, 2:8, 1:17] = 0.0
+    _BR.touch_all(w, "matter")          # bricks: a raw scene write
     w.fill(21, 29, 1, 9, 1, 17, GLASS)                   # tank B likewise
     w.mat[22:28, 2:8, 1:17] = AIR
     w.smass[22:28, 2:8, 1:17] = 0.0
+    _BR.touch_all(w, "matter")          # bricks: a raw scene write
     w.fill(8, 22, 3, 7, 1, 4, GLASS)                     # the connecting pipe...
     w.mat[7:23, 4:6, 1:3] = AIR                          # ...bored through both walls
     w.smass[7:23, 4:6, 1:3] = 0.0
+    _BR.touch_all(w, "matter")          # bricks: a raw scene write
     for x in range(2, 8):                                # tank A filled high
         for y in range(2, 8):
             for z in range(1, 13):
@@ -298,6 +308,7 @@ def pond(frames_dir, ticks=40, every=2):
     w.fill(1, 23, 1, 13, 1, 5, STONE)                    # basin...
     w.mat[2:22, 2:12, 1:5] = AIR                         # ...hollow
     w.smass[2:22, 2:12, 1:5] = 0.0
+    _BR.touch_all(w, "matter")          # bricks: a raw scene write
     for x in range(2, 22):
         for y in range(2, 12):
             for z in range(1, 4):
@@ -349,6 +360,7 @@ def _vat(w, x0, y0, zb):
     w.fill(x0, x0 + 4, y0, y0 + 4, zb + 1, zb + 4, GLASS)    # walls...
     w.mat[x0 + 1:x0 + 3, y0 + 1:y0 + 3, zb + 1:zb + 4] = AIR
     w.smass[x0 + 1:x0 + 3, y0 + 1:y0 + 3, zb + 1:zb + 4] = 0.0
+    _BR.touch_all(w, "matter")          # bricks: a raw scene write
     for xx in range(x0 + 1, x0 + 3):                         # ...cavity, part-filled
         for yy in range(y0 + 1, y0 + 3):
             for zz in (zb + 1, zb + 2):
@@ -370,6 +382,7 @@ def drop_test(frames_dir, ticks=80, every=1):
     w.fill(12, 16, 10, 14, 25, 28, GLASS)                    # vat walls...
     w.mat[13:15, 11:13, 25:28] = AIR
     w.smass[13:15, 11:13, 25:28] = 0.0
+    _BR.touch_all(w, "matter")          # bricks: a raw scene write
     for xx in range(13, 15):                                 # ...holding water
         for yy in range(11, 13):
             for zz in (25, 26):
@@ -752,6 +765,7 @@ def fire_alarm(frames_dir, ticks=2400, every=8):
     w.smass[11:89, 11:69, 1:44] = 0.0
     w.mat[10:11, 35:45, 1:38] = AIR
     w.smass[10:11, 35:45, 1:38] = 0.0
+    _BR.touch_all(w, "matter")          # bricks: a raw scene write
     w.fill(66, 86, 14, 28, 5, 7, WOOD, frac=0.7)             # the bed
     for (lx, ly) in ((67, 15), (67, 25), (83, 15), (83, 25)):
         w.fill(lx, lx + 2, ly, ly + 2, 1, 5, WOOD)
@@ -831,12 +845,14 @@ def glasshouse(frames_dir, ticks=760, every=4):
     w.fill(0, 130, 0, 70, 0, 44, STONE)
     w.mat[1:129, 1:69, 1:43] = AIR
     w.smass[1:129, 1:69, 1:43] = 0.0
+    _BR.touch_all(w, "matter")          # bricks: a raw scene write
     w.fill(60, 62, 1, 69, 1, 43, STONE)                   # the dividing wall
     w.fill(60, 62, 20, 34, 16, 30, GLASS)                 # ... with a window
     w.fill(60, 62, 45, 58, 1, 30, WOOD, frac=0.97)        # ... and a shut door
     w.fill(100, 104, 1, 69, 1, 32, LEAF, frac=0.30)       # a hedge, wall to wall
     w.mat[128:129, 32:40, 1:30] = AIR                     # the way out, east
     w.smass[128:129, 32:40, 1:30] = 0.0
+    _BR.touch_all(w, "matter")          # bricks: a raw scene write
     w.exits = [(128, 36)]
     w.fill(20, 40, 22, 32, 5, 7, WOOD, frac=0.7)          # the workbench, west
     for (lx, ly) in ((21, 23), (21, 30), (37, 23), (37, 30)):
@@ -919,6 +935,7 @@ def house_fire(frames_dir, ticks=2800, every=14):
     w.smass[11:89, 11:69, 1:44] = 0.0
     w.mat[10:11, 35:45, 1:38] = AIR                          # a doorway to outside
     w.smass[10:11, 35:45, 1:38] = 0.0
+    _BR.touch_all(w, "matter")          # bricks: a raw scene write
     w.fill(66, 86, 14, 28, 5, 7, WOOD, frac=0.7)             # bed platform
     for (lx, ly) in ((67, 15), (67, 25), (83, 15), (83, 25)):
         w.fill(lx, lx + 2, ly, ly + 2, 1, 5, WOOD)

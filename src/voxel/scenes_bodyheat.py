@@ -72,6 +72,7 @@ class SlabWorld(BH.BodyHeatMixin):
         self.scale = dx / 0.1
         self.E_dtype = np.dtype(E_dtype)
         self.mat = np.zeros(self.shape, np.uint8)
+        _BR.touch_all(self, "matter")          # bricks: a raw scene write
         self.fill = np.zeros(self.shape)
         self.E = np.zeros(self.shape, self.E_dtype)
         self.skin = np.zeros(self.shape, self.E_dtype)
@@ -122,6 +123,7 @@ class SlabWorld(BH.BodyHeatMixin):
         cells = np.asarray(cells, dtype=np.int64)
         for c, f in zip(cells, fill):
             self.mat[tuple(c)] = FLESH
+            _BR.touch_all(self, "matter")          # bricks: a raw scene write
             self.fill[tuple(c)] = f
         self._cap = None
         n_open, pi, pj, open_dir = BN.cell_layout(cells, zone_idx)
@@ -320,6 +322,7 @@ def scene_work(met_steps=((600, 3.0), (600, 8.0)), E_dtype=np.float64, T_air=20.
 # dehydration, corpse).
 import hashlib
 import json
+from . import bricks as _BR
 
 
 def mid_params(heat):

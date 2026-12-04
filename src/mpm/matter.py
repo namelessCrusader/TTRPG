@@ -33,6 +33,7 @@ import numpy as np
 from .core import GRAVITY, MPM, MAT, SDF_MARGIN
 from ..bonds.store import Bonds, claims
 from ..voxel.materials import ASH as _ASH, LEAF, ROPE, WOOD
+from ..voxel import bricks as _BR
 
 # voxel material id -> solver material name. Everything the voxel sim can make
 # solid has a row; a material with no row cannot leave the lattice, which is
@@ -1497,6 +1498,8 @@ class Matter:
         df = self.drawn_fluid
         for arr in (w.fl, w.fvol, w.fpot):
             arr[df] = 0
+        _BR.touch_index(w, "matter", d)                  # bricks: the solid and fluid cells taken off
+        _BR.touch_index(w, "matter", df)
         w.moving[d] = False
         self.drawn[:] = False
         self.drawn_fluid[:] = False
@@ -1631,6 +1634,7 @@ class Matter:
         if len(cells):
             w.fl.ravel()[cells] = plan["hand_fl"]
             w.fvol.ravel()[cells] = plan["hand_fvol"]
+            _BR.touch_cells(w, "matter", cells)          # bricks: the cells handed back
             w.fpot.ravel()[cells] = plan["hand_fpot"]
             w.moving.ravel()[cells] = False
             self.drawn.ravel()[cells] = False
@@ -1653,6 +1657,7 @@ class Matter:
         if len(cells):
             w.fl.ravel()[cells] = plan["hand_fl"]
             w.fvol.ravel()[cells] = plan["hand_fvol"]
+            _BR.touch_cells(w, "matter", cells)          # bricks: the cells handed back
             w.fpot.ravel()[cells] = plan["hand_fpot"]
             w.moving.ravel()[cells] = False
             self.drawn.ravel()[cells] = False
@@ -1777,6 +1782,7 @@ class Matter:
         w.mat.ravel()[cells] = best_mat[hit]
         w.smass.ravel()[cells] = grams[hit]
         w.E.ravel()[cells] = E[hit]
+        _BR.touch_cells(w, "matter", cells)              # bricks: the cells drawn
         bk.drawn_at, bk.drawn_eid = cells, eid[hit]
         weid = getattr(w, "eid", None)
         if weid is not None:
@@ -1795,6 +1801,7 @@ class Matter:
         w.fvol.ravel()[into] = fvol[draw_f]
         w.fpot.ravel()[into] = np.where(fvol[draw_f] > 0, fpot[draw_f] / np.maximum(fvol[draw_f], 1e-12), 0.0)
         w.fl.ravel()[into] = fl[draw_f]
+        _BR.touch_cells(w, "matter", into)
         self.drawn_fluid.ravel()[into] = True
         # A SHARD DOES NOT CARRY ACID. What an intact vessel holds is drawn on
         # to the lattice each tick and taken back the next, because it is
@@ -1825,6 +1832,7 @@ class Matter:
                     w.fvol.ravel()[into] > 0,
                     apot[got] / np.maximum(add[got], 1e-12), 0.0)
                 w.fl.ravel()[into] = aid[got]
+                _BR.touch_cells(w, "matter", into)
                 self.drawn_fluid.ravel()[into] = False  # the lattice owns it now
                 idxs = np.flatnonzero(free)[sp]
                 m.fvol[idxs] = 0.0

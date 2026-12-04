@@ -45,6 +45,7 @@ from .gasstore import GasStore, gas_volume
 from .materials import (AIR, AMBIENT, BOIL, BOIL_PER_PA, boil_shift, H_CONV, ICE, NOFLUID, TICK_S, WATER,
                         FLUID, WOOD)
 from .matterdata import CI, CV, CW, L0, L_CONV20, P_ATM, R, M_WATER
+from . import bricks as _BR
 
 EVERY = 40                   # ticks between the slow laws (1 s)
 R_INT_SOLID = 23000.0        # s/m, internal resistance of a moist wood cell (T6 spec 5.5, c)
@@ -288,6 +289,7 @@ class WetMixin:
             E_new = self.E[idx].astype(np.float64) - g * cell
             gain = g * gas
         self.fvol[idx] = np.maximum(self.fvol[idx] - (g / D_WATER).astype(self.fvol.dtype), 0.0)
+        _BR.touch_index(self, "matter", idx)
         self.E[idx] = E_new.astype(self.E.dtype)
         self.p_add[idx] += (g * 0.1).astype(self.p_add.dtype)
         dry = idx[0][self.fvol[idx] <= 0.0], idx[1][self.fvol[idx] <= 0.0], idx[2][self.fvol[idx] <= 0.0]
@@ -453,6 +455,7 @@ class WetMixin:
         Tv = np.where(g >= 0, Ts, Tg)
         cell, gas, _stored = psychro.evap_energy(Tv)
         self.fvol[s] = np.maximum(self.fvol[s] - (g / D_WATER).astype(self.fvol.dtype), 0.0)
+        _BR.touch_index(self, "matter", s)
         np.add.at(self.E, s, (-g * cell).astype(self.E.dtype))
         np.add.at(self.E, t, (g * gas).astype(self.E.dtype))
         gone = self.fvol[s] <= 0.0
@@ -520,6 +523,7 @@ class WetMixin:
             Tgh, Tsh = Tg[hit], Ts[hit]
             self.fl[g2] = WATER
             np.add.at(self.fvol, g2, (c / D_WATER).astype(self.fvol.dtype))
+            _BR.touch_index(self, "matter", g2)
             # solid: h_fg(Tg); gas voxel: net (cw - cv)(Tg - 20); stored -L0 (in the store)
             hfg = psychro.h_fg(Tgh)
             np.add.at(self.E, n2, (c * hfg).astype(self.E.dtype))
@@ -795,6 +799,10 @@ class WetMixin:
             self.mat[gi] = AIR
             self.smass[gi] = 0.0
             ice_g[gi] = ice_new[to_gas].astype(ice_g.dtype)
+        # (idx holds every cell this law wrote; push[0] the water pushed above)
+        _BR.touch_index(self, "matter", idx)
+        if push is not None:
+            _BR.touch_index(self, "matter", push[0])
 
     # ---------------------------------------------------------------- the gasflow hooks
     def _gf_extra_there(self):

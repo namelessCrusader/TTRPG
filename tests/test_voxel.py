@@ -2,6 +2,8 @@
 with zero case-code anywhere (Ruling 1). If one of these breaks, a law is wrong,
 not a flag missing."""
 import numpy as np
+
+from src.voxel import bricks as _BR   # (a raw write in a test says where it wrote: perf-seams s3fix)
 import pytest
 
 from src.voxel.demo import build, dump_water
@@ -160,6 +162,7 @@ def test_torch_lights_dry_stick_and_fire_spreads():
 
     w = _burning_stick(oil=0.0)
     w.smass[8:10, 3, 1] = 115.0
+    _BR.touch_index(w, "matter", (slice(8, 10), 3, 1))   # (a raw write says where it wrote)
     made, burned = [0.0], [0.0]
     burn = w._law_burn
 
@@ -2954,6 +2957,7 @@ def test_a_body_REMEMBERS_WHERE_THE_FIRE_WAS_and_FORGETS_IT():
     from src.voxel.materials import TICK_S
     w.mat[4:11, 8:17, 1:4] = AIR
     w.smass[4:11, 8:17, 1:4] = 0.0
+    _BR.touch_index(w, "matter", (slice(4, 11), slice(8, 17), slice(1, 4)))   # (a raw write says where it wrote)
     w.E[:] = 0.0
     was = float(seen.max())
     for _ in range(40):
@@ -4301,6 +4305,7 @@ def test_a_PERSON_IN_THE_AIR_is_not_a_THING_THROWN_AT_YOU():
             break
     w.mat[30:40, 1:15, 39] = AIR
     w.smass[30:40, 1:15, 39] = 0.0
+    _BR.touch_index(w, "matter", (slice(30, 40), slice(1, 15), 39))           # (a raw write says where it wrote)
     aloft = 0
     # 60 ticks: the bad percept fired every tick of the hold. Watching an
     # empty cliff for another 140 cost 60 seconds of suite time and proved

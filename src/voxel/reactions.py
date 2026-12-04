@@ -54,6 +54,7 @@ import math
 import numpy as np
 
 from . import rxn
+from . import bricks as _BR
 from . import species as SP
 from .gasstore import GasStore, gas_volume
 from .materials import AMBIENT, TICK_S
@@ -461,6 +462,7 @@ class LumpView:
                 w.fcomp[gx] = 0
                 w.fl[gx] = 0
                 w.fvol[gx] = 0.0
+        _BR.touch_index(w, "matter", ix)          # bricks: every cell this edit wrote is in `ix`
 
     def _gas_commit(self, k, d):
         st = self.store()

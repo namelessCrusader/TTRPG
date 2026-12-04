@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 
 from src.voxel.heat import _count_nb, _count_open_at
+from src.voxel import bricks as _BR
 from src.voxel.kernels import HAVE_NUMBA, _diff4
 from src.voxel.materials import AIR, AMBIENT, CHAR, OIL, STONE, WATER, WOOD
 from src.voxel.sim import World
@@ -105,6 +106,7 @@ def test_a_QUIET_REGION_WAKES_when_heat_smoke_or_liquid_reach_its_edge():
         w = _corner_fire()
         w.mat[1:39, 1:31, 26:28] = AIR                   # an open roof, so a
         w.smass[1:39, 1:31, 26:28] = 0.0                 # flame can reach the
+        _BR.touch_all(w, "matter")                       # (a raw write says where it wrote: perf-seams slice 3)
         w.fill(2, 6, 2, 6, 26, 27, WOOD, frac=0.5)       # top of the world
         w.fill(20, 23, 3, 6, 1, 2, CHAR, frac=0.5)       # and a bed of embers
         C = w.heat_capacity()
@@ -179,6 +181,8 @@ def test_DERIVED_FIELDS_kept_cell_by_cell_are_the_FULL_BUILD_to_the_bit():
     gen = w._matter_gen
 
     def check(moved):
+        _BR.touch_all(w, "matter")        # (raw writes say where they wrote: perf-seams slice 3; the look hashes
+        #                                    the bricks, so one that holds what it held is not a change)
         cap, por = w.heat_capacity(), w.porosity()
         fresh.mat, fresh.smass, fresh.fl, fresh.fvol = (
             w.mat.copy(), w.smass.copy(), w.fl.copy(), w.fvol.copy())
@@ -197,9 +201,12 @@ def test_DERIVED_FIELDS_kept_cell_by_cell_are_the_FULL_BUILD_to_the_bit():
     assert w.heat_capacity() is not held and np.array_equal(held, was), \
         "the old array is never written: whoever holds it keeps that state"
     assert check(False) == gen2, "no change, no new generation"
-    w.smass[30, 24, 4] = -0.0                             # equal to 0.0 by `!=`
-    w.smass[31, 24, 4] = np.nan                           # never equal to itself
+    w.smass[30, 24, 4] = -0.0                             # (s3fix: a change is a change of BITS: -0.0 is not 0.0 ...
+    w.smass[31, 24, 4] = np.nan                           #  ... and a NaN written over a number is one)
+    _BR.touch_index(w, "matter", (slice(30, 32), 24, 4))  # (the raw writes say where they wrote)
     check(True)
+    gen3 = w._matter_gen
+    assert check(False) == gen3, "the same NaN bits seen again are no change (the audit's compare is bitwise too)"
     cells = rng.random(w.shape) < 0.3                     # too many: a full build
     w.smass[cells & (w.mat == STONE)] *= np.float32(0.9)
     check(True)
