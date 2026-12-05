@@ -973,3 +973,25 @@ Source: references/mark_1_reply_13.md, answering docs/review-context-4.md. The r
 - **Q6.** All eight answers of the performance-and-seams design agreed; "exact and not slower" is the gate, under 10 ms idle a goal. Catch applied: P2 `draw_fuel` does not book waste at the muscle efficiency of 0.22; magic converts at eta_b.
 - **Q7.** Charged lava fields stay: passive cooling saturates at abs(s) <= 1, below the crack point, at about 0.05 J/kg in basalt; real thermoremanence.
 - **Q8.** D8 adopts the per-face front depth x_f by the Stefan law, X_max(aw) with Millington-Quirk saturation, and lime diffusivities of 1-3e-6 m2/s.
+
+## 20. Reviewer reply 14: audit of packet 5 and the live work, answers, next TODOs (2026-12-05)
+
+Source: references/mark_1_reply_14.md, answering docs/review-context-5.md (e4512eb) after auditing commits 772f58e, 55ff3e1 and 6b14ebc and the work in progress in the tree. Every committed claim in packet 5 was confirmed.
+
+**Live catches, acted on the same day.**
+- Engine slice 4 (in progress): two cache-identity bugs in src/voxel/bricks.py: `refresh_occ_E(w, rest=...)` leaves `rest` out of `occ_src`, so two calls with different `rest` values and no epoch bump serve stale occupancy; and the cache keys on the raw `E.ctypes.data` pointer without the array's lifetime (the address-reuse hazard just fixed in outside_world). The slice 4 step was stopped and resumed with both fixes and a test for each, plus the reviewer's limit that the per-writer mutation check run in under 5 minutes on targeted scenes.
+- Mind B3T (in progress): stopped (lab/results/mindL6/B3T/STATUS.txt). Its interim tables show MECHANISM NOT MET in both arms. The true root cause is errors-in-variables in `_learn_watched`: the watch update regresses dv = s1 - s0 on z = s0 while perceived needs carry independent noise at t0 and t1, so the same noise draw enters input and target with opposite signs and Cov(z, dv) carries -Var(eps0): regression to the mean makes a negative thirst slope on every often-watched verb even when nobody drinks (B3T's own diagnosis put 98 percent of wait's slope in the watch channel). B3T's INGEST cue also hard-coded verb names and fired when anyone in the room ate or drank, re-injecting phantom relief.
+
+**Strategy (reply 14 section 2), adopted.** The engine lane has the highest return (slices 1-3 gave about 20 percent idle and 28 MB with exact goldens; slices 4-16 unblock gas flow, D7, MVP-1 and M1). The mind lab stops chasing B-DEP in the 2D inn: fix the watch bug, one short confirmation run, then freeze lab/world2 economy tuning and build the MVP-1 transfer bridge. M-Lab 3b runs to the end (it feeds A6 and A10); M-Lab 3a runs only its G1 decisive subset (about 4-6 h of the about 40 CPU hours), with G2 and G3 deferred until slice M5 approaches.
+
+**Answers to packet 5's questions, adopted as decisions.**
+1. The store's resonance lives in `magic_lines`: a store-coupled line is tagged with eta_w; the two v1.5.1 columns are removed (errata v1.5.2).
+2. Driving a store against its own sign: a two-leg reversal through s = 0 with no new dial: leg 1 dumps the old stored energy m F(s) as heat (nothing returned), leg 2 is normal W_d charging in the new sign (errata v1.5.2; a new toy check C10).
+3. Closing a doorway ring: a mage may first drain W down to W_th into a store or load; breaking the ring (W_th to 0, plus E_surg) always releases the floor and rim energy as heat, as a quench (errata v1.5.2).
+4. A charging step past e_cap is cut at e_cap, IR6 fires, the remainder stays in E_r (agreed).
+5. The mind's credit rule: fix the watch update (intercept-only or an independent lagged regressor) and strip the INGEST cue; if cue competition is kept, only the context cue and served-to-me events.
+6. F4: k = 0 until the watch bug is fixed.
+7. The per-writer audit and the bitwise NaN semantics: agreed.
+8. D12: PASS_RULE_M3A's criteria are well posed (c_ret >= 0.01, CR4 >= 0.1, f_arr >= 0.5, c_a >= 0.01, a non-empty K p retention and annealing interval, f_burst >= 0.3 leaving a pocket); run the G1 decisive subset now.
+
+**Next TODOs (reply 14 section 4).** Engine: fix bricks.py and finish slice 4; slices 5-7 (aim under 10 ms idle); 8-14 (the super() lint, slow_residual, the four zero-coupling ports with P2 at eta_b); 15-16 (body heat); then D9: gas flow, D7 climate, MVP-1, contact-only M1. Mind: the watch fix and one confirmation (B3U, running), freeze lab/world2, the MVP-1 bridge behind src/mind/choosers.py and mindlink.py. Magic: finish 3b and feed CR7, CR8, CR9, CR12 into the window solver (A6, A10); the 3a G1 subset; errata v1.5.2 and the locked M1 contact-gem spec.

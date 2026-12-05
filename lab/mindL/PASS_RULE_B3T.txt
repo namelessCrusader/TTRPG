@@ -1,0 +1,75 @@
+MINDL6 STAGE B3T: PASS RULE, written 2026-12-05 BEFORE any code change or run it judges, never edited after. Plain text. Intervals 95%, bootstrap over SEEDS (2,000 draws, numpy
+default_rng(2026), one fixed set of resamples for every interval, differences paired by seed; the generator of PASS_RULE_B2, B3, B3R, B3S). (u) = unsourced. Parents: lab/mindL/PASS_RULE_B3.txt (the bar,
+the measures), PASS_RULE_B3S.txt (Z_fixkeep, the noise-floor method); result lab/results/mindL6/B3S/report.md; diagnoses (scratch, read-only): .cache/mark1-build/mindL6/B3S/diag.md and B3T/diag.md.
+
+WHY B3T EXISTS. B3S (Z_fixkeep = fixed2 + f3_keep + f3_neg, k = 3) was verdict NO on B-DEP. Its diagnosis found the main cause of the stillness lock: WorldModelP learned a phantom thirst relief for wait and
+gossip (read-out about -0.12 and -0.10 at felt thirst 1.0; slope -0.159 and -0.147 per unit of felt thirst), already in the trained range. The cause is the credit rule: one matrix M[v] per verb, each
+updated by its own delta rule, so any thirst drop on a step is credited to whichever verb was taken, and the verbs do not compete. The co-occurrence diagnosis (B3T/diag.md, 4 seeds replayed) found the
+slope is trained by the WATCH channel (about 98 percent of it; own-body falls 2-3 percent; told and prior writes none), by readings of another person's thirst signs that include the other's drinks, the
+other's being served, and sign noise. Of the own-step falls that exist (132 of 132) every one is "served water by another", perceived by the mind but not in z.
+THE CHANGE (real learning theory: Rescorla and Wagner 1972, with a context cue and cue competition, Kamin 1968 blocking). Mind option "rw", DEFAULT OFF; with it off every old arm replays exactly.
+  CUES. On each update the present cues are: the context cue C (present on every step), the verb cue of the step's verb v, and the event cues E_k for each perceived event kind k present in that step
+  (whoever caused it). The event kinds are the kinds the mind's perception record already carries: k = "intake" (an ingestion event perceived in the step, own or another's, of any item) and
+  k = "served" (an item handed to the mind or, when watching, to the watched person, perceived in the step). Before any run the report lists which fields of the perception record are read for these
+  two kinds; no new perception is added, and no kind names a need. A need is never mentioned: every cue holds a full (drives x z) matrix.
+  PREDICTION AND UPDATE. z, d_need as now. Total prediction p = (C + M[v] + sum over present k of E_k) z. ONE shared error err = (d_need - p) (times the watch mask when the update is a watch write,
+  exactly as now). Each present cue W in {C, M[v], E_k} then moves  W += lr_W * s * outer(err, z) / max(1e-9, z @ z),  s = the scale of the write (1 for own steps, w_obs for watch writes, as now).
+  lr for M[v] is as now (lr = 0.2, times the prior factor (cnt+1)/(cnt+1+n0) when n0 > 0; cnt as now). Prior and told writes (set_prior*) change M[v] only, as now: the per-verb prior and the
+  watching update keep their form, the only change is that the error is shared and the other present cues move too. Watch writes use the same cues (the context cue and the event cues the watcher
+  perceived in that step, and the watched verb).
+  CONSTANTS, fixed here: lr_ctx = 0.05 (u): the context cue stands for slow drift and night resets, so it is the slowest, a quarter of the verb's rate (in RW the salience of a background context is
+  low against an explicit cue); lr_evt = 0.2: the event cues are explicit, discrete perceived cues, the same salience as the verb cue. Sum of rates at most 0.05 + 0.2 + 0.2 + 0.2 = 0.65 < 1, so one
+  shared error step never overshoots; (u) for the value 0.05, no sourced number exists. C and E_k start at zero. Nothing is tuned after a run.
+  READ-OUT FOR CHOOSING. The predicted change for act v is  M[v] z + sum_k pk[v,k] * E_k z,  where pk[v,k] in [0,1] is the mind's learned frequency that taking v is followed by event k in the same step,
+  updated on every write by pk[v,k] += lr_p * s * (present_k - pk[v,k]), lr_p = 0.2 (the verb's rate), start 0. The context cue is NOT in the read-out (it is the same for every act: "what happens anyway").
+  This is what makes the change generic and keeps drinking learnable: without pk, an intake cue would block the drink verb (Kamin blocking) and the mind would stop predicting that drinking relieves
+  thirst. With pk, the water relief is carried by drink's own frequent intake event, and wait, whose intake and served events are rare, keeps only its contingent effect. No rule says which act
+  touches which need; both pk and the cue matrices are learned from blind outcomes.
+  PERSISTENCE. Mind pickles from childhoods made without rw load with C, E_k, pk zero (getattr default); a mind with rw off never reads them.
+
+ARMS (the lethal family inn exactly as B3S: flags of mindL5 stage B: family, field, hard, lethal, perma, signs; body2 in EVERY arm; drives2; 90 nights, 15 seeds 11-25, 7 people a household = 105 lives an
+arm; same seeds and nights for every arm; recorder on, reads only).
+  Z_rw_adult   Z_fixkeep (fixed2 + f3_keep + f3_neg, f4_k = 3, cn2) + rw; ADULT-ONLY from the stored Z childhoods (.cache/mark1-build/mindL6/B3R/childhoods/childZ_*.pkl, made without rw: the verb
+               matrices carry the phantom into the adult, said in the report). The harness age fix stays.
+  Z_rw_child   the same mind with rw ON FROM BIRTH: a NEW 30-night childhood made with the same mind (same fixes, concerns, teaching and watching as B3's fixed childhood: letter W, 7 episodes an
+               hour, 75 percent through another child, told cap 9, the carers the rules), cached per (variant, seed, person) under scratch; then the adult. Its childhood also has f3_keep and f3_neg on
+               (childZ had them off), so Z_rw_child differs from Z_rw_adult in the childhood's F3 repairs as well as in rw; said, and no extra arm is run for it.
+  Z_rw_adult_rep  NOISE FLOOR: one replicate of Z_rw_adult on seeds 11-15 with a different tie-break seed (default_rng([7001, crc32(name)]) after loading, the B3S approach). Everything else identical.
+  REUSED, no re-run: Z_fixkeep and Z_fixkeep_k0 (B3S), fixed2 (B3R), fixed (B3), full and rules (B2). Compared: Z_rw_adult and Z_rw_child against Z_fixkeep (paired by seed), against fixed2, and
+  against rules (the bar). Unchanged check, first, before any arm: with rw off, seed 11 for 10 nights from childZ matches the stored Z_fixkeep nights exactly (deaths, reserves, drinks); the unit tests carry
+  it, and also: (i) rw on, a synthetic step with a "served" event and verb wait moves M[wait] less than rw off for the same data (blocking); (ii) the read-out excludes C; (iii) a drink step with an
+  intake event learns a non-zero M[drink]-plus-pk relief (drinking stays learnable); (iv) lr sums as stated. A failed check voids the arms it guards.
+
+MEASURES. The B3 measures exactly (M1 deaths by cause, first-death night, thirst share per seed; M2 depletion, burn, X1, X2 per household; M3 kin care testable at 500 pooled family-actor acts; M4
+households that all died), and the B3S continuous measures: S stillness-lock nights (min reserve below 0.5, zero drinks, zero walks, as a count and a share; deaths whose last 3 nights were all S);
+W walks per living person-night; R reversals per living person-night; N near-death nights (min reserve below 0.15, survived). Arms shown: rules, full, fixed, fixed2, Z_fixkeep, Z_rw_adult, Z_rw_child.
+Paired differences: each rw arm minus rules, minus Z_fixkeep, minus fixed2; Z_rw_child minus Z_rw_adult.
+  MECHANISM CHECK (the world model, read from the minds' saved matrices, the method of B3T/diag.md): the learned thirst weight of wait and gossip, as the slope on felt thirst of M[v] at the thirst
+  drive and the read-out at felt thirst 1.0 (including pk-weighted event terms for rw arms), per person-seed, at the end of the adult run and at adult night 45, and for Z_rw_child at the end of the
+  childhood. MET if, for BOTH wait and gossip, the arm's mean read-out at felt thirst 1.0 has magnitude at most half of Z_fixkeep's (Z_fixkeep reference from the same method: -0.118 and -0.099, so at
+  most 0.059 and 0.050) AND the seed-paired difference (arm minus Z_fixkeep) has its interval entirely above 0 (less negative). "Moves toward zero" means this and nothing weaker. Not met means the
+  credit rule did not remove the phantom, whatever the deaths do.
+  NOISE FLOOR READING, as B3S: on seeds 11-15, for dead share, depletion, burn, W, S: Z_rw_adult_rep minus Z_rw_adult per seed. A difference of an rw arm against Z_fixkeep is "above noise" only if its
+  per-seed mean difference on seeds 11-15 exceeds the largest absolute replicate difference on the same measure and seeds; otherwise "within noise". Five seeds, crude; said.
+
+THE OWNER'S BAR (AQ4) for each rw arm, EXACTLY as PASS_RULE_B3.txt states it, the rw arm in place of fixed:
+  B-DEP  depletion lower than the rules': paired (arm minus rules) interval of household depletion entirely BELOW 0;
+  B-DEAD deaths not higher: the paired (arm minus rules) interval of the household dead share has its LOWER bound at or below 0;
+  B-KIN  kin care emerges: family actors' pooled ratio family/lodger has its interval entirely above 1 AND the mean share has its interval entirely above 0.5, AND M3 is testable.
+  Verdict YES if all three, NO otherwise; the report says which failed. A PARTIAL is not a pass. The headline verdict is Z_rw_child (the change as the mind would have it from birth); Z_rw_adult is
+  reported with its own verdict as the patch reading. READINGS (none a gate): (T) dead share against the reviewer's 0.01-0.03; (W) burn and X1 against fixed2 and rules (0.162, 47.2).
+
+WHAT EACH OUTCOME MEANS.
+  Mechanism MET and bar YES (Z_rw_child): the phantom relief learned by credit without competition was what kept the mind still; cue competition is the generic fix; nothing else changes; next stage builds on it.
+  Mechanism MET, bar NO, S and dead share below Z_fixkeep above noise: the phantom was a real, partial cause; the failed bar condition names the next question (read W and R if B-DEP; the deaths' last
+     nights if B-DEAD; care history if B-KIN).
+  Mechanism MET, but S, dead share and depletion within noise of Z_fixkeep: the phantom relief was not what drove the score; the diagnosis of B3S was wrong about causal weight; look at extrapolation outside
+     the trained range and at the max in F1 (the secondary causes), not at the credit rule.
+  Mechanism NOT MET (slope still strongly negative): the context and event cues did not take the watch channel's credit (for example the watched person's drops are not explained by cues the watcher
+     perceives, sign noise only); the next question is the watch update itself (noise-aware credit), not the verb credit; the result of the deaths is then not evidence about the idea.
+  Z_rw_adult worse than Z_rw_child above noise: the childhood-learned phantom is not undone in 90 adult nights; the change must be present from birth. Z_rw_adult equal or better: the change works as a patch.
+  Any rw arm worse than Z_fixkeep above noise on dead share or S: cue competition removed relief the mind needs (blocking of a true effect); read pk for drink, eat and serve and report.
+  Whatever the outcome, k, lr_ctx, lr_evt and every constant stay as written; a changed value is a later stage with its own rule written before its run.
+RUN HYGIENE. From /home/nisargparikh/Desktop/Fun Stuff/Mark_1: PYTHONHASHSEED=0 PYTHONPATH=. MEM_CAP=1500M flock lab/lab.lock nice -n 19 /home/nisargparikh/.cache/mark1-build/cap.sh lab/.venv/bin/python;
+lab.lock (shared with the magic lab) is held per batch of at most 2 seeds run in parallel by a small driver, then released; resumable (finished seeds skipped); scratch under
+/home/nisargparikh/.cache/mark1-build/mindL6/B3T/; results and report.md in lab/results/mindL6/B3T/. Edits only in lab/mindL/ (option, runner b3t.py, tests, this rule) and lab/results/mindL6/B3T/. Never git.

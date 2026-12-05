@@ -1,0 +1,198 @@
+MINDL6 B3T TABLES. 3 seeds, 21 lives an arm, lethal family inn, body2. Z_rw_adult: adult-only from the B3R Z childhoods; Z_rw_child: new childhoods with rw from birth (with f3_keep and f3_neg on in the childhood too). Intervals: seed bootstrap 95 percent (numpy default_rng(2026), 2000 draws). Arms: ['rules', 'full', 'fixed', 'fixed2', 'Z_fixkeep', 'Z_rw_adult', 'Z_rw_child'].
+
+M1 DEATHS
+rules         dead 0.048 thirst 0.048 hunger 0.000 other 0.000  thirst/seed 0.048 [0.000, 0.143]  dead/seed 0.048 [0.000, 0.143]  median first 91  all-dead households 0  causes {'thirst': 1}
+full          dead 0.286 thirst 0.238 hunger 0.048 other 0.000  thirst/seed 0.238 [0.143, 0.429]  dead/seed 0.286 [0.143, 0.429]  median first 7  all-dead households 0  causes {'thirst': 5, 'hunger': 1}
+fixed         dead 0.000 thirst 0.000 hunger 0.000 other 0.000  thirst/seed 0.000 [0.000, 0.000]  dead/seed 0.000 [0.000, 0.000]  median first 91  all-dead households 0  causes {}
+fixed2        dead 0.095 thirst 0.095 hunger 0.000 other 0.000  thirst/seed 0.095 [0.000, 0.143]  dead/seed 0.095 [0.000, 0.143]  median first 88  all-dead households 0  causes {'thirst': 2}
+Z_fixkeep     dead 0.095 thirst 0.095 hunger 0.000 other 0.000  thirst/seed 0.095 [0.000, 0.286]  dead/seed 0.095 [0.000, 0.286]  median first 91  all-dead households 0  causes {'thirst': 2}
+    deaths (seed, person, cause, night): [(12, 'Oren', 'thirst', 57), (12, 'Jon', 'thirst', 70)]
+Z_rw_adult    dead 0.000 thirst 0.000 hunger 0.000 other 0.000  thirst/seed 0.000 [0.000, 0.000]  dead/seed 0.000 [0.000, 0.000]  median first 91  all-dead households 0  causes {}
+    deaths (seed, person, cause, night): []
+Z_rw_child    dead 0.048 thirst 0.048 hunger 0.000 other 0.000  thirst/seed 0.048 [0.000, 0.143]  dead/seed 0.048 [0.000, 0.143]  median first 91  all-dead households 0  causes {'thirst': 1}
+    deaths (seed, person, cause, night): [(11, 'Mara', 'thirst', 70)]
+
+M2 THE FOOD STEP (per household, mean over seeds)
+rules         depletion 0.0450 [0.0051, 0.1231]  burn 0.1211 [0.1055, 0.1379]  X1 35.07 [31.24, 38.67]  X2 0.0006 [0.0000, 0.0018]  drinks/living night 5.23
+full          depletion 0.2268 [0.1994, 0.2804]  burn 0.3575 [0.3211, 0.3818]  X1 60.96 [54.56, 70.67]  X2 0.0329 [0.0276, 0.0410]  drinks/living night 9.20
+fixed         depletion 0.0307 [0.0205, 0.0483]  burn 0.2691 [0.2393, 0.3030]  X1 71.33 [62.85, 80.56]  X2 0.0053 [0.0000, 0.0159]  drinks/living night 10.92
+fixed2        depletion 0.0643 [0.0637, 0.0651]  burn 0.3340 [0.2612, 0.3747]  X1 71.59 [60.08, 84.42]  X2 0.0117 [0.0048, 0.0223]  drinks/living night 7.82
+Z_fixkeep     depletion 0.0956 [0.0177, 0.2172]  burn 0.3605 [0.2249, 0.5646]  X1 80.16 [60.24, 104.44]  X2 0.0359 [0.0000, 0.0901]  drinks/living night 9.55
+Z_rw_adult    depletion 0.0383 [0.0150, 0.0607]  burn 0.2762 [0.2011, 0.3308]  X1 69.18 [55.20, 79.00]  X2 0.0079 [0.0000, 0.0238]  drinks/living night 9.08
+Z_rw_child    depletion 0.0515 [0.0249, 0.0847]  burn 0.3026 [0.2475, 0.3470]  X1 73.00 [59.93, 80.34]  X2 0.0129 [0.0000, 0.0206]  drinks/living night 9.66
+
+CONTINUOUS MEASURES (per living person-night; arm mean with seed interval)
+rules         NOT AVAILABLE (stored run has no recorder fields; not guessed)
+full          NOT AVAILABLE (stored run has no recorder fields; not guessed)
+fixed         S lock nights 3 of 1890 living person-nights (share 0.0016 [0.0000, 0.0048]), lock deaths 0 of 0; W walks 7.32 [5.69, 9.71]; R reversals 3.6810 [2.6048, 5.1984] (with relief offered 0.4317 [0.3413, 0.6016]); N near-death 0.0000 [0.0000, 0.0000]
+fixed2        S lock nights 9 of 1872 living person-nights (share 0.0048 [0.0000, 0.0111]), lock deaths 1 of 2; W walks 7.60 [7.12, 8.24]; R reversals 4.4880 [4.1351, 4.8385] (with relief offered 0.3973 [0.3084, 0.4486]); N near-death 0.0016 [0.0000, 0.0048]
+Z_fixkeep     S lock nights 17 of 1839 living person-nights (share 0.0097 [0.0000, 0.0259]), lock deaths 1 of 2; W walks 6.96 [5.42, 9.45]; R reversals 3.0993 [2.7587, 3.4249] (with relief offered 0.5135 [0.2683, 0.9724]); N near-death 0.0063 [0.0000, 0.0190]
+Z_rw_adult    S lock nights 8 of 1890 living person-nights (share 0.0042 [0.0000, 0.0127]), lock deaths 0 of 0; W walks 5.42 [4.48, 6.11]; R reversals 2.7571 [2.1825, 3.1444] (with relief offered 0.2836 [0.2651, 0.2937]); N near-death 0.0000 [0.0000, 0.0000]
+Z_rw_child    S lock nights 14 of 1871 living person-nights (share 0.0075 [0.0000, 0.0131]), lock deaths 1 of 1; W walks 9.41 [6.74, 11.58]; R reversals 5.4692 [3.5683, 6.9313] (with relief offered 0.6770 [0.5175, 0.7627]); N near-death 0.0016 [0.0000, 0.0049]
+
+PAIRED DIFFERENCES (first minus second, by seed)
+  thirst share
+    Z_rw_adult    minus rules         -0.0476 [-0.1429, +0.0000]         includes 0
+    Z_rw_adult    minus Z_fixkeep     -0.0952 [-0.2857, +0.0000]         includes 0
+    Z_rw_adult    minus fixed2        -0.0952 [-0.1429, +0.0000]         includes 0
+    Z_rw_child    minus rules         +0.0000 [+0.0000, +0.0000]         includes 0
+    Z_rw_child    minus Z_fixkeep     -0.0476 [-0.2857, +0.1429]         includes 0
+    Z_rw_child    minus fixed2        -0.0476 [-0.1429, +0.1429]         includes 0
+    Z_rw_child    minus Z_rw_adult    +0.0476 [+0.0000, +0.1429]         includes 0
+    Z_fixkeep     minus rules         +0.0476 [-0.1429, +0.2857]         includes 0
+    fixed2        minus rules         +0.0476 [-0.1429, +0.1429]         includes 0
+  dead share
+    Z_rw_adult    minus rules         -0.0476 [-0.1429, +0.0000]         includes 0
+    Z_rw_adult    minus Z_fixkeep     -0.0952 [-0.2857, +0.0000]         includes 0
+    Z_rw_adult    minus fixed2        -0.0952 [-0.1429, +0.0000]         includes 0
+    Z_rw_child    minus rules         +0.0000 [+0.0000, +0.0000]         includes 0
+    Z_rw_child    minus Z_fixkeep     -0.0476 [-0.2857, +0.1429]         includes 0
+    Z_rw_child    minus fixed2        -0.0476 [-0.1429, +0.1429]         includes 0
+    Z_rw_child    minus Z_rw_adult    +0.0476 [+0.0000, +0.1429]         includes 0
+    Z_fixkeep     minus rules         +0.0476 [-0.1429, +0.2857]         includes 0
+    fixed2        minus rules         +0.0476 [-0.1429, +0.1429]         includes 0
+  depletion
+    Z_rw_adult    minus rules         -0.0068 [-0.0839, +0.0538]         includes 0
+    Z_rw_adult    minus Z_fixkeep     -0.0573 [-0.1565, -0.0027]         excludes 0
+    Z_rw_adult    minus fixed2        -0.0260 [-0.0487, -0.0034]         excludes 0
+    Z_rw_child    minus rules         +0.0065 [-0.0384, +0.0381]         includes 0
+    Z_rw_child    minus Z_fixkeep     -0.0441 [-0.1722, +0.0328]         includes 0
+    Z_rw_child    minus fixed2        -0.0128 [-0.0388, +0.0196]         includes 0
+    Z_rw_child    minus Z_rw_adult    +0.0132 [-0.0157, +0.0455]         includes 0
+    Z_fixkeep     minus rules         +0.0505 [-0.0712, +0.2103]         includes 0
+    fixed2        minus rules         +0.0193 [-0.0580, +0.0586]         includes 0
+  burn
+    Z_rw_adult    minus rules         +0.1552 [+0.0957, +0.2109]         excludes 0
+    Z_rw_adult    minus Z_fixkeep     -0.0843 [-0.2338, +0.0047]         includes 0
+    Z_rw_adult    minus fixed2        -0.0577 [-0.0691, -0.0439]         excludes 0
+    Z_rw_child    minus rules         +0.1816 [+0.1420, +0.2091]         excludes 0
+    Z_rw_child    minus Z_fixkeep     -0.0579 [-0.2512, +0.0550]         includes 0
+    Z_rw_child    minus fixed2        -0.0313 [-0.0613, -0.0138]         excludes 0
+    Z_rw_child    minus Z_rw_adult    +0.0264 [-0.0174, +0.0502]         includes 0
+    Z_fixkeep     minus rules         +0.2394 [+0.1194, +0.4448]         excludes 0
+    fixed2        minus rules         +0.2129 [+0.1558, +0.2549]         excludes 0
+  X1
+    Z_rw_adult    minus rules         +34.1145 [+23.9635, +43.7063]      excludes 0
+    Z_rw_adult    minus Z_fixkeep     -10.9815 [-25.4318, -2.4762]       excludes 0
+    Z_rw_adult    minus fixed2        -2.4049 [-5.4124, +3.0714]         includes 0
+    Z_rw_child    minus rules         +37.9313 [+28.6889, +43.4333]      excludes 0
+    Z_rw_child    minus Z_fixkeep     -7.1647 [-25.7048, +4.5220]        includes 0
+    Z_rw_child    minus fixed2        +1.4120 [-5.6854, +10.0696]        includes 0
+    Z_rw_child    minus Z_rw_adult    +3.8169 [-0.2730, +6.9982]         includes 0
+    Z_fixkeep     minus rules         +45.0960 [+29.0000, +69.1382]      excludes 0
+    fixed2        minus rules         +36.5193 [+28.8371, +49.1188]      excludes 0
+  X2
+    Z_rw_adult    minus rules         +0.0073 [-0.0018, +0.0238]         includes 0
+    Z_rw_adult    minus Z_fixkeep     -0.0279 [-0.0663, +0.0000]         includes 0
+    Z_rw_adult    minus fixed2        -0.0038 [-0.0082, +0.0015]         includes 0
+    Z_rw_child    minus rules         +0.0123 [+0.0000, +0.0206]         includes 0
+    Z_rw_child    minus Z_fixkeep     -0.0230 [-0.0695, +0.0006]         includes 0
+    Z_rw_child    minus fixed2        +0.0011 [-0.0082, +0.0133]         includes 0
+    Z_rw_child    minus Z_rw_adult    +0.0050 [-0.0032, +0.0180]         includes 0
+    Z_fixkeep     minus rules         +0.0353 [+0.0000, +0.0901]         includes 0
+    fixed2        minus rules         +0.0111 [+0.0030, +0.0223]         excludes 0
+  kin share
+    Z_rw_adult    minus rules         +0.0740 [+0.0530, +0.0996]         excludes 0
+    Z_rw_adult    minus Z_fixkeep     -0.0387 [-0.0850, +0.0510]         includes 0
+    Z_rw_adult    minus fixed2        +0.0021 [-0.0647, +0.0644]         includes 0
+    Z_rw_child    minus rules         +0.0585 [-0.0162, +0.1323]         includes 0
+    Z_rw_child    minus Z_fixkeep     -0.0542 [-0.0949, -0.0029]         excludes 0
+    Z_rw_child    minus fixed2        -0.0134 [-0.1092, +0.0544]         includes 0
+    Z_rw_child    minus Z_rw_adult    -0.0155 [-0.1158, +0.0793]         includes 0
+    Z_fixkeep     minus rules         +0.1128 [+0.0486, +0.1545]         excludes 0
+    fixed2        minus rules         +0.0719 [+0.0051, +0.1177]         excludes 0
+  S stillness-lock share
+    Z_rw_adult    minus Z_fixkeep     -0.0055 [-0.0132, +0.0000]         includes 0
+    Z_rw_adult    minus fixed2        -0.0006 [-0.0033, +0.0016]         includes 0
+    Z_rw_child    minus Z_fixkeep     -0.0022 [-0.0164, +0.0099]         includes 0
+    Z_rw_child    minus fixed2        +0.0027 [-0.0033, +0.0131]         includes 0
+    Z_rw_child    minus Z_rw_adult    +0.0033 [-0.0032, +0.0131]         includes 0
+  W walks
+    Z_rw_adult    minus Z_fixkeep     -1.5395 [-4.9646, +0.6952]         includes 0
+    Z_rw_adult    minus fixed2        -2.1863 [-2.6415, -1.7921]         excludes 0
+    Z_rw_child    minus Z_fixkeep     +2.4505 [-2.7012, +5.5764]         includes 0
+    Z_rw_child    minus fixed2        +1.8037 [-0.3780, +4.1335]         includes 0
+    Z_rw_child    minus Z_rw_adult    +3.9900 [+2.2635, +5.9256]         excludes 0
+  R reversals
+    Z_rw_adult    minus Z_fixkeep     -0.3422 [-1.2423, +0.3857]         includes 0
+    Z_rw_adult    minus fixed2        -1.7309 [-1.9526, -1.5460]         excludes 0
+    Z_rw_child    minus Z_fixkeep     +2.3699 [+0.1434, +3.8170]         excludes 0
+    Z_rw_child    minus fixed2        +0.9811 [-0.5669, +2.4408]         includes 0
+    Z_rw_child    minus Z_rw_adult    +2.7120 [+1.3857, +3.9868]         excludes 0
+  N near-death
+    Z_rw_adult    minus Z_fixkeep     -0.0063 [-0.0190, +0.0000]         includes 0
+    Z_rw_adult    minus fixed2        -0.0016 [-0.0048, +0.0000]         includes 0
+    Z_rw_child    minus Z_fixkeep     -0.0047 [-0.0190, +0.0049]         includes 0
+    Z_rw_child    minus fixed2        +0.0000 [-0.0048, +0.0049]         includes 0
+    Z_rw_child    minus Z_rw_adult    +0.0016 [+0.0000, +0.0049]         includes 0
+
+M3 KIN CARE (chance 0.5; testable at 500 family-actor acts pooled)
+  rules         family acts 5391, lodger acts 5490; share 0.499 [0.474, 0.515]; ratio 0.98 [0.90, 1.06]; testable
+  full          family acts 180, lodger acts 369; share 0.326 [0.238, 0.394]; ratio 0.49 [0.31, 0.65]; testable
+  fixed         family acts 5178, lodger acts 3770; share 0.573 [0.543, 0.602]; ratio 1.37 [1.19, 1.52]; testable
+  fixed2        family acts 3867, lodger acts 2977; share 0.571 [0.514, 0.607]; ratio 1.30 [1.06, 1.55]; testable
+  Z_fixkeep     family acts 4366, lodger acts 2592; share 0.612 [0.563, 0.663]; ratio 1.68 [1.29, 1.97]; testable
+  Z_rw_adult    family acts 4379, lodger acts 3290; share 0.573 [0.527, 0.614]; ratio 1.33 [1.11, 1.59]; testable
+  Z_rw_child    family acts 3519, lodger acts 2773; share 0.558 [0.498, 0.606]; ratio 1.27 [0.99, 1.54]; testable
+
+M4 households that all died: rules 0, full 0, fixed 0, fixed2 0, Z_fixkeep 0, Z_rw_adult 0, Z_rw_child 0
+
+THE OWNER'S BAR (AQ4)
+  [Z_rw_adult] B-DEP depletion minus rules -0.0068 [-0.0839, +0.0538]: entirely below 0? False
+  [Z_rw_adult] B-DEAD dead share minus rules -0.0476 [-0.1429, +0.0000]: lower bound at or below 0? True
+  [Z_rw_adult] B-KIN ratio 1.33 [1.11, 1.59] (lower > 1), share 0.573 [0.527, 0.614] (lower > 0.5), testable True: True
+  [Z_rw_adult] VERDICT: NO; failed: B-DEP
+  [Z_rw_child] B-DEP depletion minus rules +0.0065 [-0.0384, +0.0381]: entirely below 0? False
+  [Z_rw_child] B-DEAD dead share minus rules +0.0000 [+0.0000, +0.0000]: lower bound at or below 0? True
+  [Z_rw_child] B-KIN ratio 1.27 [0.99, 1.54] (lower > 1), share 0.558 [0.498, 0.606] (lower > 0.5), testable True: False
+  [Z_rw_child] VERDICT: NO; failed: B-DEP, B-KIN
+  [Z_fixkeep] B-DEP depletion minus rules +0.0505 [-0.0712, +0.2103]: entirely below 0? False
+  [Z_fixkeep] B-DEAD dead share minus rules +0.0476 [-0.1429, +0.2857]: lower bound at or below 0? True
+  [Z_fixkeep] B-KIN ratio 1.68 [1.29, 1.97] (lower > 1), share 0.612 [0.563, 0.663] (lower > 0.5), testable True: True
+  [Z_fixkeep] VERDICT: NO; failed: B-DEP
+  [fixed2] B-DEP depletion minus rules +0.0193 [-0.0580, +0.0586]: entirely below 0? False
+  [fixed2] B-DEAD dead share minus rules +0.0476 [-0.1429, +0.1429]: lower bound at or below 0? True
+  [fixed2] B-KIN ratio 1.30 [1.06, 1.55] (lower > 1), share 0.571 [0.514, 0.607] (lower > 0.5), testable True: True
+  [fixed2] VERDICT: NO; failed: B-DEP
+  headline verdict: Z_rw_child (the change from birth); Z_rw_adult is the patch reading.
+
+NOISE FLOOR (Z_rw_adult_rep minus Z_rw_adult, per seed on seeds 11-15; tie-break seed 7001; with 5 seeds the floor is crude)
+  NOT AVAILABLE (replicate runs missing)
+
+MECHANISM CHECK (the world model's learned thirst weight of wait and gossip, read from the minds' saved matrices; per person-seed, then per seed mean, then seed interval)
+  slope = M[v] thirst row on felt thirst; read-out at felt thirst 1.0 = M[v] z plus pk-weighted event terms (rw arms; the context cue excluded). Z_fixkeep reference from the rule: -0.118 (wait), -0.099 (gossip); threshold: magnitude at most half = 0.059, 0.050.
+  Z_fixkeep_mech (Z_fixkeep re-run with rw off and the recorder): 0 seeds; nights equal the stored Z_fixkeep: True
+  [Z_rw_adult at n45] MECHANISM NOT MET (both wait and gossip)
+  [Z_rw_adult at end] MECHANISM NOT MET (both wait and gossip)
+  [Z_rw_adult] HEADLINE MECHANISM (MET at both adult night 45 and the end of the adult run): NOT MET
+  [Z_rw_child at n45] MECHANISM NOT MET (both wait and gossip)
+  [Z_rw_child at end] MECHANISM NOT MET (both wait and gossip)
+  [Z_rw_child] HEADLINE MECHANISM (MET at both adult night 45 and the end of the adult run): NOT MET
+  per-point means (slope of M[v] on felt thirst | read-out at thirst 1.0), mean over seeds of the per-seed mean over the persons:
+    Z_fixkeep   child  wait: +nan | +nan   gossip: +nan | +nan
+    Z_fixkeep   n45    wait: +nan | +nan   gossip: +nan | +nan
+    Z_fixkeep   end    wait: +nan | +nan   gossip: +nan | +nan
+    Z_rw_adult  child  wait: -0.2111 | -0.1846   gossip: -0.1328 | -0.1040
+    Z_rw_adult  n45    wait: -0.1450 | -0.1284   gossip: -0.1192 | -0.1121
+    Z_rw_adult  end    wait: -0.1087 | -0.0882   gossip: -0.1126 | -0.1213
+    Z_rw_child  child  wait: -0.1322 | -0.1992   gossip: -0.0520 | -0.1032
+    Z_rw_child  n45    wait: -0.0671 | -0.0899   gossip: -0.0587 | -0.0885
+    Z_rw_child  end    wait: -0.0410 | -0.0546   gossip: -0.0565 | -0.0834
+  rw arms: the learned frequency pk[v] (intake, served) and the cues, mean over person-seeds at the end of the adult run:
+    Z_rw_adult  wait    pk intake 0.205 served 0.045; read-out at thirst 1.0 -0.0882
+    Z_rw_adult  gossip  pk intake 0.317 served 0.072; read-out at thirst 1.0 -0.1213
+    Z_rw_adult  drink   pk intake 0.929 served 0.109; read-out at thirst 1.0 -0.5795
+    Z_rw_adult  eat     pk intake 0.925 served 0.048; read-out at thirst 1.0 -0.0414
+    Z_rw_adult  serve   pk intake 0.767 served 0.184; read-out at thirst 1.0 -0.0628
+    Z_rw_adult  cues' thirst row, mean: C int +0.0328 slope -0.1002; E_intake int +0.0276 slope -0.1284; E_served int +0.0134 slope -0.0702
+    Z_rw_child  wait    pk intake 0.239 served 0.044; read-out at thirst 1.0 -0.0546
+    Z_rw_child  gossip  pk intake 0.396 served 0.049; read-out at thirst 1.0 -0.0834
+    Z_rw_child  drink   pk intake 0.915 served 0.030; read-out at thirst 1.0 -0.5035
+    Z_rw_child  eat     pk intake 0.933 served 0.060; read-out at thirst 1.0 -0.0260
+    Z_rw_child  serve   pk intake 0.834 served 0.162; read-out at thirst 1.0 -0.0367
+    Z_rw_child  cues' thirst row, mean: C int +0.0391 slope -0.1708; E_intake int +0.0255 slope -0.1273; E_served int +0.0171 slope -0.0644
+
+READINGS (none a gate)
+  (T) Z_rw_adult dead share 0.000 [0.000, 0.000] against 0.01-0.03; point inside: False
+  (T) Z_rw_child dead share 0.048 [0.000, 0.143] against 0.01-0.03; point inside: False
+  (W) burn and X1: Z_rw_adult burn 0.276 X1 69.2; Z_rw_child burn 0.303 X1 73.0; Z_fixkeep burn 0.361 X1 80.2; fixed2 burn 0.334 X1 71.6; rules burn 0.121 X1 35.1
