@@ -1,0 +1,24 @@
+MINDL6 B3U TABLES (Z_eiv: FIX2 + f3_keep + f3_neg + f4_k 0 + watch_icpt; rw off). 6 seeds [11, 12, 13, 14, 15, 16], 42 lives. Intervals: seed bootstrap 95 percent (default_rng(2026), 2000 draws) over per-seed means.
+
+MECHANISM (gate): m_slope = slope on felt thirst of M[v] at the thirst drive, per life with cnt >= 1; point = mean over lives; interval over per-seed means. CLEAN iff |mean| <= 0.02 and the interval inside [-0.04, +0.04]. MET iff wait and gossip CLEAN at child end, adult night 45 and the end.
+  wait    child mean +0.0014 over 42 lives; seed interval [+0.0003, +0.0025]; CLEAN True
+  wait    n45   mean -0.0002 over 42 lives; seed interval [-0.0024, +0.0021]; CLEAN True
+  wait    end   mean -0.0008 over 42 lives; seed interval [-0.0018, +0.0003]; CLEAN True
+  gossip  child mean -0.0019 over 42 lives; seed interval [-0.0029, -0.0007]; CLEAN True
+  gossip  n45   mean -0.0053 over 42 lives; seed interval [-0.0078, -0.0034]; CLEAN True
+  gossip  end   mean -0.0081 over 42 lives; seed interval [-0.0108, -0.0056]; CLEAN True
+  MECHANISM MET
+  references (not re-run): B3S Z_fixkeep wait -0.159, gossip -0.147; B3T Z_rw_child end of childhood wait -0.041, gossip -0.057.
+
+READINGS (none a gate): read-out at felt need 1.0 (ro1) and slope, mean over lives with cnt >= 1
+  wait    child: slope +0.001 ro1 +0.012 (n 42) | n45: slope -0.000 ro1 +0.014 (n 42) | end: slope -0.001 ro1 +0.005 (n 42)
+  gossip  child: slope -0.002 ro1 +0.008 (n 42) | n45: slope -0.005 ro1 +0.002 (n 42) | end: slope -0.008 ro1 +0.003 (n 42)
+  drink   child: slope -0.156 ro1 -0.264 (n 42) | n45: slope -0.259 ro1 -0.355 (n 42) | end: slope -0.302 ro1 -0.367 (n 42)
+  eat     child: slope +0.005 ro1 +0.037 (n 42) | n45: slope +0.004 ro1 +0.043 (n 42) | end: slope +0.001 ro1 +0.040 (n 42)
+  serve   child: slope +0.002 ro1 +0.012 (n 42) | n45: slope +0.002 ro1 +0.012 (n 42) | end: slope +0.002 ro1 +0.011 (n 42)
+  deaths 0 of 42: dead share 0.000 [0.000, 0.000] (against 0.01-0.03); causes {}
+  depletion: 0.0469 [0.0231, 0.0737]
+  burn: 0.3063 [0.2572, 0.3556]
+  X1: 78.7183 [67.7249, 90.7389]
+  X2: 0.0140 [0.0000, 0.0288]
+  S stillness-lock nights 16 of 3780 living person-nights, lock deaths 0; walks per living person-night 7.908

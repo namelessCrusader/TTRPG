@@ -1,34 +1,36 @@
 # MVP-1 plan: the one-room voxel transfer test of the lab learner
 
-Written 2026-12-02. Sources: reply 11 section 5 and its mind line, build map rows I7, I8, I10, E21, N27, `src/voxel/mindlink.py`, `src/mind/api.py`, `src/mind/choosers.py`, `lab/mindL/mind.py`, `lab/mindL/PASS_RULE_B3R.txt`, `lab/results/mindL6/B3/report.md`.
+Written 2026-12-02, revised 2026-12-05 to reply 14 and B3U. Sources: reply 11 section 5, reply 14 (sections 1 and 4, Priority 2), build map rows I7, I8, I10, E21, N27, `src/voxel/mindlink.py`, `src/mind/api.py`, `src/mind/choosers.py`, `lab/mindL/mind.py`, `lab/mindL/PASS_RULE_B3U.txt`, `lab/results/mindL6/B3U/report.md`, `lab/results/mindL6/B3R/report.md`.
 
 This is a plan, not a result. Nothing here has been built or run. Constants named here are fixed before any run and not changed after.
 
 ## 1. What the test asks
 
-One question: does a learner that grew up in the lab's inn (lab/mindL, the B3/B3R mind) still choose well in a different world, the voxel room, where the physics is real and the menus are different?
+One question: does a learner that grew up in the lab's inn (lab/mindL, the B3U mind) still choose well in a different world, the voxel room, where the physics is real and the menus are different?
 
 "Transfer" means two things at once. The mind keeps what is general (needs, drives, how to value an act by the drop in a need). It relearns what is local (which act in this room reaches which need, where things are). If the mind only works in the inn, the test shows it. That is a useful result too.
 
 No GPU. No model calls for NPCs in reactive mode. Light enough to run beside the magic lab.
 
-## 2. How B3R changes the plan
+## 2. Where the mind stands (B3U, reply 14)
 
-The B3R report does not exist yet. `lab/results/mindL6/B3R/` is empty, and `b3r.py`, `PASS_RULE_B3R.txt` and the F2/F3/F4 edits are uncommitted. B3R is the re-run of B3 with three confirmed bugs fixed (F2 remembered-need, F3 negative evidence only for a missing fixture, F4 sharper choice when the drive is high).
+Updated 2026-12-05. This replaces the old B3R decision table.
 
-What B3 left us, in short: safe (dead share 0.019, equal to the rules), kind (kin ratio 1.33), but wasteful (depletion 0.051 against 0.026, burn 0.31 against 0.16). B3 failed B-DEP.
+The history in short. B3 was safe and kind but wasteful. B3R fixed three bugs and still failed B-DEP (depletion 0.073 against rules 0.026). B3S and B3T chased the cause. Reply 14 found it: the watch update (`_learn_watched` in `lab/mindL/mind.py`) regressed the change in need on the same noisy reading that produced it. The noise entered the input and the target with opposite signs. Every often-watched verb got a negative slope, so `wait` and `gossip` looked like they relieved thirst when nobody drank. That phantom relief was the waste.
 
-The plan depends on the B3R verdict. Read the report before slice 1. Three cases:
+B3U fixed it (option `watch_icpt`: the watch update moves only the intercept), kept `f3_keep` and `f3_neg`, set `f4_k = 0`, and removed B3T's hardcoded INGEST cue. Result, from `lab/results/mindL6/B3U/report.md`: MECHANISM MET at all three points. `wait` and `gossip` are clean (absolute mean at most 0.02) at the end of childhood, at adult night 45 and at the end. Deaths 0 of 42 lives. Drinking is still learned (drink slope -0.16 to -0.30, from the body's own drinks).
 
-| B3R outcome | What it means | Change to MVP-1 |
-|---|---|---|
-| YES (B-DEP, B-DEAD, B-KIN all met) | The generic mind passes the bar in the inn without a rule. | Port the fixed2 mind as is. The transfer test is the next gate. |
-| NO, but depletion, burn and X1 fell | The bugs were part of the waste. The rest is walking and reversals. | Port it still. In the room, walking is cheap (one room), so the leftover waste cannot hide behind travel. The room test then shows if the waste is the mind's or the inn's. Add the reversal count as a reading. |
-| NO, depletion not lower than B3's | The bug diagnosis was wrong for waste. | Do not start the port. A mind that wastes in the lab will waste in the room, and the test would learn nothing new. Seek the cause first (reversal sites, 1-step credit). MVP-1 slices 0-3 (the room, the chooser seam, the rules baseline) still go ahead, since they do not need the mind. |
+Decisions that follow (reply 14, Priority 2):
 
-Either way, the port uses the mind exactly as the B3R report leaves it, with the B3R constants (k = 3 and the rest). No re-tune for the room.
+1. `lab/world2` economy tuning is FROZEN. No more B-DEP chasing in the 2D inn.
+2. The learner that is ported is the B3U mind: `f3_keep`, `f3_neg`, `f4_k = 0`, and the `watch_icpt` watch fix. Nothing else is added. No INGEST cue and no verb-name cue.
+3. The port goes behind `src/mind/choosers.py` and `src/voxel/mindlink.py`, into a one-room voxel household with water, food and an illness (section 3).
+4. Nothing blocks the port. Caveats, stated: B3U is one 6-seed confirmation, and no old arm was re-run in the same harness (the comparison numbers are stored ones). Walks per living person-night were high (7.9). That is a reading in the inn. In the room, walking is cheap, so the room will show if it is the mind or the inn. Stillness-lock nights were 16 of 3,780 (no lock deaths).
+5. B-DEP in the inn was never formally met. The room does not need it. T-WASTE (section 6) is judged in the room, and its form is fixed before any run.
 
-Two B3 facts shape the room. First, laid-up time was almost absent in B3 (5 person-nights in 1,350), so care of the laid up was never tested. The room's illness is built to make laid-up time common (section 3). Second, Sir Ada was the lone casualty of both minds and rules. The room should have one low-reserve body for the same reason.
+Two facts shape the room. First, laid-up time was almost absent in the inn (5 person-nights in 1,350), so care of the laid up was never tested. The room's illness is built to make laid-up time common. Second, Sir Ada was the lone casualty of both minds and rules. The room has one low-reserve body for the same reason.
+
+The mind is used exactly as B3U leaves it. Its constants are not re-tuned for the room.
 
 ## 3. The room
 
@@ -61,7 +63,7 @@ The adapter does these things:
 
 The learner is a per-body object, as `PerCharacter` is in the lab. It can be saved and loaded as bytes (`Mind.dump`, `Mind.load`). That is how a childhood is carried in.
 
-Reactive mode costs zero NPC model calls. The learner is a small linear model run on the CPU. The player's own parse and the reply of an addressed NPC are the only model calls (the latency budget, section 8).
+Reactive mode costs zero NPC model calls. The learner is a small linear model run on the CPU, with no extra cost from the watch fix. The player's own parse and the reply of an addressed NPC are the only model calls (the latency budget, section 8).
 
 ## 5. What is transferred and what is relearned
 
@@ -69,10 +71,10 @@ Reactive mode costs zero NPC model calls. The learner is a small linear model ru
 |---|---|---|
 | Drive model (convex drive of need, felt depletion) | yes, the same function, same constants | no |
 | Value of an act as the drop in need (the reward form, F1) | yes | no |
-| Sharper choice when the drive is high (F4, k = 3) | yes | no |
-| Learner weights per verb (the mapping from act to need relief) | start from the inn childhood | adjust in the room |
+| Sharper choice when the drive is high (F4) | no longer used: f4_k = 0 | no |
+| Learner weights per verb (the mapping from act to need relief) | start from the inn childhood | adjust in the room, using the fixed watch update (intercept only) |
 | Weights per (verb, target) | no: targets are different objects | learned fresh |
-| Remembered options and places (F2, F3) | no: the inn's places do not exist | learned fresh |
+| Remembered options and places (F2, F3: f3_keep, f3_neg) | no: the inn's places do not exist | learned fresh |
 | Memory rules (decay, half-life, p0) | yes | no |
 | Concerns and kin care | yes | the carer habit is relearned with the new bodies |
 
@@ -95,18 +97,18 @@ A separate file, `lab/mindL/PASS_RULE_MVP1.txt`, is written and dated before any
 - The seeds (15, as in B3, one fixed list), the room length, the childhood length, the confidence level (95 percent bootstrap over seeds, differences paired by seed, the same generator as B2/B3).
 - The measures, all read from the engine's own typed events and the body state, not from the mind's belief:
   - M1 deaths by cause (thirst, hunger, illness) and the dead share.
-  - M2 waste: water and food used beyond need (depletion and burn as in B3), and walks per body-day.
+  - M2 waste: water and food used beyond need (depletion and burn as in B3U), and walks per body-day.
   - M3 care: serves to the laid-up body (a drink brought, a portion given), per laid-up body-day. Testable only if laid-up time exceeds a floor written into the rule.
   - M4 reversals: turns back while relief was offered where the body just was.
 - Transfer success, written as the owner's bar for the carried arm:
   - T-DEAD: the paired (carried minus rules) dead share has its lower bound at or below 0 (not more deaths than the rules).
-  - T-WASTE: the paired (carried minus rules) depletion interval is entirely below 0, or at least not above 0 if B3R left waste unfixed (the rule states which, from the B3R verdict, before the run).
+  - T-WASTE: the paired (carried minus rules) depletion interval is entirely below 0, or at least not above 0 (the rule states which, before the run, and the bar is not lowered after the result).
   - T-GAIN: the paired (carried minus fresh) interval of time to first correct need-relief (or of waste) is entirely in the good direction. This is the transfer itself. Without it the carried mind is only a mind that works, not one that transferred.
   - T-CARE: the care measure above the floor and above the fresh arm. NOT TESTED if laid-up time is under the floor.
 - Verdict YES only if T-DEAD, T-WASTE and T-GAIN all hold. A partial is not a pass. T-CARE is a reading, as (C) was in B3.
 - A reading, not a gate: the reflex tier and the job link make zero model calls in reactive mode (counted, section 8).
 - What each outcome means, written in advance: for example "T-GAIN failed with T-DEAD met: the learner works in the room but learned nothing it could carry; the weights are local, and the transfer idea is wrong for this learner".
-- Constants fixed now: none are tuned on the room. The mind's constants are B3R's.
+- Constants fixed now: none are tuned on the room. The mind's constants are B3U's.
 
 A check that must pass before the run, not part of the bar: with learning off and the rules chooser, the room gives the same trace as before the chooser seam was added (zero-change golden), and the default switch to scope menus is declared and tested (E21).
 
@@ -114,7 +116,7 @@ A check that must pass before the run, not part of the bar: with learning off an
 
 Each slice is one mechanism, ends with a test, and can stop there.
 
-0. Read the B3R report and settle the three cases of section 2. Check which existing state can lay a body up (the illness question). Measure one lab seed's peak memory; the room run must fit in the 1,200 MB cap. No code.
+0. Done: B3U read, port decided (section 2). Still to do: check which existing state can lay a body up (the illness question). Measure one lab seed's peak memory; the room run must fit in the 1,200 MB cap. No code.
 1. The room as data: one water, one food, 2-3 bodies, built from existing voxel laws (no new law). Test: needs fall and rise by the laws; a body left alone with no water dies of thirst in the expected time; nothing hand-placed beyond the room and the bodies. Plain rules chooser only.
 2. The chooser seam: give a chooser the typed `Menu` and `SelfState` through the link, without widening `DecisionRequest`. Test: the rules chooser through the seam reproduces slice 1's trace bit for bit.
 3. The rules baseline: run the rules arm over the seeds, store the results. This is the arm every later one is judged against.
@@ -124,6 +126,24 @@ Each slice is one mechanism, ends with a test, and can stop there.
 7. The childhoods: carried and fresh, 30 room-days each, per seed and body, saved as bytes. One seed per locked call.
 8. The test runs: carried, fresh, rules over the seeds. One seed per locked call (lab.lock, the cap script, nice 19). Resumable.
 9. The report: tables against the pass rule, the verdict, and what it changes in the plan. Then, only if YES, the next step is to put the same learner into a second world (the magic row is later, after M2).
+
+### Running beside the engine lane
+
+The engine lane is editing `src/voxel` now (performance-and-seams slices; the per-writer check and slice 4 are in progress). Rule: MVP-1 work that touches only `lab/mindL`, `src/mind` and docs can run now. Anything that needs a settled `src/voxel`, or a golden or a run on it, waits for the engine's commits. Every MVP-1 run records the engine commit it ran on.
+
+| Slice | Beside the engine lane? |
+|---|---|
+| 0 illness check (reading, no code) | Yes. |
+| 1 room as data | Wait for the engine commits. The room is new data, but it is built and tested on `src/voxel`, which is moving. Draft the room spec on paper now. |
+| 2 chooser seam | The `src/mind` side can go now. Edits to `src/voxel/mindlink.py` wait, unless the engine lane confirms it does not touch that file. The zero-change golden needs a committed engine. |
+| 3 rules baseline | Wait. The arm every later one is judged against must run on a fixed engine commit. |
+| 4 adapter (learner behind the seam, learning off) | Yes for the `lab/mindL` and `src/mind` code and its unit tests. The integration test with the link waits for slice 2. |
+| 5 learning on, one body | Wait for slice 1. |
+| 6 pass rule file | Yes. It is a document. |
+| 7 childhoods, 8 test runs | Wait. Fix the engine commit first. If the engine changes behaviour after that (not exact goldens), the baseline and the arms are re-run together, never mixed. |
+| 9 report | After 8. |
+
+The engine's slices are exact against its goldens, so most of its changes should not move the room. The commit check in slice 3 settles that, not an assumption.
 
 ## 8. Latency budget
 
@@ -136,7 +156,7 @@ Each slice is one mechanism, ends with a test, and can stop there.
 
 1. The seam gap (section 4). The learner needs numbers that the interface hides. If the adapter cannot get them without leaking lab code into src/mind, the port stops at slice 2 and goes back to the reviewer.
 2. The illness has no law (section 3). Mitigation: stand-in from existing laws, or drop it and say care is NOT TESTED.
-3. B3R leaves waste unfixed. Then T-WASTE cannot be met and the pass rule says so first. The bar is not lowered after the result.
+3. Waste in the room is not fixed by the watch fix alone (B-DEP was never formally met in the inn). The pass rule says first which form of T-WASTE applies. The bar is not lowered after the result.
 4. Divergence: lab/mindL and src/mind keep drifting (row I8). The adapter is the only place the two meet, and a test holds the lab's option features and the menu's features to the same names.
 5. Too few laid-up days, as in B3. The floor in the pass rule says NOT TESTED rather than a false pass.
 6. Overfit to the room: one room, one water, one food. A pass shows transfer to one new world, not to all worlds. The report says so.

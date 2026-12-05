@@ -1,0 +1,56 @@
+MINDL6 STAGE B3U: PASS RULE, written 2026-12-05 BEFORE any code change or run it judges, never edited after. Plain text. Intervals 95%, bootstrap over SEEDS (2,000 draws, numpy default_rng(2026), the generator of B2..B3T). (u) = unsourced.
+Parents: PASS_RULE_B3T.txt (the mechanism tables, snap_wm, the arms' harness), lab/results/mindL6/B3T/STATUS.txt (the stop note), references/mark_1_reply_14.md (section 1; section 3 answers 5 and 6; section 4 Priority 2).
+
+WHY B3U EXISTS. B3T stopped with the mechanism NOT MET. Reply 14 and a reading of the code found the cause upstream of any credit rule: ERRORS IN VARIABLES in Mind._learn_watched. The watch update regresses
+dv = s1 - s0 on z = s0 (the reading of the other person's thirst, hunger, hurt or fear at the earlier time). world.perceived_need adds an independent noise draw to every reading: s0 = x0 + e0, s1 = x1 + e1. The draw e0
+is in the input z AND (with opposite sign) in the target dv, so Cov(z, dv) contains -Var(e0) whatever the true x does: regression to the mean. The delta rule therefore learns a NEGATIVE slope on felt thirst for every verb that
+is watched often (wait, gossip), even if nobody ever drinks. B3T's own diagnosis put 98 percent of wait's slope in the watch channel. B3T's INGEST cue (verb names, fired when anyone in the room ate or drank) then injected
+real phantom relief (pk[gossip, intake] = 0.396). The fix is the learning step, not a new cue.
+
+THE FIX (chosen: INTERCEPT-ONLY). Mind option "watch_icpt", DEFAULT OFF; with it off every old arm replays exactly (the update is not touched). With it ON a watch write uses the input z_w = e_0 (z[0] = 1, every other
+component 0) instead of z = (1, ..., s0 at the drive columns, ...). The update for the watched verb v, mask m (the needs seen), target dv = s1 - s0:
+    err = m * (dv - M[v][:, 0]);   M[v][:, 0] += lr_v * scale * err        (z_w @ z_w = 1; lr_v, scale, the prior factor, cnt exactly as now)
+so the slope columns of M[v] are written by watching never, and by OWN steps only (own state is read without sign noise: no errors in variables). Watching still teaches the mean change an act brings (the intercept).
+WHY INTERCEPT-ONLY AND NOT A LAGGED s_prev: (a) a lagged reading needs a THIRD reading of the same person: _sign0 keeps one, watch gaps are up to 40 steps and the other is often out of view, so most writes would be lost or
+use a stale reading (a new store, a new threshold); (b) s_prev = x_prev + e_prev is independent of e0 but is only a noisy proxy for x0 (attenuated by the drift between them), so the slope it learns is a different, biased
+quantity, and its sign noise still enters through e_prev when s_prev is the regressor in later steps; (c) intercept-only has no new constants and no new memory: it removes the offending term exactly (z carries no noise) and
+leaves the rest of the delta rule alone. Cost, accepted and read out: a watched drink teaches "drink lowers thirst by about the mean drop", not "by more when thirstier"; the slope for drink comes from own drinks.
+Applies to every drive in the write (thirst, hunger, hurt, fear): the same noise structure, so no drive is special-cased and no verb or need is named.
+
+THE ARM (one only; the confirmation). Z_eiv = the lethal family inn exactly as B3S/B3T (flags of mindL5 stage B: family, field, hard, lethal, perma, signs; body2; drives2; cn2): FIX2 + f3_keep + f3_neg (kept, as B3S) + f4_k = 0
+(reply 14 answer 6: no sharpening until the watch noise is fixed) + watch_icpt. B3T's rw is OFF (default), B3T's INGEST cue and its event cues are not used (they exist only under rw; rw off reads none). Everything else from B3T.
+CHILDHOOD: NEW, 30 nights, made with the same mind (same fixes, f3_keep, f3_neg, f4_k = 0, watch_icpt; letter W, 7 episodes an hour, 75 percent through another child, told cap 9, the carers the rules, as B3's fixed childhood),
+cached per (seed, person) under scratch (tag U), because watching happens mostly in childhood. Then the 90-night adult. Seeds 11, 12, 13, 14, 15, 16 (6 seeds x 7 people = 42 lives), the same seed numbers as every
+earlier arm. No replicate, no other arm, no re-run of any arm (Z_fixkeep, Z_fixkeep_k0, Z_rw_* are reference numbers only: B3S mechanism -0.159 wait, -0.147 gossip; B3T Z_rw_child end of childhood -0.041, -0.057).
+Recorder on, reads only. 7 people and 90 nights as before.
+
+THE GATE: THE MECHANISM, nothing else. Read exactly as B3T's mech tables do (snap_wm, run by a small snapshot over the minds' saved world models): for verbs wait and gossip, m_slope = the slope on felt thirst of
+M[v] at the thirst drive (the entry [thirst row, felt-thirst column]); per person-life; at three points: (1) the END OF CHILDHOOD (the stored childhood blob, before adult night 1), (2) ADULT NIGHT 45 (end of night
+index 44), (3) the END of the adult run (night 90; lives that died are read at their last snapshot only if the run keeps it; the others as in B3T: persons alive in the final minds, dead persons' world models are as saved
+by the harness, said in the report with the count). Per point and verb: mean over the lives with the experience count cnt >= 1 for that verb.
+THRESHOLD, fixed now: a verb at a point is CLEAN if |mean slope| <= 0.02 AND the seed-bootstrap 95 percent interval of the mean slope lies inside [-0.04, +0.04]. REASON: the phantom measured in B3S was -0.159 (wait)
+and -0.147 (gossip) per unit of felt thirst, and B3T's best arm still had -0.041 and -0.057 after a context cue, so 0.02 is under a seventh of the original effect and under half of B3T's remainder: a slope that small is
+below any decision the world model makes (a thirst of 1.0 moves a read-out by 0.02 against drink's tenths) and is not distinguishable from the small true effect own experience may add. With 6 seeds the interval is wide:
+the second condition only demands that it not reach a third of the old effect (0.04 is about a quarter of B3S). MECHANISM MET iff wait AND gossip are CLEAN at ALL THREE points. Otherwise NOT MET.
+CONTROL (a unit test, written and passing BEFORE any arm is started; a failed control voids the run): on pure noise (a person whose true thirst is constant, readings x + independent N(0, sd) with sd = the world's
+sign noise scale) the OLD watch update (watch_icpt off) over a few hundred writes learns a slope on felt thirst below -0.2 (the errors-in-variables artifact), and the FIXED update (watch_icpt on) learns a slope
+exactly 0 on the slope columns (and an intercept within 0.05 of the true mean change, 0). Plus: with watch_icpt off the stored Z_fixkeep nights replay exactly (seed 11, 10 nights, the existing test), and a unit test that
+with it on a watch write never changes any slope column of M[v] while an own write still does.
+READINGS (none a gate; reply 14: stop chasing B-DEP in the 2D inn; the 2D economy is frozen after this check): deaths and dead share (against 0.01-0.03), stillness-lock nights S, walks per living person-night, the
+food step (depletion, burn, X1, X2), drink's and eat's read-out at felt need 1.0 at the three points (drinking must stay learnable: the read-out should be clearly negative, said), the per-verb slopes of hunger for the
+same verbs. No bar (B-DEP, B-DEAD, B-KIN) is computed as a gate; the tables show them as readings against the stored rules arm.
+
+WHAT EACH OUTCOME MEANS.
+  MET at all three points: the phantom thirst relief was the watch update's errors-in-variables artifact; it is fixed at the source with no new cue and no named verb or need. The 2D inn economy tuning is FROZEN
+     here, whatever the deaths and lock nights read (they are readings of a world the owner has stopped tuning), and the learner bridges to MVP-1 (the voxel household) with watch_icpt on.
+  MET at the end of childhood but NOT at adult night 45 or the end: the watch channel was fixed, but the adult own-experience learns a phantom of its own (a step credit problem, i.e. B3T's cue competition, or the own
+     channel's transitions such as served-by-another); report which verb and which point; the next stage is the own-step credit, written before it is run.
+  NOT MET with a slope still more negative than -0.04 at the end of childhood: the watch update was not the main source (or the fix is wrong); read the own-step share by the B3T diag method (co-occurrence of falls with
+     the verb) before any further change; no run of a cue until that diagnosis is written.
+  NOT MET only because a verb's mean is positive beyond +0.02: own experience learned a true or spurious positive slope (waiting makes the thirstier thirstier faster); report and read before judging; the artifact
+     (a negative bias from the noise) is gone.
+  Control fails (old update shows no negative slope, or the fixed one a non-zero slope): the diagnosis in this rule is wrong about the mechanism; stop, no arm is judged.
+  Whatever the outcome, the threshold, the option, f4_k = 0 and every constant stay as written; a changed value is a later stage with its own rule written before its run.
+RUN HYGIENE. From /home/nisargparikh/Desktop/Fun Stuff/Mark_1: PYTHONHASHSEED=0 PYTHONPATH=. MEM_CAP=1500M flock lab/lab.lock nice -n 19 /home/nisargparikh/.cache/mark1-build/cap.sh lab/.venv/bin/python; lab.lock (shared
+with the magic lab) is held per batch of at most 2 seeds run in parallel by a small driver, then released; resumable; scratch under /home/nisargparikh/.cache/mark1-build/mindL6/B3U/; results and report.md in
+lab/results/mindL6/B3U/. Edits only in lab/mindL/ (option, runner b3u.py, tests, this rule) and lab/results/mindL6/B3U/ (and docs/mvp1-plan.md in the Plan step). Never git.

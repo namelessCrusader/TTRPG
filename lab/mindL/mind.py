@@ -42,6 +42,7 @@ next choice), also under `known`.
 """
 from __future__ import annotations
 
+import itertools
 import zlib
 
 import numpy as np
@@ -119,7 +120,12 @@ DEFAULT = dict(modules="AKVWPEC", tau=0.01, gamma=0.98,
                # has not been contradicted since it was last seen on offer keeps confidence 1 (no decay); contradicted entries, and entries naming no fixture, decay as before.
                # f3_neg: negative evidence also when the entry's room is this one and its target person or target loose object is not here (fixture missing as before); never for
                # the agent's own state gating the offer (satiety, load, down, asleep): what the option needs is read from the world's record, not from the offer list.
-               f3_keep=False, f3_neg=False)
+               f3_keep=False, f3_neg=False,
+               # B3T (PASS_RULE_B3T.txt, 2026-12-05), default OFF: the world model learns by Rescorla and Wagner (1972) with a context cue: the prediction of a step is the sum over
+               # the cues present (context C, the verb, each perceived event kind: intake, served), ONE shared error updates every present cue (world_model.WorldModelP._update_rw).
+               rw=False,
+               # B3U (PASS_RULE_B3U.txt, 2026-12-05), default OFF: a watch write uses z_w = e_0 (intercept only): the noisy reading s0 is no longer the regressor of dv = s1 - s0 (errors in variables).
+               watch_icpt=False)
 # THE FIXES (user, 2026-10-29), "mind2" in lab/mindL/experiments.py: the partner models weigh in the
 # choice (the one-step lookahead gets four times the weight, and the person's recent treatment of me
 # is part of its valence: kind acts toward one who treats me well pull more, harsh acts toward one
@@ -139,6 +145,10 @@ def c_taste(cfg):
 def softmax(x):
     e = np.exp(x - x.max())
     return e / e.sum()
+
+
+INGEST = frozenset({"drink", "eat", "serve", "buy"})     # B3T intake cue: acts of ingestion (serve: the one served ingests; buy: a meal bought is eaten)
+HANDED = frozenset({"serve", "give"})                    # B3T served cue: an item handed to me (or to the person I watch)
 
 
 class Step:
@@ -252,6 +262,10 @@ class Mind(Agent):
         self.habit = Habit(c["lr_habit"], c["habit_fade"])
         self.val = Valence(c["lr_val"])
         self.wm = (WorldModelP if self.letters else WorldModel)(reader.NV, len(self.D.DRIVES), zdim, c["lr_wm"])
+        assert not c["rw"] or self.letters, "rw needs drives2 (WorldModelP)"
+        if c["rw"]:
+            self.wm.set_rw(True)
+        self._rwp = None            # B3T: (world, log index) at the open step's start: the window of events the step's update reads
         for verb, b in (c["wm_prior"] or {}).items():
             dix = {d: i for i, d in enumerate(self.D.DRIVES)}
             self.wm.set_prior(reader.VI[verb], {dix[d]: x for d, x in b.get("const", {}).items()}, {dix[d]: x for d, x in b.get("slope", {}).items()},
@@ -436,12 +450,33 @@ class Mind(Agent):
                 if col is not None:
                     scale[r] = np.clip(float(raw[col]) / max(float(x[2]), 0.1), 0.0, self.cfg["f2_max"] if self.cfg["f2"] else 4.0)
             Z[:, k] *= scale
-        pred = np.einsum("ndz,nz->nd", self.wm.M[vs], Z)
+        pred = self.wm.predict_vz(vs, Z) if self.cfg["rw"] else np.einsum("ndz,nz->nd", self.wm.M[vs], Z)
         dr = self.D.drop(kind, need, pred)
         if self.cfg["f3"]:
             now = getattr(self, "_now_t", self._nights)
             dr = dr * np.array([self._confidence(room, k, now) for k in keys])
         return float(max(0.0, dr.max()))
+
+    # ------------------------------------------------------------ B3T: the event cues of a step (what the perception record already carries; no new perception)
+    def _rw_events(self, w, p, events, other=None):
+        """The event kinds (indices into world_model.EVENTS) present in `events`, read from the log record's fields action, actor, target, done and its id in p.perceived:
+        intake = a done act whose action is in INGEST (drink, eat, serve, buy), by anyone, perceived by me (or done by me); served = a done act whose action is in HANDED
+        (serve, give) aimed at me, or at `other` (the person I watch), perceived. No need is named."""
+        me, got = self.name, set()
+        for e in events:
+            if not e["done"] or not (e["actor"] == me or e["id"] in p.perceived):
+                continue
+            if e["action"] in INGEST:
+                got.add(0)
+            if e["action"] in HANDED and e.get("target") in (me, other):
+                got.add(1)
+        return tuple(sorted(got))
+
+    def _rw_step_events(self, w, p):
+        """The events of the step that closes: the log entries since it opened (set in after_pick)."""
+        if self._rwp is None or self._rwp[0] is not w:
+            return ()
+        return self._rw_events(w, p, w.log[self._rwp[1]:])
 
     # ------------------------------------------------------------ drives2: learning by watching (W)
     def _watch(self, w, p):
@@ -468,10 +503,11 @@ class Mind(Agent):
                 continue
             t0, s0 = self._sign0[X]
             if es[0]["t"] >= t0 and w.t - t0 <= 40:
-                self._learn_watched(es[0], s0, now[X], X, age=getattr(p, "age", 30.0) if c["watch_age"] else None)
+                ev = self._rw_events(w, p, itertools.takewhile(lambda x: x["t"] >= t0, reversed(w.log)), X) if c["rw"] else ()
+                self._learn_watched(es[0], s0, now[X], X, age=getattr(p, "age", 30.0) if c["watch_age"] else None, ev=ev)
         self._sign0.update({X: (w.t, sg) for X, sg in now.items()})
 
-    def _learn_watched(self, e, s0, s1, X, age=None):
+    def _learn_watched(self, e, s0, s1, X, age=None, ev=()):
         nd, c0 = self.D.ND, 1 + reader.NK
         dv, mask, z = np.zeros(nd), np.zeros(nd), np.zeros(self.zdim)
         z[0] = 1.0
@@ -488,7 +524,13 @@ class Mind(Agent):
             wt *= 1.0 + c["copy_kin"] * self.cn.khat(self.cn.rows[X])
         if c["copy_succ"]:
             wt *= 1.0 + c["copy_succ"] * max(0.0, 1.0 - 0.5 * (s1.get("hunger", 0.0) + s1.get("thirst", 0.0)))
-        self.wm.update(reader.VI[e["action"]], z, dv, scale=min(1.0, wt), mask=mask)
+        if c["watch_icpt"]:
+            z = np.zeros(self.zdim)
+            z[0] = 1.0
+        if c["rw"]:
+            self.wm.update(reader.VI[e["action"]], z, dv, scale=min(1.0, wt), mask=mask, ev=ev)
+        else:
+            self.wm.update(reader.VI[e["action"]], z, dv, scale=min(1.0, wt), mask=mask)
         self.watched += 1
 
     # ------------------------------------------------------------ save and load (the whole learner)
@@ -510,6 +552,9 @@ class Mind(Agent):
             setattr(self, k, v)
         self.rng.bit_generator.state = d["rng"]
         self.step, self._w, self._ptr, self._ww, self._wptr = None, None, 0, None, 0
+        self._rwp = None
+        if self.letters:
+            self.wm.set_rw(self.cfg["rw"])      # a pickled model carries its own rw flag and cues: the mind's option decides (cues absent from the pickle start at zero)
 
     # ------------------------------------------------------------ choosing
     def terms(self, w, p, opts, menu, need):
@@ -611,6 +656,7 @@ class Mind(Agent):
     def after_pick(self, w, p, opts, menu, a):
         o = opts[a]
         act = reader.key(o)
+        self._rwp = (w, len(w.log))
         if self.cn is not None:
             self.step.cn = dict(self._rd)
             if o["target"] in reader.PEOPLE:
@@ -693,7 +739,10 @@ class Mind(Agent):
         self.val.update(cues, r)
         # W: what the act did to my needs
         v, z = st.menu.v[st.a], st.menu.Z[st.a]
-        err = self.wm.update(v, z, need - st.need)
+        if self.cfg["rw"]:
+            err = self.wm.update(v, z, need - st.need, ev=self._rw_step_events(w, p))
+        else:
+            err = self.wm.update(v, z, need - st.need)
         self.cur.w.observe(st.opt["verb"], err)
         # A: critic and actor on the TD error
         if self.cfg["traces"]:

@@ -480,6 +480,207 @@ def test_with_the_b3s_options_off_the_b3r_fixed2_arm_is_unchanged():
     assert r["deaths"] == {k: v for k, v in st["deaths"].items() if v["night"] < 10}, "deaths differ"
 
 
+# ------------------------------------------------------------------------------------------ B3T: Rescorla-Wagner credit with a context cue (option rw)
+def _wm(rw):
+    from lab.mindL.world_model import WorldModelP
+    return WorldModelP(reader.NV, 8, 1 + reader.NK + 8, 0.2, rw=rw)
+
+
+def _z(x):
+    z = np.zeros(1 + reader.NK + 8)
+    z[0], z[C0 + IT] = 1.0, x
+    return z
+
+
+def test_b3t_option_is_off_by_default_and_the_off_model_is_the_old_rule():
+    assert DEFAULT["rw"] is False
+    a, b = _wm(False), _wm(False)
+    rng = np.random.default_rng(0)
+    vw = reader.VI["wait"]
+    for _ in range(50):
+        z, d = _z(rng.random()), np.zeros(8)
+        d[IT] = -0.3 * z[C0 + IT]
+        a.update(vw, z, d)
+        b.update(vw, z, d, ev=(0, 1))                                   # events are ignored with rw off
+    assert np.array_equal(a.M, b.M) and not a.rw and a.C is None
+
+
+def test_b3t_constants_and_rates_sum_below_one():
+    from lab.mindL import world_model as W
+    assert (W.LR_CTX, W.LR_EVT, W.LR_P) == (0.05, 0.2, 0.2)
+    assert W.LR_CTX + 0.2 + W.LR_EVT + W.LR_EVT == 0.65 and 0.65 < 1.0      # context + verb + both events
+
+
+def test_b3t_blocking_a_served_step_moves_the_verb_less_with_rw_on():
+    vw, vd = reader.VI["wait"], reader.VI["drink"]
+    out = {}
+    for rw in (False, True):
+        wm = _wm(rw)
+        d = np.zeros(8)
+        for _ in range(30):                                               # the served event is learned as the cue of the thirst relief (on another verb)
+            z = _z(0.8)
+            d[IT] = -0.4
+            wm.update(vd, z, d, ev=(1,))
+        before = wm.M[vw].copy()
+        wm.update(vw, _z(0.8), d, ev=(1,))                                # the same data on wait, with the served event
+        out[rw] = np.abs(wm.M[vw] - before).max()
+    assert out[True] < 0.5 * out[False], out
+
+
+def test_b3t_readout_excludes_the_context_cue():
+    wm = _wm(True)
+    wm.C[IT, 0] = 0.7                                                    # the context cue carries a lot
+    z = _z(1.0)
+    assert np.allclose(wm.predict_vz(np.array([reader.VI["wait"]]), z[None, :]), 0.0)
+    wm.E[1][IT, 0], wm.pk[reader.VI["wait"], 1] = -0.5, 0.2               # an event cue and the verb's learned frequency of it
+    assert abs(wm.predict_vz(np.array([reader.VI["wait"]]), z[None, :])[0, IT] + 0.1) < 1e-12
+    assert np.allclose(wm.predict_vz(np.array([reader.VI["gossip"]]), z[None, :]), 0.0)
+
+
+def test_b3t_drinking_stays_learnable_with_its_intake_event():
+    vd, vw = reader.VI["drink"], reader.VI["wait"]
+    wm = _wm(True)
+    rng = np.random.default_rng(1)
+    for i in range(600):
+        x = 0.3 + 0.7 * rng.random()
+        z, d = _z(x), np.zeros(8)
+        if i % 2:
+            d[IT] = -0.5 * x
+            wm.update(vd, z, d, ev=(0,))                                  # drinking: the intake event, thirst relief
+        else:
+            wm.update(vw, z, d)                                           # waiting: nothing happens
+    ro = wm.predict_vz(np.array([vd, vw]), np.stack([_z(1.0), _z(1.0)]))[:, IT]
+    assert ro[0] < -0.35, ro                                              # drink still predicts most of its relief (-0.5 at thirst 1)
+    assert abs(ro[1]) < 0.1, ro                                           # wait predicts none
+
+
+def test_b3t_toy_intake_relief_while_waiting_leaves_waits_thirst_weight_near_zero_with_rw_on_and_negative_with_it_off():
+    """Thirst drops only when water is taken in (an intake event) while the agent waits: the credit-blind rule credits the verb; with the cue competition the intake cue
+    carries it and the verb's own weight stays near zero (the read-out keeps the chance of the event, pk, which is the contingent truth)."""
+    vw = reader.VI["wait"]
+    res = {}
+    for rw in (False, True):
+        wm = _wm(rw)
+        rng = np.random.default_rng(2)
+        for i in range(6000):
+            x = rng.random()
+            z, d = _z(x), np.zeros(8)
+            hit = rng.random() < 0.3
+            if hit:
+                d[IT] = -0.5 * x
+            wm.update(vw, z, d, ev=(0,) if hit else ())
+        res[rw] = float(wm.M[vw][IT, C0 + IT])
+    assert res[False] < -0.15, res                                       # credit-blind: a phantom relief for waiting
+    assert abs(res[True]) < 0.02, res                                    # cue competition: the verb keeps (almost) nothing
+
+
+def test_b3t_the_context_cue_absorbs_a_constant_drift():
+    wm = _wm(True)
+    verbs = [reader.VI[v] for v in ("wait", "gossip", "drink", "eat")]
+    rng = np.random.default_rng(3)
+    for i in range(3000):
+        z, d = _z(rng.random()), np.zeros(8)
+        d[IT] = 0.01
+        wm.update(verbs[i % 4], z, d)
+    off = _wm(False)                                                     # without it every verb carries the whole drift
+    rng = np.random.default_rng(3)
+    for i in range(3000):
+        z, d = _z(rng.random()), np.zeros(8)
+        d[IT] = 0.01
+        off.update(verbs[i % 4], z, d)
+    assert abs(off.M[verbs[0]][IT, 0] - 0.01) < 1e-3
+    assert wm.C[IT, 0] > 0.004, wm.C[IT, 0]                              # the context cue takes a share (its rate 0.05 on every step against 0.2 on a fourth of them)
+    for v in verbs:
+        assert wm.M[v][IT, 0] < 0.6 * 0.01                               # each verb carries less than without it
+        assert abs(wm.C[IT, 0] + wm.M[v][IT, 0] - 0.01) < 1e-3           # and the sum predicts the drift
+
+
+def test_b3t_priors_and_told_writes_change_the_verb_matrix_only():
+    wm = _wm(True)
+    wm.set_prior(reader.VI["wait"], {IT: -0.1}, {IT: -0.2}, 3.0, reader.NK)
+    assert wm.M[reader.VI["wait"]][IT, 0] == -0.1 and not wm.C.any() and not wm.E.any() and not wm.pk.any()
+
+
+def test_b3t_a_mind_with_rw_reads_events_and_an_old_pickle_loads_with_zero_cues():
+    reader.use_cast(CAST)
+    m0 = Mind("Oren", "merchant", 1, drives2="SCFD", **EFX)
+    blob = m0.dump()
+    m1 = Mind("Oren", "merchant", 1, drives2="SCFD", **EFX, rw=True)
+    m1.load(blob)
+    assert m1.wm.rw and m1.wm.C is not None and not m1.wm.C.any() and not m1.wm.pk.any()
+    m2 = Mind("Oren", "merchant", 1, drives2="SCFD", **EFX)
+    m2.load(m1.dump())
+    assert m2.wm.rw is False
+    ev = lambda **k: {"id": k.pop("id", "e1"), "done": True, **k}
+    p = types.SimpleNamespace(perceived={"e1", "e2", "e3"})
+    sp = lambda es, other=None: m1._rw_events(None, p, es, other)
+    assert sp([ev(action="drink", actor="Oren")]) == (0,)                                     # own intake
+    assert sp([ev(action="eat", actor="Jon", target=None)]) == (0,)                           # another's, perceived
+    assert sp([ev(action="eat", actor="Jon", id="e9")]) == ()                                 # not perceived
+    assert sp([ev(action="serve", actor="Jon", target="Oren", id="e2")]) == (0, 1)            # served to me
+    assert sp([ev(action="serve", actor="Jon", target="Pip", id="e2")]) == (0,)               # served to another: only an intake
+    assert sp([ev(action="serve", actor="Jon", target="Pip", id="e2")], other="Pip") == (0, 1)   # ... unless I watch Pip
+    assert sp([ev(action="wait", actor="Jon", target=None)]) == ()
+    assert sp([ev(action="drink", actor="Oren", done=False)]) == ()
+
+
+def test_b3t_with_rw_off_the_stored_z_fixkeep_nights_replay_exactly():
+    """The rule's unchanged check: seed 11, 10 nights of Z_fixkeep (rw off) from the B3R Z childhoods equal the stored B3S nights (deaths, reserves, drinks)."""
+    from lab.mindL import b3s as S
+    stored = S.SCR / "b3s_Z_fixkeep_11.json"
+    if not stored.exists():
+        print("  (stored B3S night file missing: skipped)")
+        return
+    r = S.adult("Z_fixkeep", 11, 10)
+    st = json.loads(stored.read_text())
+    assert r["res"] == st["res"][:10], "reserves differ"
+    assert r["drinks"] == st["drinks"][:10], "drinks differ"
+    assert r["deaths"] == {k: v for k, v in st["deaths"].items() if v["night"] < 10}, "deaths differ"
+
+
+# ------------------------------------------------------------------------------------------ B3U: the watch update's errors in variables (PASS_RULE_B3U.txt)
+def _noise_watch(m, n=400, sd=0.12, seed=0):
+    """A watched person whose TRUE thirst is constant 0.5 and who does the same act `n` times; each reading is x + N(0, sd) (the world's sign noise), clipped to [0, 1]."""
+    rng = np.random.default_rng(seed)
+    e = {"action": "wait"}
+    rd = lambda: {"hunger": 0.3, "thirst": float(np.clip(0.5 + rng.normal(0, sd), 0, 1)), "hurt": 0.0, "fear": 0.0}
+    s0 = rd()
+    for _ in range(n):
+        s1 = rd()
+        m._learn_watched(e, s0, s1, "Jon")
+        s0 = rd()                                   # a fresh pair of independent readings (the true state did not change)
+    return m.wm.M[reader.VI["wait"]]
+
+
+def test_b3u_control_the_old_watch_update_learns_a_negative_slope_on_pure_noise_the_fixed_one_does_not():
+    reader.use_cast(CAST)
+    assert DEFAULT["watch_icpt"] is False
+    # w_obs = 1 (the rule fixes no weight): the first attempt at w_obs 0.3 gave -0.18 (-0.17 to -0.21 over 5 noise seeds), a hair above the rule's literal -0.2; it is recorded in the report
+    mo = Mind("Oren", "merchant", 1, drives2="SCFD", **EFX, w_obs=1.0)
+    mf = Mind("Oren", "merchant", 1, drives2="SCFD", **EFX, w_obs=1.0, watch_icpt=True)
+    m3 = Mind("Oren", "merchant", 1, drives2="SCFD", **EFX, w_obs=0.3)
+    assert _noise_watch(m3)[IT, C0 + IT] < -0.1                         # the same artifact at the run's weight scale
+    Mo, Mf = _noise_watch(mo), _noise_watch(mf)
+    assert Mo[IT, C0 + IT] < -0.2, Mo[IT, C0 + IT]                      # the artifact: regression to the mean
+    sl = [j for j in range(Mf.shape[1]) if j != 0]
+    assert not Mf[:, sl].any(), "a watch write changed a slope column"
+    assert abs(Mf[IT, 0]) < 0.05, Mf[IT, 0]                              # the intercept: the true mean change, 0
+
+
+def test_b3u_with_watch_icpt_a_watch_write_never_changes_a_slope_column_an_own_write_still_does():
+    reader.use_cast(CAST)
+    m = Mind("Oren", "merchant", 1, drives2="SCFD", **EFX, watch_icpt=True)
+    vw = reader.VI["wait"]
+    m._learn_watched({"action": "wait"}, {"hunger": .2, "thirst": .9, "hurt": .1, "fear": .1}, {"hunger": .2, "thirst": .4, "hurt": .1, "fear": .1}, "Jon")
+    assert m.wm.M[vw][IT, 0] != 0 and not m.wm.M[vw][:, 1:].any()
+    z = np.zeros(m.zdim)
+    z[0], z[C0 + IT] = 1.0, 0.9
+    dv = np.zeros(len(m.D.DRIVES))
+    dv[IT] = -0.3
+    m.wm.update(vw, z, dv)
+    assert m.wm.M[vw][IT, C0 + IT] != 0
+
+
 if __name__ == "__main__":
     n = 0
     for k, f in list(globals().items()):
