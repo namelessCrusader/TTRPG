@@ -15,6 +15,7 @@ import pytest
 from src.voxel import quiet as Q
 from src.voxel.materials import AIR, AMBIENT, FACE_CLIP, SIGMA, STONE, TICK_S, WOOD, _EMISS_ARR
 from src.voxel.sim import HAVE_NUMBA, World
+from src.voxel import bricks as _BR
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 VOX = os.path.join(os.path.dirname(HERE), "src", "voxel")
@@ -34,9 +35,11 @@ def test_unsettled_is_the_window_of_E_not_zero_and_the_hot_window_is_its_box():
     for trial in range(12):
         w = _room()
         w.E[...] = 0.0
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
         for _ in range(int(rng.integers(0, 4))):
             x, y, z = (int(rng.integers(0, n)) for n in w.shape)
             w.E[x, y, z] = float(rng.normal() * 100.0) or 1.0
+            _BR.touch_all(w, "E")          # (a raw write says where it wrote)
         for pad in (0, 1, 2):
             box, why = w._unsettled(pad)
             assert why == []
@@ -52,8 +55,10 @@ def test_the_gate_asks_the_seam_and_skipping_off_means_always_busy():
     w = _room()
     assert w._heat_busy() is False
     w.E[3, 3, 3] = 5.0
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     assert w._heat_busy() is True
     w.E[...] = 0.0
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     w.skip_quiet = False
     assert w._heat_busy() is True
     assert w._unsettled(0)[0] == (slice(None),) * 3                 # the whole world
@@ -76,6 +81,7 @@ def test_an_override_of_the_seams_reaches_the_laws_that_use_them():
     w.fill(0, 12, 0, 10, 0, 1, STONE)
     w.fill(4, 6, 4, 6, 1, 3, WOOD)
     w.E[4, 4, 1] = 9.0e5                                           # a fire waiting to start
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     burned = []
     real = w._law_burn
     w._law_burn = lambda: (burned.append(1), real())[1]
@@ -94,6 +100,7 @@ def test_the_floor_seam_is_gone_a_cell_below_zero_celsius_stays_there_and_no_hea
     w = _room()
     C = float(w.heat_capacity()[5, 5, 0])
     w.E[5, 5, 0] = -(AMBIENT + 15.0) * C                           # -15 C
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     shed0, e0 = w.shed, float(w.E[5, 5, 0])
     w._floor()
     assert float(w.E[5, 5, 0]) == e0 and w.shed == shed0           # nothing put back, nothing booked
@@ -128,6 +135,7 @@ def test_the_radiation_seam_is_the_old_law_e_sigma_a_t4_less_t_ambient_4():
     w = World(7, 7, 7, voxel_cm=5)
     w.fill(3, 4, 3, 4, 3, 4, STONE)
     w.E[3, 3, 3] = 60.0 * float(w.heat_capacity()[3, 3, 3])
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     loss = _one_pass_loss(w)
     A = 0.05 * 0.05
     T, T0 = 80.0 + 273.15, AMBIENT + 273.15
@@ -142,6 +150,7 @@ def test_overriding_the_radiation_seam_changes_what_leaves_the_world():
         w = cls(7, 7, 7, voxel_cm=5)
         w.fill(3, 4, 3, 4, 3, 4, STONE)
         w.E[3, 3, 3] = 60.0 * float(w.heat_capacity()[3, 3, 3])
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
         e0 = float(w.E.sum(dtype=np.float64))
         w._law_conduct()
         return w, e0
@@ -161,7 +170,9 @@ def test_the_top_sink_seam_takes_the_plume_that_reaches_open_sky_and_books_it():
         w = cls(8, 8, 10, voxel_cm=5)
         w.open_sky = True
         w.E[3, 3, 9] = 4000.0                                      # hot air in the top layer
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
         w.E[4, 4, 9] = 2000.0
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
         w._law_rise()
         return w
     a = run(World)
@@ -188,6 +199,7 @@ def test_the_flow_out_seam_hears_the_heat_the_gas_flow_sends_out_of_the_open_sky
     w.gas_flow = True
     w.open_sky = True
     w.E[2:6, 2:6, 6:10] += 30.0 * w.heat_capacity()[2:6, 2:6, 6:10]     # warm air under the open top
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     for _ in range(60):
         w.step()
     assert w.shed > 0.0 and heard and abs(sum(heard) - w.shed) < 1e-6 * w.shed + 1e-9
@@ -217,6 +229,7 @@ def test_E_dtype_is_float64_unless_the_world_is_built_for_the_old_float32_lattic
     assert "E_dtype" not in vars(World(6, 6, 6, voxel_cm=5))
     w.fill(0, 6, 0, 6, 0, 1, STONE)
     w.E[3, 3, 0] = 100.0
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     e0 = w.total_energy()
     for _ in range(8):
         w.step()
@@ -376,6 +389,7 @@ def test_the_heat_gate_reads_the_box_and_the_reasons_of_the_unsettled_seam():
         w.step()
     assert not [b for b in Q.gate_heat(w, 0)]
     w.E[4, 4, 2] = 3.0
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     assert any("E != 0" in b.reason for b in Q.gate_heat(w, 0))
     assert not Q.gate_heat(w, 1)                                    # the net owns the heat at tier 1
 

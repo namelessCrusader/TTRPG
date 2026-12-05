@@ -8,6 +8,7 @@ from src.voxel import scenes_smith as S
 from src.voxel.heathist_world import HeatHistoryMixin
 from src.voxel.materials import AMBIENT, IRON, STONE
 from src.voxel.sim import World
+from src.voxel import bricks as _BR
 
 AXE = 2e-4
 
@@ -23,6 +24,7 @@ def _hot_world(cls, gate):
         w.hh_register(eid, row="tool_steel")
     idx = np.flatnonzero((w.mat == IRON).ravel())
     w.E.ravel()[idx] = (900.0 - AMBIENT) * w.heat_capacity().ravel()[idx]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     return w, eid
 
 

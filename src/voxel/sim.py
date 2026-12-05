@@ -33,6 +33,7 @@ import copy
 from . import seam
 from ..mpm.matter import Matter
 import numpy as np
+from . import bricks as _BR
 
 # EVERY NAME sim.py ever defined is still importable from it
 # (tests, scenes, harvest, demo and room import from here).
@@ -342,6 +343,7 @@ class World(OutsideMixin, LazyLawsMixin, HeatHistoryMixin, ReactionMixin, FickSo
             self.slow.pre(self)                  # fires, what the tick wakes unfolds
         if self.o2 is None:                      # first step: fresh air fills every pore
             self.o2 = np.full(self.shape, O2_PER_L * self.vox_l, np.float32)
+            _BR.touch_all(self, "gas")
         # DO NOT COMPUTE WHERE NOTHING IS HAPPENING. Measured before any of
         # this: a room with nothing lit in it cost 98 ms a tick and a room on
         # fire cost 100 — the whole world was being swept for heat that was not
@@ -363,7 +365,7 @@ class World(OutsideMixin, LazyLawsMixin, HeatHistoryMixin, ReactionMixin, FickSo
         self.matter.unrasterize()
         self.matter.step(TICK_S)
         self._law_bodies()
-        if self._busy(self.fvol) or self.drops:
+        if self._fluid_busy() or self.drops:
             self._law_flow()                     # (drops in flight are fluid too)
             self._law_stir()
             self._law_head()
@@ -388,7 +390,7 @@ class World(OutsideMixin, LazyLawsMixin, HeatHistoryMixin, ReactionMixin, FickSo
             self._law_burn()
             self._law_boil()
             self._law_melt()
-        if self._busy(self.fvol):
+        if self._fluid_busy():
             self._law_acid()
         sooty = self._window(self.smoke > SMOKE_STILL,   # asked AFTER burning,
                              self._SMOKE_REACH)          # which is where it
@@ -412,6 +414,7 @@ class World(OutsideMixin, LazyLawsMixin, HeatHistoryMixin, ReactionMixin, FickSo
                 C = self.heat_capacity()            # set temperature against all
                 for (tx, ty, tz, tT) in self.thermostats:   # losses — heat without fire
                     self.E[tx, ty, tz] = (tT - AMBIENT) * C[tx, ty, tz]
+                    _BR.touch_index(self, "E", (tx, ty, tz))
             # AND WHAT THE WORLD SHEDS, IT SAYS IT SHED. Heat leaves the world
             # only through exposed faces now (`_law_conduct`,
             # `_law_burn`), and each of those writes down what it sheds. What

@@ -410,8 +410,8 @@ def spall_pass(w):
                     w.mat[px, py, pz] = m
                     w.smass[px, py, pz] += flake_g
                     w.E[px, py, pz] += np.float32(e_flake)
-                    _BR.touch_index(w, "matter", (x, y, z))
-                    _BR.touch_index(w, "matter", (px, py, pz))
+                    _BR.touch_index(w, ("matter", "E"), (x, y, z))
+                    _BR.touch_index(w, ("matter", "E"), (px, py, pz))
                     w.rubble[px, py, pz] = True
                     w._rub_gen += 1
                     n += 1

@@ -216,6 +216,7 @@ def test_the_gate_off_keeps_the_old_scalar_and_makes_no_faces():
     comp, sl = w._person_cells(p)
     c = np.argwhere(comp)[0] + np.array([s.start or 0 for s in sl])
     w.E[tuple(c)] += 80.0 * w.heat_capacity()[tuple(c)]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     for _ in range(40):
         w.step()
     assert not (p.get("body") or {}).get("skin")

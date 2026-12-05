@@ -4,6 +4,7 @@ road a joule takes into the world from an act (`deposit`)."""
 import copy
 import numpy as np
 from .materials import (AIR, BLOOD, WOOD)
+from . import bricks as _BR
 
 # THE BOOKS (wave 13, plan section 1). Every ledger term the wave adds to the
 # two that always existed (`gone`, `shed`), each with
@@ -278,6 +279,7 @@ class LedgersMixin:
         n = len(idx[0])
         if n:
             np.add.at(self.E, idx, self.E.dtype.type(J / n))
+            _BR.touch_index(self, "E", idx)
 
     @staticmethod
     def _debit(actor, J):

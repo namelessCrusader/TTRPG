@@ -503,6 +503,7 @@ class Matter:
         for arr in (w.mat, w.smass, w.E, w.fl, w.fvol, w.fpot, w.edge, w.fallh,
                     w.rubble):
             arr[idx] = 0
+        _BR.touch_index(w, "E", idx)                     # bricks: the heat left with the cells
         if weid is not None:
             weid[idx] = 0
         for lf, _ in _opt_live(w):
@@ -565,6 +566,7 @@ class Matter:
         for arr in (w.mat, w.smass, w.E, w.fl, w.fvol, w.fpot, w.edge, w.fallh,
                     w.rubble):
             arr[idx] = 0
+        _BR.touch_index(w, "E", idx)                     # bricks: the heat left with the cells
         if weid is not None:
             weid[idx] = 0
         for lf, _ in _opt_live(w):
@@ -1498,8 +1500,8 @@ class Matter:
         df = self.drawn_fluid
         for arr in (w.fl, w.fvol, w.fpot):
             arr[df] = 0
-        _BR.touch_index(w, "matter", d)                  # bricks: the solid and fluid cells taken off
-        _BR.touch_index(w, "matter", df)
+        _BR.touch_index(w, ("matter", "E"), d)           # bricks: the solid and fluid cells taken off
+        _BR.touch_index(w, ("matter", "E"), df)
         w.moving[d] = False
         self.drawn[:] = False
         self.drawn_fluid[:] = False
@@ -1782,7 +1784,7 @@ class Matter:
         w.mat.ravel()[cells] = best_mat[hit]
         w.smass.ravel()[cells] = grams[hit]
         w.E.ravel()[cells] = E[hit]
-        _BR.touch_cells(w, "matter", cells)              # bricks: the cells drawn
+        _BR.touch_cells(w, ("matter", "E"), cells)       # bricks: the cells drawn
         bk.drawn_at, bk.drawn_eid = cells, eid[hit]
         weid = getattr(w, "eid", None)
         if weid is not None:

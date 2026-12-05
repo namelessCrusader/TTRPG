@@ -249,7 +249,7 @@ class WoodWaterMixin:
             if dB.any():
                 u1, u2 = B / np.maximum(m, 1e-12), (B + dB) / np.maximum(m, 1e-12)
                 self.fvol[idx] = np.maximum(self.fvol[idx] - (dB / D_W).astype(self.fvol.dtype), 0.0)
-                _BR.touch_index(self, "matter", idx)
+                _BR.touch_index(self, ("matter", "E"), idx)
                 gone = self.fvol[idx] <= 0
                 if gone.any():
                     g_ = tuple(a[gone] for a in idx)
@@ -289,6 +289,8 @@ class WoodWaterMixin:
                     dH = m[i] * (wetting_heat(u) - wetting_heat(u2))       # heat taken from the cell
                     np.add.at(self.E, sx, (-g * cell - dH).astype(self.E.dtype))
                     np.add.at(self.E, tg, (g * gas).astype(self.E.dtype))
+                    _BR.touch_index(self, "E", sx)
+                    _BR.touch_index(self, "E", tg)
                     B[i] = B[i] - g
                     self._book("bound_to_vapour", g[g > 0].sum())
                     self._book("vapour_to_bound", -g[g < 0].sum())
@@ -302,6 +304,7 @@ class WoodWaterMixin:
             Ts = np.minimum(AMBIENT + self.E[src].astype(np.float64) / C[src], T_PSY)
             cell, gas, _s = psychro.evap_energy(Ts)
             np.add.at(self.E, src, (-g * cell - m * wetting_heat(g / m)).astype(self.E.dtype))
+            _BR.touch_index(self, "E", src)
             B3[src] = 0.0
             self._deposit(src, g, g * gas)
             self._book("released", g.sum())

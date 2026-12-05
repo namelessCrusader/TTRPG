@@ -20,6 +20,7 @@ from src.voxel.materials import AIR, AMBIENT, CHAR, IRON, STONE, WATER, WOOD
 from src.voxel.matterdata import CV
 from src.voxel.sim import World
 from src.voxel.wetworld import WetWorld
+from src.voxel import bricks as _BR
 
 
 def _E_total(w):
@@ -32,6 +33,7 @@ def test_a_hot_cell_that_is_unmade_takes_its_heat_with_it_and_books_it():
     w.fill(2, 4, 2, 4, 1, 2, STONE)
     cell = (np.array([2]), np.array([2]), np.array([1]))
     w.E[2:4, 2:4, 1:2] = (300.0 - AMBIENT) * w.heat_capacity()[2:4, 2:4, 1:2]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     e0, g0 = _E_total(w), w.total_lost()
     m = np.zeros(w.shape, bool)
     m[2, 2, 1] = True
@@ -48,6 +50,7 @@ def test_a_cold_cell_that_is_unmade_is_no_colder_than_absolute_zero():
     w = World(6, 6, 4, voxel_cm=5)
     w.fill(2, 4, 2, 4, 1, 2, STONE)
     w.E[2:4, 2:4, 1:2] = (-5.0 - AMBIENT) * w.heat_capacity()[2:4, 2:4, 1:2]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     m = np.zeros(w.shape, bool)
     m[2, 2, 1] = True
     e0 = _E_total(w)
@@ -61,6 +64,7 @@ def test_fill_pour_and_set_wood_keep_the_temperature_of_what_stays_and_close_the
     w.fill(0, 6, 0, 6, 0, 1, STONE)
     w.fill(1, 3, 1, 3, 1, 2, WOOD)
     w.E[1:3, 1:3, 1:2] = (150.0 - AMBIENT) * w.heat_capacity()[1:3, 1:3, 1:2]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     e0 = _E_total(w)
     w.set_wood((slice(1, 3), slice(1, 3), slice(1, 2)), "oak")           # a denser wood: same temperature
     assert np.allclose(w.T()[1:3, 1:3, 1], 150.0, atol=0.01)
@@ -81,6 +85,7 @@ def test_burn_char_and_melt_keep_every_joule_in_the_books():
     w.fill(3, 5, 2, 4, 1, 3, IRON)
     mt, fl_id, lat = MELT[IRON]
     w.E[3:5, 2:4, 1:3] = (mt + 40.0 - AMBIENT) * w.heat_capacity()[3:5, 2:4, 1:3]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     e0, shed0 = _E_total(w), w.shed
     w._law_melt()
     got = _E_total(w) - e0
@@ -100,7 +105,9 @@ def test_vapour_that_seeps_takes_its_heat_with_it():
     st.add("H2O", (np.array([4]), np.array([2]), np.array([2])), np.array([0.5]))
     C = w.heat_capacity()
     w.E[4, 2, 2] = (100.0 - AMBIENT) * C[4, 2, 2]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     w.E[5, 2, 2] = (20.0 - AMBIENT) * C[5, 2, 2]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     esum = float(w.E.sum(dtype=np.float64))
     e0 = float(w.E[5, 2, 2])
     w._wet_seep()
@@ -119,6 +126,7 @@ def test_a_hot_layer_moved_by_a_foot_books_its_heat_into_the_hosts():
     L = w.layers
     floor, sole = cell_key(3, 3, 0, 4, w.shape), contact.sole_key({"pid": 1}, 0)
     w.E[3, 3, 0] = (80.0 - AMBIENT) * w.heat_capacity()[3, 3, 0]            # a hot floor with a wet film at its heat
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     L.add(floor, {(D.WATER, D.DISSOLVED, 0): 1.0}, cover=1.0, Ts=80.0)
 
     def invariant():                                                       # host E + stored_J - energy in: the pool's identity
@@ -147,6 +155,7 @@ def test_the_steam_of_a_mixed_boil_goes_to_the_vapour_store_and_the_books_close(
     put = 0.0
     for _ in range(200):
         w.E[POT_CELL] += 400.0
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
         put += 400.0
         w.step()
     vap = float(w.wet.store.excess("H2O").sum(dtype=np.float64)) + w.gone.get("vapour", 0.0)
@@ -168,6 +177,7 @@ def test_the_oxide_scale_takes_its_oxygen_from_the_air_and_books_it_into_the_iro
     w.hh_register(eid, row="tool_steel")
     idx = np.flatnonzero((w.mat == IRON).ravel())
     w.E.ravel()[idx] = (900.0 - AMBIENT) * w.heat_capacity().ravel()[idx]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     w.step()
     taken = [0.0]
     orig = w._hh_book_scale
@@ -209,6 +219,7 @@ def test_the_gate_hands_the_leaving_heat_to_a_destination_instead_of_gone():
     w.fill(2, 3, 2, 3, 1, 2, WOOD)
     C = w.heat_capacity()[2, 2, 1]
     w.E[2, 2, 1] = (400.0 - AMBIENT) * C
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     got = []
     e0, g0 = _E_total(w), w.gone.get("E", 0.0)
     cell = (np.array([2]), np.array([2]), np.array([1]))

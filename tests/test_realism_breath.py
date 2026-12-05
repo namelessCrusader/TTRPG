@@ -181,6 +181,7 @@ def test_B_T2_a_ROOM_WITH_LITTLE_OXYGEN():
     w.step()
     for r, pct in enumerate((14, 10, 5)):
         w.o2[_room(w, nx, r)] = O2_PER_L * w.vox_l * pct / 20.9
+        _BR.touch_all(w, "gas")          # (a raw write says where it wrote)
     clock = _Clock(w, people)
     _breathe_only(w, int(10 * MIN), clock)
     clock(w)
@@ -316,6 +317,7 @@ def _smoulder(w, box):
         if have > 0.0:
             o2 *= np.float32(max(1.0 - SMOULDER_O2 * SMOULDER_G_S * TICK_S
                                  / have, 0.0))
+            _BR.touch_index(w, "gas", box)                   # (a raw write says where it wrote)
 
 
 def _at_nose(w, p):

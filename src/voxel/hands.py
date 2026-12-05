@@ -3,6 +3,7 @@ import numpy as np
 from . import bodynodes as _BN, contact, grip as _grip, matfric, matlaws, tissue as _TI
 from .materials import (AIR, BODY, FLESH, FRICTION, GRAVITY, MATNAME, TICK_S)
 from .label import flood, label
+from . import bricks as _BR
 
 
 def _reach_distance(rel, cells, origin, shape, R):
@@ -653,11 +654,13 @@ class HandsMixin:
                     self.release_work(joules)
             half = joules * 0.5 / len(rub)
             self.E[tuple(rub.T)] += half
+            _BR.touch_index(self, "E", tuple(rub.T))
             under = rub.copy()
             under[:, 2] -= 1
             under = under[under[:, 2] >= 0]
             if len(under):
                 self.E[tuple(under.T)] += joules * 0.5 / len(under)
+                _BR.touch_index(self, "E", tuple(under.T))
 
     def _haul_cost(self, p, own):
         """How much of this body's strength its load is already using.

@@ -165,18 +165,24 @@ def test_a_WINDOWED_T_and_BURNING_are_the_WHOLE_ONES_in_a_cold_a_hot_and_a_skinn
         C = w.heat_capacity()
         for state in ("cold", "warm", "hot", "skin only", "everywhere"):
             w.E[...] = 0.0
+            _BR.touch_all(w, "E")          # (a raw write says where it wrote)
             if skin:
                 w.skin = np.zeros(w.shape, np.float32)
             if state == "warm":
                 w.E[10:14, 10:14, 1:3] = 30.0
+                _BR.touch_all(w, "E")          # (a raw write says where it wrote)
             if state == "hot":
                 w.E[10:14, 10:14, 1:3] = (450.0 - AMBIENT) * C[10:14, 10:14, 1:3]
+                _BR.touch_all(w, "E")          # (a raw write says where it wrote)
                 w.E[20, 20, 1] = (300.0 - AMBIENT) * C[20, 20, 1]
+                _BR.touch_all(w, "E")          # (a raw write says where it wrote)
             if state == "skin only" and skin:
                 w.skin[12:16, 12:16, 2] = 400.0
             if state == "everywhere":
                 w.E[...] = 5.0 * C
+                _BR.touch_all(w, "E")          # (a raw write says where it wrote)
                 w.E[11:13, 11:13, 1:3] = (400.0 - AMBIENT) * C[11:13, 11:13, 1:3]
+                _BR.touch_all(w, "E")          # (a raw write says where it wrote)
             w.windows = True
             t_on, b_on = w.T(), w.burning()
             w.windows = False
@@ -334,8 +340,10 @@ def _burning_room():
     bed[4:10, 4:9, 1:3] = True                           # the band needs
     bed &= w.mat == WOOD
     w.E[bed] = (450.0 - AMBIENT) * C[bed]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     pool = w.fl == OIL
     w.E[pool] = (270.0 - AMBIENT) * C[pool]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     return w
 
 

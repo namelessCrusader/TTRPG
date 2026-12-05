@@ -223,6 +223,7 @@ def test_a_swing_loses_no_mass_and_no_fluid_into_hot_air_or_over_a_thin_puddle()
     entered = [(10, y, z) for y in range(WALL_Y - 19, WALL_Y) for z in (3, 20)]
     for c in entered:
         w.E[c] = 40.0
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     for y in range(WALL_Y - 19, WALL_Y, 3):
         w.fl[10, y, 1] = WATER
         w.fvol[10, y, 1] = 0.5
@@ -243,6 +244,7 @@ def test_a_swing_loses_no_mass_and_no_fluid_into_hot_air_or_over_a_thin_puddle()
     rec2 = w2.mechs[mid2]
     for c in entered:
         w2.E[c] = 40.0
+        _BR.touch_all(w2, "E")          # (a raw write says where it wrote)
     for y in range(WALL_Y - 19, WALL_Y, 3):
         w2.fl[10, y, 1] = WATER
         w2.fvol[10, y, 1] = 0.5
@@ -651,6 +653,7 @@ def test_an_ice_block_latch_drops_when_the_ice_melts_with_no_melt_code_of_its_ow
     # heat it past its melting point, with the sim's own laws doing the rest
     for c in block:
         w.E[c] += 1.5e5
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     got = False
     for _ in range(400):
         w.step()

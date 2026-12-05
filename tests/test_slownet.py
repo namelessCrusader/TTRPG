@@ -17,6 +17,7 @@ from src.voxel import slowtwins as TW
 from src.voxel.materials import AIR, AMBIENT, IRON, STONE, TICK_S, WATER, WOOD
 from src.voxel.scenes import _person
 from src.voxel.sim import World
+from src.voxel import bricks as _BR
 
 HOUR = 144000
 
@@ -33,6 +34,7 @@ class SlowWorld(World):
             cells, watts = self.heater
             ix = tuple(np.asarray(cells).T)
             self.E[ix] += np.float32(watts * TICK_S / len(cells))
+            _BR.touch_index(self, "E", ix)                   # (a raw write says where it wrote)
 
 
 def _room(nx=20, ny=20, nz=16, vc=5):
@@ -55,6 +57,7 @@ def _hearth(T0=60.0, k=5, dims=(20, 20, 16)):
     C = w.heat_capacity()
     sl = (slice(7, 7 + k), slice(7, 7 + k), slice(1, 1 + k))
     w.E[sl] = (T0 - AMBIENT) * C[sl]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     return w
 
 
@@ -175,6 +178,7 @@ def test_refuses_when_an_ignition_row_lies_inside_the_trajectory():
     w.step()
     C = w.heat_capacity()
     w.E[8:10, 8:10, 1:3] = (350.0 - AMBIENT) * C[8:10, 8:10, 1:3]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     assert "threshold" in _refusal_codes(w)
     why = [r for r in N.refusals(w, N.thermal_net(w, max_nodes=10000)) if r[0] == "threshold"][0]
     assert "ignition" in why[2] and 8 <= why[1][0] < 10
@@ -184,6 +188,7 @@ def test_refuses_when_an_ignition_row_lies_inside_the_trajectory():
     w2.step()
     C2 = w2.heat_capacity()
     w2.E[8:10, 8:10, 1:3] = (200.0 - AMBIENT) * C2[8:10, 8:10, 1:3]
+    _BR.touch_all(w2, "E")          # (a raw write says where it wrote)
     assert "threshold" not in _refusal_codes(w2)
 
 
@@ -196,6 +201,7 @@ def test_refuses_when_a_source_would_boil_the_water():
         w.step()
     C = w.heat_capacity()
     w.E[6:12, 6:12, 1] = (95.0 - AMBIENT) * C[6:12, 6:12, 1]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     cells = np.argwhere(w.E != 0)
     codes = _refusal_codes(w, sources=[(cells, 2000.0)])
     assert "threshold" in codes
@@ -215,6 +221,7 @@ def test_refuses_a_small_hot_stone_by_its_radiative_biot_and_accepts_a_layered_o
         C = w.heat_capacity()
         sl = (slice(8, 8 + k), slice(8, 8 + k), slice(3, 3 + k))
         w.E[sl] = (T_c - AMBIENT) * C[sl]
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
         return w
     w1 = world(1, 227.0)
     res = N.thermal_net(w1, max_nodes=10000)
@@ -427,9 +434,11 @@ def test_tier_1_owns_the_hot_window_and_tier_0_does_not():
     assert q1.ok and q1.owned and q1.owned[0][0].start == 0
     C = w.heat_capacity()
     w.E[5:7, 5:7, 2:4] += 600.0 * C[5:7, 5:7, 2:4]                     # a flame is still a blocker
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     w.fill(5, 7, 5, 7, 2, 4, WOOD)
     C = w.heat_capacity()
     w.E[5:7, 5:7, 2:4] = (500.0 - AMBIENT) * C[5:7, 5:7, 2:4]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     assert not Q.quiet(w, 1).ok
 
 

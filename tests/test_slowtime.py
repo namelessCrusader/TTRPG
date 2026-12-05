@@ -19,6 +19,7 @@ from src.voxel import slowtime as ST
 from src.voxel.materials import STONE, TICK_S
 from src.voxel.scenes import _person
 from src.voxel.sim import World
+from src.voxel import bricks as _BR
 
 HOUR = 144000
 DAY = 24 * HOUR
@@ -276,6 +277,7 @@ def test_each_awake_window_unfolds_a_host_it_covers(what):
     assert s.procs[pid].mode == "folded"
     if what == "hot":
         w.E[15, 7, 3] = 50.0                           # within the 2-cell margin of the box
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     elif what == "smoke":
         w.smoke[16, 7, 3] = 0.5
     elif what == "liquid":
@@ -301,6 +303,7 @@ def test_a_flame_lit_beside_a_folded_host_unfolds_it_before_any_law_writes():
         w.step()
     s.fold(pid, w.tick)
     w.E[15, 7, 3] = 800.0
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     seen = []
     real = w._law_conduct
 
@@ -330,6 +333,7 @@ def test_a_live_host_folds_only_after_it_has_been_outside_every_window_for_200_t
             break
     assert folded_at is not None and 200 <= folded_at <= 230
     w.E[12, 7, 3] = 1.0                                # something stirs: it unfolds and the clock restarts
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     w.step()
     assert p.mode == "live" and p.since >= w.tick - 1
 

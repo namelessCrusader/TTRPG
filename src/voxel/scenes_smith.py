@@ -13,6 +13,7 @@ There is no new World here: `smith_world()` is the ordinary World with the heat-
 """
 import numpy as np
 
+from . import bricks as _BR
 from . import heathist as H
 from . import heathist_data as D
 from . import heathist_colour as CO
@@ -133,6 +134,7 @@ def _film_cool(w, idx, medium, dt):
     h = np.interp(T[idx], *zip(*tab))
     q = np.minimum(h * A * n_exp * np.maximum(T[idx] - AMBIENT, 0.0) * dt, Ef[idx])
     Ef[idx] -= q.astype(Ef.dtype)
+    _BR.touch_index(w, "E", (xs, ys, zs))                    # bricks: the cells the film took heat from
     w.shed += float(q.sum())
 
 
@@ -150,6 +152,7 @@ def forge_quench(c=0.8, mn=0.5, T0=1000.0, seconds=30.0, medium="water"):
     w.hh_register(eid, c=c, mn=mn)
     idx = np.flatnonzero((w.mat == IRON).ravel())
     w.E.ravel()[idx] = (T0 - AMBIENT) * w.heat_capacity().ravel()[idx]
+    _BR.touch_all(w, "E")
     s = w._hh[eid]["s"]
     s["Tp"][:] = T0
     dh = H.step(s, np.full(len(idx), T0), 120.0)     # it soaked in the fire: austenite, fine grain

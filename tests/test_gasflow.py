@@ -26,6 +26,7 @@ from src.voxel import gasflow
 from src.voxel.gasflow import _flux, _gf_apply_nb, _gf_flux_nb, face_open
 from src.voxel.materials import AIR, AMBIENT, O2_PER_L, OIL, STONE, TICK_S, WOOD
 from src.voxel.sim import World
+from src.voxel import bricks as _BR
 
 
 @pytest.fixture(autouse=True)
@@ -55,6 +56,7 @@ def _burn(w, watts, x, y, z=1, smoke=0.0):
     volume: the same power in one layer of voxels is a 3000 K sheet that
     radiates into the floor), with `smoke` grams of soot."""
     w.E[x:x + 4, y:y + 4, z:z + 4] += watts * TICK_S / 64
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     if smoke:
         w.smoke[x:x + 4, y:y + 4, z:z + 4] += smoke / 64
 
@@ -138,6 +140,7 @@ def test_the_PROJECTION_leaves_no_cell_with_more_gas_than_it_started_with():
     w = _box(24)
     w.o2 = np.full(w.shape, O2_PER_L * w.vox_l, np.float32)
     w.E[6:14, 6:14, 1:5] += 8.0                           # 50 K or so, at the floor
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     for t in range(30):
         w.tick = t
         w._law_gasflow()
@@ -197,7 +200,9 @@ def test_in_a_SEALED_ROOM_heat_smoke_and_oxygen_are_carried_EXACTLY():
     rng = np.random.default_rng(5)
     w.smoke[8:20, 8:20, 2:6] = rng.random((12, 12, 4)).astype(np.float32)
     w.o2[8:20, 8:20, 2:10] -= (rng.random((12, 12, 8)) * 0.03).astype(np.float32)   # (a physical deficit: below the 0.035 g of fresh air in a 5 cm voxel)
+    _BR.touch_all(w, "gas")          # (a raw write says where it wrote)
     w.E[8:20, 8:20, 1:3] += rng.random((12, 12, 2)).astype(np.float32) * 30.0
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     e0 = float(w.E.sum(dtype=np.float64))
     s0 = float(w.smoke.sum(dtype=np.float64))
     d0 = float((fresh - w.o2).sum(dtype=np.float64))
@@ -229,6 +234,7 @@ def test_HEAT_RIDES_THROUGH_THE_PORES_of_a_solid_that_has_them_and_not_through_o
         w.fill(1, 17, 1, 17, 6, 8, mat, frac=frac)
         w.o2 = np.full(w.shape, O2_PER_L * w.vox_l, np.float32)
         w.E[6:10, 6:10, 1:4] += 6.0                       # 40 K or so of air under the lid
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
         e0 = float(w.E.sum(dtype=np.float64))
         went = 0.0
         for t in range(400):
@@ -252,6 +258,7 @@ def test_what_LEAVES_THROUGH_THE_SKY_is_BOOKED_heat_into_shed_smoke_into_gone():
     rng = np.random.default_rng(9)
     w.smoke[10:20, 10:20, 20:30] = rng.random((10, 10, 10)).astype(np.float32)
     w.E[10:20, 10:20, 20:30] += rng.random((10, 10, 10)).astype(np.float32) * 40.0
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     e0 = float(w.E.sum(dtype=np.float64))
     s0 = float(w.smoke.sum(dtype=np.float64))
     for t in range(90):
@@ -541,8 +548,10 @@ def _burning_room():
     underside[66:86, 14:28, 5:6] = True
     underside &= w.mat == WOOD
     w.E[underside] = (450.0 - AMBIENT) * C[underside]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     pool = w.fl == OIL
     w.E[pool] = (270.0 - AMBIENT) * C[pool]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     return w
 
 

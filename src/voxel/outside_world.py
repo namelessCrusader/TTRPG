@@ -31,6 +31,7 @@ from . import outside as O
 from .kernels import HAVE_NUMBA
 from .materials import AIR, AMBIENT, SMOKE_STILL, TICK_S
 from .window import box_volume
+from . import bricks as _BR
 
 OUTSIDE_CAUSES = ("rad", "edge", "air_film", "air_far", "shift", "top", "ground", "ref_shift",
                   "mrt_resid")
@@ -89,6 +90,7 @@ class OutsideMixin:
             if cache is not None and "cls" in cache:
                 gain = O.outdoor_shift(self.E, self.heat_capacity(), cache["cls"],
                                        old - AMBIENT, tq - AMBIENT)
+                _BR.touch_all(self, "E")
                 self.shed -= gain
                 self.outside_booked["shift"] -= gain
         if not first:
@@ -156,6 +158,7 @@ class OutsideMixin:
             ex = np.maximum(Tt - self.t_out, 0.0)
             share = self._rise_share(ex, self.t_out)[sky].astype(np.float32)
             Et[sky] -= share * (Et[sky] - np.float32(self._th_out()) * C[sky])
+            _BR.touch_index(self, "E", top)
             gone = was - float(self.E[top].sum(dtype=np.float64))
             self.shed += gone
             self.outside_booked["top"] += gone
@@ -182,6 +185,7 @@ class OutsideMixin:
         c_new = self.heat_capacity()[mask].astype(np.float64)
         e_new, ref, carried = O.matter_change(self.E[mask], c_old, c_new, AMBIENT + self._rest_k())
         self.E[mask] = e_new.astype(self.E.dtype)
+        _BR.touch_index(self, "E", mask)
         r, c = float(ref.sum()), float(carried.sum())
         self.shed += r
         self.outside_booked["ref_shift"] += r
@@ -316,6 +320,7 @@ class OutsideMixin:
         a, b = O.outdoor_relax(self.E, self.heat_capacity(), cache["cls"], self._th_out(),
                                O.relax_factor(c.k_film, TICK_S), O.relax_factor(c.k_far, TICK_S),
                                O.SETTLE_K, hot_k=c.plume_k, smoke=self.smoke, smoke_still=SMOKE_STILL)
+        _BR.touch_all(self, "E")
         self.shed += a + b
         self.outside_booked["air_film"] += a
         self.outside_booked["air_far"] += b
@@ -407,6 +412,7 @@ class OutsideMixin:
         q = np.where(cache["solid"][:, :, 0], q, np.float32(0.0)).astype(np.float32)
         was = float(self.E.sum(dtype=np.float64))
         self.E[:, :, 0] -= q
+        _BR.touch_index(self, "E", (slice(None), slice(None), 0))
         gone = was - float(self.E.sum(dtype=np.float64))
         self.shed += gone
         self.outside_booked["ground"] += gone
@@ -483,6 +489,7 @@ class OutsideMixin:
         if keep is not None:
             E = np.where(keep, self.E, E)
         self.E[...] = E
+        _BR.touch_all(self, "E")
 
     def outside_totals(self):
         """The books, and whether they add up to the part of shed T8 wrote."""

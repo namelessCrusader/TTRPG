@@ -21,6 +21,7 @@ from src.voxel import vasculature as VA
 from src.voxel.materials import AMBIENT, BODY, ROPE, STONE, TICK_S
 from src.voxel.scenes import _Wants
 from src.voxel.sim import World
+from src.voxel import bricks as _BR
 
 AXE = 2e-4
 
@@ -538,6 +539,7 @@ def test_the_temperature_view_is_the_same_bits_as_the_whole_field():
     scenes._person(w, 12, 12)
     w.step()
     w.E[20:23, 10:13, 2:5] = 40000.0                          # a warm lump (so the box is not empty)
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     full = w.T()
     view = w._life_T()
     assert type(view).__name__ == "_TView"

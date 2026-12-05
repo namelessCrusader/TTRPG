@@ -28,9 +28,11 @@ def _burning_stick(oil=800.0, oil_alight=False, shed=False):
     C = w.heat_capacity()
     hot = (slice(8, 13), 3, 1)
     w.E[hot] = (450.0 - 20.0) * C[hot]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     if oil_alight:
         pool = w.fl == OIL
         w.E[pool] = (270.0 - 20.0) * C[pool]
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     return w
 
 
@@ -58,6 +60,7 @@ def test_fluid_mass_is_conserved_while_flowing():
 def test_energy_is_conserved_by_pure_conduction():
     w = World(8, 8, 4)
     w.E[4, 4, 1] = 5000.0
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     e0 = float(w.E.sum())
     w._law_conduct()                          # one law in isolation: transport only moves E
     assert abs(float(w.E.sum()) - e0) < 1.0
@@ -82,11 +85,13 @@ def test_the_KEPT_SURFACE_GEOMETRY_is_what_a_fresh_build_gives():
     wood = w.mat == WOOD
     C = w.heat_capacity()
     w.E[wood] = (450.0 - 20.0) * C[wood]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     w.smass[3, 3, 1] = 0.181 * 600.0 * w.vox_l   # a stick about to turn to char
     for x in (10, 11):
         w.pour(x, 10, 1, OIL, 60.0)
     C = w.heat_capacity()
     w.E[10:12, 10, 1] = (270.0 - 20.0) * C[10:12, 10, 1]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     checked, updated = [0], [0]
 
     def each(w):
@@ -118,6 +123,7 @@ def test_boiling_pins_water_near_100():
     w.fill(0, 4, 0, 4, 0, 1, STONE)
     w.pour(1, 1, 1, WATER, 800.0)
     w.E[1, 1, 1] = 1.5e6                      # absurd energy dumped into the puddle
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     for _ in range(3):
         w.step()
     assert w.T()[1, 1, 1] < 130, "excess energy must BOIL water away, not superheat it"
@@ -283,6 +289,7 @@ def test_full_water_seal_smothers_burning_wood():
         w.mat[2, 2, 2] = AIR                    # one breathing hole above
         w.smass[2, 2, 2] = 0.0
         w.E[2, 2, 1] = 8.0e5                    # well above ignition
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
         if sealed:
             w.pour(2, 2, 2, WATER, 1000.0)      # the hole drowned — walls hold the water
         m0 = float(w.smass[2, 2, 1])
@@ -346,7 +353,9 @@ def test_sealed_room_fire_suffocates_with_fuel_left():
     w.fill(0, 8, 0, 8, 0, 1, STONE)
     w.fill(2, 6, 2, 6, 1, 2, WOOD)              # plenty of fuel
     w.E[3, 3, 1] = 9.0e5
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     w.E[4, 4, 1] = 9.0e5
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     _until_out(w)
     assert w.total_wood() > 1000, "the fire must die from lack of AIR, not lack of wood"
     burned = 4 * 4 * 600.0 - w.total_wood()
@@ -409,7 +418,9 @@ def _two_chambers(doorway):
         w.smass[10:12, 3:5, 1:5] = 0.0
     w.fill(3, 5, 3, 5, 1, 2, WOOD)              # fuel in A
     w.E[3, 3, 1] = 9.0e5
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     w.E[4, 4, 1] = 9.0e5
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     _until_out(w)
     o2_b = float(w.o2[12:21, 1:7, 1:7].sum())
     fresh_b = 0.28 * 9 * 6 * 6
@@ -549,6 +560,7 @@ def test_fresh_leaves_resist_fire_dry_leaves_flash():
         for t in range(120):
             if t < 40:
                 w.E[3, 3, 1] += 4000.0              # the same torch held to both
+                _BR.touch_all(w, "E")          # (a raw write says where it wrote)
             w.step()
             if lit is None and int((w.burning() & (w.mat == LEAF)).sum()) > 0:
                 lit = t
@@ -608,6 +620,7 @@ def test_a_sealed_fire_builds_pressure_an_open_one_vents():
                 w.fill(x0, x1, y0, y1, 0, 12, STONE)
         w.fill(4, 8, 4, 8, 1, 2, WOOD)
         w.E[5, 5, 1] = 9.0e5
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
         for _ in range(60):
             w.step()
         return float(np.maximum(w.pcell, 0).sum())
@@ -774,6 +787,7 @@ def test_person_faints_then_dies_in_a_sealed_airless_room():
     p = w.add_person(4, 4)
     w.step()
     w.o2[:] *= 0.10                             # the air is suddenly ruined
+    _BR.touch_all(w, "gas")          # (a raw write says where it wrote)
     fainted = died = None
     for t in range(3600):
         w.step()
@@ -801,6 +815,7 @@ def test_unconscious_body_keels_over():
     n0 = int((w.mat == FLESH).sum())
     w.step()
     w.o2[:] *= 0.05
+    _BR.touch_all(w, "gas")          # (a raw write says where it wrote)
     for _ in range(1600):
         w.step()
         if not w.bodies and not p["awake"]:
@@ -877,6 +892,7 @@ def test_flame_licked_glass_cracks_but_warmed_glass_survives():
             if t < 8:                           # air cell right beside it
                 C = w.heat_capacity()
                 w.E[4, 4, 1] = (hot_T - 20.0) * C[4, 4, 1]
+                _BR.touch_all(w, "E")          # (a raw write says where it wrote)
             w.step()
         full = 2500.0 * w.vox_l
         return int(((w.mat == GLASS) & (w.smass > 0.9 * full)).sum())
@@ -923,6 +939,7 @@ def test_molten_tin_freezes_back_where_it_pools():
     w.fl[4, 4, 4] = MTIN                             # a ladle of melt, mid-air
     w.fvol[4, 4, 4] = 100.0
     w.E[4, 4, 4] += 500.0                            # hot enough to stay liquid a bit
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     g0 = 100.0 * 6.98
     for _ in range(120):
         w.step()
@@ -959,6 +976,7 @@ def test_reflexes_flee_and_alarm_spreads_by_shout_or_sight():
                                                          # 4 m, now (R3)
         pa["premove_s"] = pb["premove_s"] = 1.0      # short pre-movements (R3)
         w.E[128, 19, 1] = 9.0e5
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
         b_event = None
         for t in range(900):
             w.step()
@@ -1022,6 +1040,7 @@ def test_the_SIGHT_of_a_RUNNER_alone_raises_the_alarm():
         pb = w.add_person(40, 7, "B")
         pa["premove_s"] = pb["premove_s"] = 1.0
         w.E[122, 18, 1] = 9.0e5
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
         be, heard, noise = None, False, None
         for _ in range(900):
             # HE WATCHES THE GLASS, and not only when his sweeping head
@@ -1089,6 +1108,7 @@ def _alarm_room(policy=None):
     w.fill(40, 41, 7, 8, 1, 15, FLESH, frac=0.9)
     p = w.add_person(40, 7, "A")
     w.E[48, 6, 1] = 9.0e5
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     return w, p
 
 
@@ -1181,6 +1201,7 @@ def _two_rooms(barrier, frac=1.0):
         w.fill(19, 21, 7, 13, 1, 9, WOOD, frac=frac)
     w.fill(5, 8, 8, 11, 1, 3, WOOD)
     w.E[5, 8, 1] = 6.0e5
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     w.step()
     # Room A is already smoke-logged, 0.2 g/L (a fire some minutes old): a
     # fire on the real clock (G4) makes grams of smoke a minute, not the
@@ -1228,6 +1249,7 @@ def test_burning_opens_a_solid_block_with_nobody_writing_that():
     blk = (slice(4, 10), slice(4, 8), slice(1, 5))
     assert float(w.porosity()[blk].max()) == 0.0, "a packed block starts sealed"
     w.E[4, 4, 1] = 8.0e5
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     m0 = float(w.smass[blk].sum())
     from tests.test_realism_fire import _fire_only
     _fire_only(w, 4800)                          # two minutes: faces burn grams
@@ -1258,8 +1280,10 @@ def _walled_pair(window):
     p["premove_s"] = 1.0                  # a short pre-movement (R3), so the
                                           # witness who saw it is gone in time
     w.E[8, 10, 3] = 9.0e5
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     top = (slice(6, 14), slice(9, 15), 4)  # the bench's top already alight, a
     w.E[top] = (450.0 - 20.0) * w.heat_capacity()[top]   # fire on the real
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
                                           # clock (G4) a few minutes old
     seen, peak = None, 0
     for t in range(260):
@@ -1446,6 +1470,7 @@ def test_a_body_that_went_down_from_bad_air_comes_round_in_good_air():
             came_round = t
         if not p["awake"] and p["alive"]:          # the rescue: clean air
             w.o2[:] = O2_PER_L * w.vox_l
+            _BR.touch_all(w, "gas")          # (a raw write says where it wrote)
             w.smoke[:] = 0.0
         p["events"].clear()
         if came_round:
@@ -1547,6 +1572,7 @@ def _burning_room_with_a_body_on_the_floor(rescuer, hero_at=(20, 14)):
     w.exits = [(46, 12)]
     w.fill(4, 10, 8, 16, 1, 3, WOOD, frac=0.8)
     w.E[4, 8, 1] = 9.0e5
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     # WHERE THE FALLEN ONE LIES, and it matters more than it should. A body is
     # 7 voxels across since the arms went to two and 5 deep, so the two of them
     # need a clear cell between them: measured over eight placements, every one
@@ -2542,10 +2568,12 @@ def test_ACTIVE_REGIONS_change_NOTHING():
     def lit(w, t):
         if t < 25:
             w.E[8, 15, 2] += 2500.0                  # a taper held to the crib
+            _BR.touch_all(w, "E")          # (a raw write says where it wrote)
 
     def late(w, t):
         if 30 <= t < 55:
             w.E[8, 15, 2] += 2500.0                  # ...but only after a while
+            _BR.touch_all(w, "E")          # (a raw write says where it wrote)
 
     def under_the_sky():
         """No roof, so smoke LEAVES at the top of the world — the one place a
@@ -2630,6 +2658,7 @@ def test_a_WORLD_can_be_PUT_BACK_exactly_as_it_was():
     w = burning_room_with_someone_in_it()
     for _ in range(25):
         w.E[10, 10, 2] += 2500.0
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
         w.step()
 
     keep = w.snapshot()
@@ -2656,6 +2685,7 @@ def test_a_WORLD_can_be_PUT_BACK_exactly_as_it_was():
     before = keep["E"].copy()
     for _ in range(10):
         w.E[10, 10, 2] += 2500.0
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
         w.step()
     assert np.array_equal(keep["E"], before), \
         "playing on did not disturb the copy"
@@ -2709,6 +2739,7 @@ def test_the_FAST_PATH_and_the_PLAIN_ONE_agree():
         for w in (plain, fast):
             if t < 40:
                 w.E[8, 13, 2] += 2500.0
+                _BR.touch_all(w, "E")          # (a raw write says where it wrote)
             w.step()
         a, b = _state_of(plain), _state_of(fast)
         for k in a:
@@ -2743,7 +2774,9 @@ def test_the_BOILING_CURVE_is_the_same_compiled_and_plain():
                     w.pour(x, y, 1, WATER, 4.0)
         C = w.heat_capacity()
         w.E[w.mat == IRON] = (850.0 - 20.0) * C[w.mat == IRON]
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
         w.E[w.mat == WOOD] = (350.0 - 20.0) * C[w.mat == WOOD]
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
         return w
     plain, fast = pan(), pan()
     plain.fused, fast.fused = False, True
@@ -2933,6 +2966,7 @@ def test_a_body_REMEMBERS_WHERE_THE_FIRE_WAS_and_FORGETS_IT():
     w.exits = [(46, 12)]
     w.fill(4, 10, 8, 16, 1, 3, WOOD, frac=0.8)
     w.E[4, 8, 1] = 9.0e5
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     p = _person(w, 22, 12)
     p["name"] = "the witness"
     for _ in range(60):
@@ -2959,6 +2993,7 @@ def test_a_body_REMEMBERS_WHERE_THE_FIRE_WAS_and_FORGETS_IT():
     w.smass[4:11, 8:17, 1:4] = 0.0
     _BR.touch_index(w, "matter", (slice(4, 11), slice(8, 17), slice(1, 4)))   # (a raw write says where it wrote)
     w.E[:] = 0.0
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     was = float(seen.max())
     for _ in range(40):
         w.step()
@@ -3048,6 +3083,7 @@ def test_the_ATTENTION_CAP_never_hides_the_answer(monkeypatch):
         w.exits = [(88, 12), (88, 30), (88, 48), (1, 12), (1, 48), (45, 58)]
         w.fill(10, 18, 20, 30, 1, 3, WOOD, frac=0.8)      # and a fire in it
         w.E[10, 20, 1] = 9.0e5
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
         for n, (x, y) in enumerate(((30, 10), (60, 40), (20, 50), (70, 12))):
             _person(w, x, y)["name"] = f"P{n}"
         w.recall_check = True
@@ -3946,6 +3982,7 @@ def test_the_WORLD_SAYS_HOW_MUCH_HEAT_IT_SHEDS():
     # 600 °C), so the NET loss out of the cells is smaller: the corner is
     # taken to 900 °C, which sheds 660 J and leaves 138 J lost on net.
     w.E[5, 5, 1] += 900.0 * w.heat_capacity()[5, 5, 1]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     before = w.total_energy()
     for _ in range(60):
         w.step()
@@ -4047,6 +4084,7 @@ def test_a_body_MOVED_WHILE_UNCONSCIOUS_is_where_it_was_PUT():
     w.exits = [(46, 12)]
     w.fill(4, 10, 8, 16, 1, 3, WOOD, frac=0.8)
     w.E[4, 8, 1] = 9.0e5
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     down = _person(w, 16, 18)
     down["name"] = "Fallen"
     hero = _person(w, 22, 12)
@@ -4349,6 +4387,7 @@ def test_LOOKING_is_something_a_MIND_CAN_DO():
         p["facing"] = (1.0, 0.0)                  # facing AWAY from the fire
         w.fill(22, 26, 8, 12, 1, 3, WOOD, frac=0.8)
         w.E[23, 9, 1] = 9.0e5                     # alight, behind him
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
         w.policy = _Wants(each={"X": {"legs": "stay", "eyes": eyes,
                                       "waist": "stand"}})
         for t in range(400):
@@ -5657,6 +5696,7 @@ def test_a_man_who_walks_OUT_stays_on_the_BOOKS():
     idx[:, 1] += sl[1].start or 0
     idx[:, 2] += sl[2].start or 0
     w.E[tuple(idx.T)] = 4.0e3
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
 
     flesh0, energy0 = w.total_mass(FLESH), w.total_energy()
     assert flesh0 > 0 and energy0 > 0, "there is something to conserve"

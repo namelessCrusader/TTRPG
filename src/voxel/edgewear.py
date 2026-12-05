@@ -190,7 +190,7 @@ def _deposit(w, b, i, struck, n, holder):
         b["Es"][i] -= dE
         w.mat[c] = int(b["mats"][i])
         w.smass[c] = ME.FILING_CHUNK_G
-        _BR.touch_index(w, "matter", c)
+        _BR.touch_index(w, ("matter", "E"), c)
         w.E[c] += dE
         w.rubble[c] = True
         w.edge[c] = 0.0

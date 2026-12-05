@@ -160,3 +160,37 @@ def test_state_is_outside_the_world_and_resets_on_shape_change():
     bricks.touch_all(w)
     w.shape = (40, 20, 20)
     assert bricks.state(w).grid == (3, 2, 2)
+
+
+def test_two_rest_values_without_a_touch_do_not_serve_stale_occupancy():
+    """Reply 14, bug 1: `rest` is part of what the occupancy was computed from."""
+    w = _W((40, 40, 40))
+    w.E[:] = 3.0
+    bricks.touch_all(w, "E")
+    assert bricks.nz_box(w, 0, 0.0) == _plain_box(w.E, 0, 0.0)      # everything differs from 0
+    rest = np.full(w.shape, 3.0, np.float32)
+    assert bricks.nz_box(w, 0, rest) is None                         # same E, no touch, another rest
+    assert bricks.any_E(w, 3.0) is False and bricks.any_E(w, 0.0) is True
+    rest[7, 7, 7] = 9.0                                              # the rest array edited in place
+    assert bricks.nz_box(w, 0, rest) == _plain_box(w.E, 0, rest)
+
+
+def test_a_rebound_E_at_a_reused_address_is_not_taken_for_the_old_one():
+    """Reply 14, bug 2: the cache keys on the array's lifetime, not on a raw address. A freed E's buffer is
+    handed to a new, empty E; with no touch the old occupancy must not be served."""
+    import gc
+    shape = (40, 40, 40)
+    for _ in range(40):
+        w = _W(shape)
+        w.E[1, 1, 1] = 1.0
+        bricks.touch_all(w, "E")
+        assert bricks.any_E(w)
+        addr = w.E.ctypes.data
+        w.E = None
+        gc.collect()
+        new = np.zeros(shape, np.float32)
+        if new.ctypes.data == addr:
+            w.E = new
+            assert not bricks.any_E(w)
+            return
+    pytest.skip("the allocator never reused the address in 40 tries")

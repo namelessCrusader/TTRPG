@@ -116,7 +116,7 @@ def matter_change(w, mask, *, mat=None, smass=None, fl=None, fvol=None, t_in=Non
         E_new = np.where(has, E0 * (np.minimum(c1, c0) / c0s), 0.0) + np.maximum(c1 - c0, 0.0) * d_in + extra
     stored = E_new.astype(w.E.dtype)                       # what the lattice can hold: the rounding is booked too
     w.mat[mask], w.smass[mask], w.fl[mask], w.fvol[mask] = mat1, sm1, fl1, fv1
-    _BR.touch_index(w, "matter", mask)                      # bricks: the cells written (matter family)
+    _BR.touch_index(w, ("matter", "E"), mask)                  # bricks: the cells written (matter and E)
     w.E[mask] = stored
     left = E0 - stored.astype(np.float64) + extra
     carried = float(np.sum(left))

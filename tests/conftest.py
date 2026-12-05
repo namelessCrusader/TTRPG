@@ -201,3 +201,24 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(pytest.mark.slow)
         elif item.path.name in SMOKE_FILES:
             item.add_marker(pytest.mark.smoke)
+
+
+# ── PER-WRITER AUDIT OF THE BRICK REPORTS (wave 16, wcheck) ─────────────────────────────────────────────────
+# `MARK1_AUDIT_WRITERS=1 tools/suite.sh T1` runs EVERY test with each matter writer in a scope that checks it
+# reported the bricks of the cells it changed itself (tests/writer_audit.py). With `MARK1_AUDIT_WRITERS_LOG=<file>`
+# each test appends one JSON line saying which writers changed matter in it (the coverage table of the report).
+# Off, this fixture is one environment lookup.
+@pytest.fixture(autouse=True)
+def _writer_audit(request, monkeypatch):
+    if os.environ.get("MARK1_AUDIT_WRITERS") != "1":
+        yield
+        return
+    import json
+    import writer_audit as WA
+    WA.install(monkeypatch)
+    yield
+    log = os.environ.get("MARK1_AUDIT_WRITERS_LOG")
+    if log:
+        row = {k: v[1] for k, v in WA.RESULT.items() if v[1]}
+        with open(log, "a") as f:
+            f.write(json.dumps({"test": request.node.nodeid, "changed": row}) + "\n")

@@ -35,6 +35,7 @@ from . import matfric
 from .layer_data import AMBIENT, SUBSTRATE, substrate
 from .layers import TAG_BODY, TAG_CELL, cell_key, cell_xyz, host_of, make_key, split_key
 from .materials import AIR, FLESH, FRICTION, GRAVITY
+from . import bricks as _BR
 
 RCOF_WALK = 0.20          # friction a normal walking step asks of the floor (u, 0.15 to 0.25)
 FOOT_AREA = 0.02          # m2 of sole under one foot in single support
@@ -187,6 +188,7 @@ def _book_adj(w, adj, place):
             c = _host_cell(w, adj[0][0], place)
         if c is not None:
             w.E[c] += w.E.dtype.type(dE)
+            _BR.touch_index(w, "E", c)
 
 
 def touch(w, kind, actor, S, Ds, c_c, pressure, slide, L_p, sub_S=None, sub_D=None,

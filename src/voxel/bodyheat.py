@@ -53,6 +53,7 @@ from . import tissue as TI
 from .airsink import OpenWorldSink, deliver
 from .heat import _mix_pick
 from .materials import TICK_S, _FEMISS_ARR
+from . import bricks as _BR
 
 try:                                     # clothes are optional: a nude body needs none
     from . import clothing as CL
@@ -219,6 +220,7 @@ class BodyHeatMixin:
             return False
         idx, cnt = np.unique(hit, return_counts=True)
         np.add.at(self.E, np.unravel_index(idx, self.shape), J * cnt / cnt.sum())
+        _BR.touch_index(self, "E", np.unravel_index(idx, self.shape))
         return True
 
     # ---------------------------------------------------------------- setup -
@@ -339,6 +341,7 @@ class BodyHeatMixin:
     def _bh_write(self, idx, E_v, s_v):
         dt = self.E.dtype
         self.E[idx] = BN.exact_round(E_v, dt).astype(dt, copy=False)
+        _BR.touch_index(self, "E", idx)
         sk = self._skin_field()
         sk[idx] = BN.exact_round(s_v, sk.dtype).astype(sk.dtype, copy=False)
 

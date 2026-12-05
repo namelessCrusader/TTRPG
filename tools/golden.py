@@ -70,6 +70,7 @@ sys.path.insert(0, REPO)
 import numpy as np                                  # noqa: E402
 
 from src.voxel import sim, scenes, harvest          # noqa: E402
+from src.voxel import bricks as _BR                # noqa: E402
 try:                                                # wave 14a: every scene has humidity
     from src.voxel.wetworld import HumidWorld as _SceneWorld        # noqa: E402
 except ImportError:                                 # a base tree from before wave 14a
@@ -381,6 +382,7 @@ def _flee():
             for t in range(140):
                 if t < 20:
                     w.E[31, 10, 3] += 2500.0
+                    _BR.touch_index(w, "E", (31, 10, 3))         # (a raw write says where it wrote)
                     _injected(2500.0)
                 w.step()
                 p["events"].clear()
@@ -679,6 +681,7 @@ def _b_brine():
 
 def _d_brine(w, got, t):
     w.E[1, 2, 1] += 120.0
+    _BR.touch_index(w, "E", (1, 2, 1))                           # (a raw write says where it wrote)
     _injected(120.0)
 
 

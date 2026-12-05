@@ -21,6 +21,7 @@ from src.voxel.materials import (ACID, AIR, ASH, CHAR, STONE, TICK_S, WATER, WOO
 from src.voxel.policy import WILL
 from src.voxel.scenes import _person
 from src.voxel.sim import World
+from src.voxel import bricks as _BR
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 VOX = os.path.join(os.path.dirname(HERE), "src", "voxel")
@@ -82,6 +83,7 @@ def _lit(w):
     w.fill(5, 7, 5, 7, 1, 2, WOOD)
     C = w.heat_capacity()
     w.E[5:7, 5:7, 1:2] = (500.0 - 20.0) * C[5:7, 5:7, 1:2]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
 
 
 def _drop(w):
@@ -90,6 +92,7 @@ def _drop(w):
 
 def _warm_cell(w):
     w.E[5, 5, 2] = 100.0
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
 
 
 def _smoke(w):
@@ -114,6 +117,7 @@ def _thermo(w):
 
 def _uneven_o2(w):
     w.o2[5, 5, 5] *= 0.5
+    _BR.touch_all(w, "gas")          # (a raw write says where it wrote)
 
 
 def _pressure(w):
@@ -197,6 +201,7 @@ def test_a_warm_cooling_room_is_quiet_at_tier_1_though_the_radiation_pass_keeps_
         pytest.skip("this tree has no radiation pass (base18)")
     w = _room()
     w.E[5, 5, 2] = 5.0                                   # a little warmth, nothing near ignition
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     for _ in range(2 * heat.RAD_EVERY + 1):
         w.step()
     assert hasattr(w, "_rad_last"), "a pass has run"
@@ -333,13 +338,13 @@ def test_every_guard_in_step_has_a_registered_quiet_gate():
     step = next(n for c in tree.body if isinstance(c, ast.ClassDef)
                 for n in c.body if isinstance(n, ast.FunctionDef) and n.name == "step")
     covered = {                                         # guard text -> the gate that mirrors it
-        "self._busy(self.fvol) or self.drops": "fluids",
+        "self._fluid_busy() or self.drops": "fluids",
         "hot is not None": "heat",
         "risen is not None": "heat",
         # B1 (wave 13a): the three `self._busy(self.E)` gates ask the seam `_heat_busy()`, whose
         # default IS `self._busy(self.E)` (fields.py); gate G3 mirrors it
         "self._heat_busy()": "heat",
-        "self._busy(self.fvol)": "fluids",
+        "self._fluid_busy()": "fluids",
         "sooty is not None": "smoke",
         "self._heat_busy() or self._mixing()": "air",
         "self._pushed()": "air",
@@ -576,8 +581,10 @@ def test_the_digest_sees_an_array_a_person_a_nested_object_and_ignores_the_exclu
     assert Q.digest(w) == d0 and "E" in d0 and "persons[0].known" in d0
     assert "tick" not in d0 and "persons[0].cohb" not in d0 and "_burning_now" not in d0
     w.E[3, 3, 3] = 1.0
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     assert Q.diff(d0, Q.digest(w)) == ["E"]
     w.E[3, 3, 3] = 0.0
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     w.persons[0]["name"] = "someone else"
     assert Q.diff(d0, Q.digest(w)) == ["persons[0].name"]
     w.persons[0]["name"] = "the person"

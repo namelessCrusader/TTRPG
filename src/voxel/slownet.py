@@ -56,6 +56,7 @@ REFUSALS, checked before the jump:
 import math
 
 import numpy as np
+from . import bricks as _BR
 
 from . import shutroom as SR
 from . import slowforms as F
@@ -821,6 +822,7 @@ def write_back(w, res, T1, sched=None, snap=True, tb=None, t_s=0.0):
             nsnap = int(m.sum())
     before = float(e_old.sum())
     w.E[sl] = np.where(res.skip, e_old, e_new).astype(w.E.dtype)
+    _BR.touch_index(w, "E", sl)
     after = float(w.E[sl].astype(np.float64).sum())
     actual = after - before
     sk = getattr(w, "skin", None)

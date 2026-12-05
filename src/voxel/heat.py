@@ -1437,6 +1437,7 @@ class HeatMixin:
         u = self._surfaces(sl)
         E, s = self.E[sl], self._skin_field()[sl]
         E += q
+        _BR.touch_index(self, "E", sl)
         if u.has.any():
             s[u.has] += q * (1.0 / u.Cs[u.has] - 1.0 / u.C[u.has])
 
@@ -1635,6 +1636,7 @@ class HeatMixin:
         C, Cs, has = geo.C[at], geo.Cs[at], geo.has[at]
         Cn = np.where(has, Cs, C)
         self.E[at] += g.astype(np.float32)
+        _BR.touch_index(self, "E", at)
         self._skin_field()[at] += np.where(has, g * (1.0 / Cn - 1.0 / C), 0.0).astype(np.float32)
 
     # ── radiation across the air (G7) ──────────────────────────────────────
@@ -1981,6 +1983,7 @@ class HeatMixin:
             gone = was - float(E.sum(dtype=np.float64))
             self.shed += gone
             self._radiated(gone)
+        _BR.touch_index(self, "E", sl)                   # bricks: the window E was written in
         # the skin: what reached it, what reached the core, then the slow
         # leak between them (exact, so it cannot overshoot)
         has = u.has
@@ -2186,6 +2189,7 @@ class HeatMixin:
                         * dT[rises]).astype(np.float32)
         E[lo] -= q
         E[up] += q
+        _BR.touch_index(self, "E", sl)
         self._top_sink()
 
     def _top_sink(self):
@@ -2203,6 +2207,7 @@ class HeatMixin:
             ex = np.maximum(Tt - AMBIENT, 0.0)
             Et[sky] *= (1.0 - self._rise_share(ex, AMBIENT))[sky].astype(np.float32)
             self.shed += was - float(self.E[top].sum(dtype=np.float64))
+            _BR.touch_index(self, "E", top)
 
     def _rise_share(self, dT, T_above):
         """The share of a cell's gas that rises through its top face in one
@@ -2270,7 +2275,7 @@ class HeatMixin:
         self.E[at] -= dE.astype(np.float32)
         skin[at] -= (dE / Cs * Cb / C).astype(np.float32)
         self.fvol[at] -= ml
-        _BR.touch_index(self, "matter", at)
+        _BR.touch_index(self, ("matter", "E"), at)
         self.p_add[at] += (ml * 0.1).astype(np.float32)
         dry = (self.fl == WATER) & (self.fvol <= 0.01)
         if ok is not None:
@@ -2416,6 +2421,7 @@ class HeatMixin:
             dm = np.minimum(dm_want, (self.o2[mask] + allow) / ratio)
             local = np.minimum(dm * ratio, self.o2[mask])
             self.o2[mask] -= local
+            _BR.touch_index(self, "gas", mask)
             need = dm * ratio - local
             ok = (r >= 0) & (need > 0)
             if ok.any():
@@ -2492,7 +2498,7 @@ class HeatMixin:
                 chd[w] += (dm / (dens * 1000.0 * np.maximum(area, 1e-9))   # inward as the
                            / (1.0 - CHAR_YIELD)).astype(np.float32)        # fuel is lost
             self.smass[w] -= dm
-            _BR.touch_index(self, "matter", w)
+            _BR.touch_index(self, ("matter", "E"), w)
             self.E[w] += to_skin.astype(np.float32)
             skin[w] += np.where(has[w], to_skin * (1.0 / Cnode[w] - 1.0 / C[w]),
                                 0.0).astype(np.float32)
@@ -2586,7 +2592,7 @@ class HeatMixin:
                 t_flame = tm if t_flame is None else max(t_flame, tm)
             burnt[o] = (dg * heat).astype(np.float32)
             self.fvol[o] -= (dg + vap) / dens
-            _BR.touch_index(self, "matter", o)
+            _BR.touch_index(self, ("matter", "E"), o)
             self.E[o] += (to_skin - sens).astype(np.float32)
             skin[o] += np.where(has[o], (to_skin - sens) * (1.0 / Cnode[o] - 1.0 / C[o]),
                                 0.0).astype(np.float32)
@@ -2629,6 +2635,7 @@ class HeatMixin:
                 add[hi] += np.where(dry_b[hi], share[lo], 0.0)
                 add[lo] += np.where(dry_b[lo], share[hi], 0.0)
             self.E[box] += add.astype(np.float32)
+            _BR.touch_index(self, "E", box)
             self._flame_zone(dry, u)
         if radiated:
             self.shed += radiated
@@ -2660,6 +2667,7 @@ class HeatMixin:
                     continue
                 take = np.minimum(w_r * (drawn_r[r] / wsum), self.o2)
                 self.o2 -= take.astype(np.float32)
+                _BR.touch_all(self, "gas")
 
     def _flame_reach(self, reach, reached, gas_heat, u, Tsur, Cnode, C):
         """A flame licks THROUGH THE GAPS of a partly filled cell. A stick is a
@@ -2723,6 +2731,7 @@ class HeatMixin:
             has, Cs, C = u.has[box], u.Cs[box], u.C[box]
             Cn = np.where(has, Cs, C)
             E[hit] += got[hit].astype(np.float32)
+            _BR.touch_index(self, "E", box)
             skin[hit] += np.where(has[hit], got[hit] * (1.0 / Cn[hit] - 1.0 / C[hit]),
                                   0.0).astype(np.float32)
 
@@ -2806,6 +2815,7 @@ class HeatMixin:
                 was = float(top.sum(dtype=np.float64))
                 e -= extra.astype(np.float32)
                 self.shed += was - float(top.sum(dtype=np.float64))
+        _BR.touch_index(self, "E", (bx, by, slice(lo, None)))   # bricks: the columns heat was handed up in
 
     def _law_boil(self):
         if self.mixes_live and getattr(self, "mix_laws", True):

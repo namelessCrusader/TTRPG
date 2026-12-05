@@ -31,6 +31,7 @@ import numpy as np
 from .airsink import DEFAULT_O2
 from .materials import AIR, AMBIENT, O2_PER_L
 from . import psychro
+from . import bricks as _BR
 
 O2_G_PER_L = 1.429                      # grams of O2 in a litre of O2 at 0 C, 1 atm (matches slownet)
 CO2_G_PER_L = 1.977
@@ -171,6 +172,7 @@ class RegionSink:
         C = self._air_C
         E = self.w.E[self.box]
         E[m] = (np.asarray(E, dtype=np.float64)[m] + heat_J * C / C.sum()).astype(E.dtype)
+        _BR.touch_index(self.w, "E", self.box)
         self.heat_J += heat_J
 
     def _gases(self, vapour_g, o2_l, co2_l):
@@ -183,6 +185,7 @@ class RegionSink:
             if tot > 0.0:
                 grams = max(o2_l * O2_G_PER_L, -tot)         # signed; the room cannot give more than it has
                 o2[m] = (have * (1.0 + grams / tot)).astype(o2.dtype)
+                _BR.touch_index(self.w, "gas", self.box)
         if co2_l:
             self.co2_l += co2_l
         if vapour_g:

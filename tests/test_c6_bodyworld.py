@@ -14,6 +14,7 @@ The expensive ones are marked slow.
 import numpy as np
 import pytest
 
+from src.voxel import bricks as _BR
 from src.voxel import energetics as EN
 from src.voxel import reflex as RF
 from src.voxel import thermoreg as TR
@@ -152,6 +153,7 @@ def test_a_turn_on_the_spot_keeps_the_air_it_turns_into():
     air = w.mat[box] == AIR
     C = w.heat_capacity()[box]
     w.E[box][air] = 3.0 * C[air]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     w.shed -= float((3.0 * C[air]).sum())          # (the injection is booked)
     e0 = float(w.E.sum()) + w.shed
     assert w._turn(p, 1)
@@ -169,9 +171,11 @@ def test_only_gas_pushes_a_hot_stone_is_no_wind():
     C = w.heat_capacity()
     s = (w.mat == STONE)
     w.E[s] = 200.0 * C[s]                                    # a 220 C block, no hot gas
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     assert not w._warm_cells().any()
     assert not w._gas_busy()
     w.E[14, 14, 5] = 30.0 * C[14, 14, 5]                     # one warm gas voxel
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     assert w._gas_busy() and w._warm_cells().any()
 
 
@@ -183,6 +187,7 @@ def test_the_cheap_gate_is_exact_the_air_law_changes_nothing_when_it_says_no():
     C = w.heat_capacity()
     s = (w.mat == STONE)
     w.E[s] = 200.0 * C[s]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     w.o2 = np.full(w.shape, 0.2, np.float32)
     w.smoke[10, 10, 8] = 0.5                                 # some smoke to carry, if the law moved anything
     assert not w._pushed()                                   # (no step: conduction would warm the gas next to the stone)

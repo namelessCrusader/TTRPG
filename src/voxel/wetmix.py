@@ -289,7 +289,7 @@ class WetMixin:
             E_new = self.E[idx].astype(np.float64) - g * cell
             gain = g * gas
         self.fvol[idx] = np.maximum(self.fvol[idx] - (g / D_WATER).astype(self.fvol.dtype), 0.0)
-        _BR.touch_index(self, "matter", idx)
+        _BR.touch_index(self, ("matter", "E"), idx)
         self.E[idx] = E_new.astype(self.E.dtype)
         self.p_add[idx] += (g * 0.1).astype(self.p_add.dtype)
         dry = idx[0][self.fvol[idx] <= 0.0], idx[1][self.fvol[idx] <= 0.0], idx[2][self.fvol[idx] <= 0.0]
@@ -369,6 +369,7 @@ class WetMixin:
         for t, gg, who in put:
             st.add("H2O", t, gg)
             np.add.at(self.E, t, (gain0[who] * gg * share[who]).astype(self.E.dtype))
+            _BR.touch_index(self, "E", t)
 
     # ---------------------------------------------------------------- the surface law
     def _wet_surface(self, dt, water=True):
@@ -455,9 +456,10 @@ class WetMixin:
         Tv = np.where(g >= 0, Ts, Tg)
         cell, gas, _stored = psychro.evap_energy(Tv)
         self.fvol[s] = np.maximum(self.fvol[s] - (g / D_WATER).astype(self.fvol.dtype), 0.0)
-        _BR.touch_index(self, "matter", s)
+        _BR.touch_index(self, ("matter", "E"), s)
         np.add.at(self.E, s, (-g * cell).astype(self.E.dtype))
         np.add.at(self.E, t, (g * gas).astype(self.E.dtype))
+        _BR.touch_index(self, "E", t)
         gone = self.fvol[s] <= 0.0
         if gone.any():
             sg = tuple(a[gone] for a in s)
@@ -523,7 +525,8 @@ class WetMixin:
             Tgh, Tsh = Tg[hit], Ts[hit]
             self.fl[g2] = WATER
             np.add.at(self.fvol, g2, (c / D_WATER).astype(self.fvol.dtype))
-            _BR.touch_index(self, "matter", g2)
+            _BR.touch_index(self, ("matter", "E"), g2)
+            _BR.touch_index(self, "E", n2)
             # solid: h_fg(Tg); gas voxel: net (cw - cv)(Tg - 20); stored -L0 (in the store)
             hfg = psychro.h_fg(Tgh)
             np.add.at(self.E, n2, (c * hfg).astype(self.E.dtype))
@@ -576,6 +579,7 @@ class WetMixin:
         a[box] = (e + d).astype(a.dtype)
         if Tb is not None:
             self.E[box] += dq.astype(self.E.dtype)
+            _BR.touch_index(self, "E", box)
         self.wet.store.generation += 1
 
     def _wet_edges(self):
@@ -635,6 +639,7 @@ class WetMixin:
             applied = -st.add("H2O", gi, -mc)
             st.add("MIST", gi, applied)
             np.add.at(self.E, gi, (L0 * applied).astype(self.E.dtype))
+            _BR.touch_index(self, "E", gi)
             self.wet.stats["mist_g"] += float(applied.sum())
         # evaporate mist where there is room
         mm = mi[box]
@@ -647,6 +652,7 @@ class WetMixin:
             took = -st.add("MIST", gi, -dm)
             st.add("H2O", gi, took)
             np.add.at(self.E, gi, (-L0 * took).astype(self.E.dtype))
+            _BR.touch_index(self, "E", gi)
 
     # ---------------------------------------------------------------- ice
     def _wet_ice(self, dt):
@@ -761,6 +767,7 @@ class WetMixin:
             E_new[e_i] -= sens
             push = (gx, ex_g, sens)
         self.E[idx] = E_new.astype(self.E.dtype)
+        _BR.touch_index(self, "E", idx)
         wl = np.maximum(W_new, 0.0)
         self.fvol[idx] = (wl / D_WATER).astype(self.fvol.dtype)
         liq = wl > 0
@@ -775,6 +782,7 @@ class WetMixin:
             self.fl[gx] = WATER
             np.add.at(self.fvol, gx, (ex_g / D_WATER).astype(self.fvol.dtype))
             np.add.at(self.E, gx, sens.astype(self.E.dtype))
+            _BR.touch_index(self, "E", gx)
         # promote / demote
         vl = self.vox_l * 1000.0
         frac = (ice_new / IP.RHO_ICE) / vl

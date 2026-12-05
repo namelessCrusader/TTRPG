@@ -789,7 +789,18 @@ class FieldsMixin:
     def _heat_busy(self):
         """Is there any heat to move at all? The gate in front of burning,
         boiling, melting, the oxygen law and the dev heaters (`step`)."""
+        if self.skip_quiet and getattr(self, "lazy_exact", False) and HAVE_NUMBA:
+            # any non-zero cell of E, from the bricks (slice 4: a cell that moved is in a brick
+            # a writer reported); the same answer, audited against the whole-array reduce
+            return _audit.check("busy", _BR.any_E(self), lambda: bool(self.E.any()))
         return self._busy(self.E)
+
+    def _fluid_busy(self):
+        """Is there any liquid anywhere? `_busy(self.fvol)`, from the bricks in a lazy world: every
+        writer of fvol reports the matter family, so a brick is read again only when one did."""
+        if self.skip_quiet and getattr(self, "lazy_exact", False) and HAVE_NUMBA:
+            return _audit.check("busy", _BR.any_fvol(self), lambda: bool(self.fvol.any()))
+        return self._busy(self.fvol)
 
     def _unsettled(self, pad=0):
         """(box, reasons): the slab of the world that is not at rest, grown by
@@ -797,9 +808,9 @@ class FieldsMixin:
         here. At the old rest (every cell at 20 °C, E == 0) that is the window
         of `E != 0` and no reasons, which is `_hot_window`'s old answer."""
         if self.skip_quiet and getattr(self, "lazy_exact", False):
-            # one pass over E for the box of the non-zero cells, with no
-            # whole-lattice temporary (lazykernels.nz_box); the same box
-            box = self._nz_window(self.E, pad)
+            # the box of the non-zero cells from the bricks (perf-seams slice 4): only the bricks
+            # a writer reported since the last look are read again; the same box
+            box = _BR.nz_box(self, pad)
             return _audit.check("unsettled", box, lambda: self._window(self.E != 0, pad)), []
         return self._window(self.E != 0, pad), []
 

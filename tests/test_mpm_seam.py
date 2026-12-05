@@ -13,6 +13,7 @@ from src.mpm.core import SDF_MARGIN
 from src.mpm.matter import _NAMES
 from src.voxel.sim import World, AIR, STONE, WOOD, GLASS, FLESH, WATER, IRON, CHAR, ASH
 from src.voxel.materials import FLUID, MIRON
+from src.voxel import bricks as _BR
 
 
 def _block_cells(x0, x1, y0, y1, z0, z1):
@@ -528,7 +529,9 @@ def test_the_SEAM_KEEPS_THE_HEAT_IT_IS_GIVEN():
     for t in range(80):
         if t < 60:
             a.E[6, 4, 1] += 300.0
+            _BR.touch_all(a, "E")          # (a raw write says where it wrote)
             b.E[6, 4, 1] += 300.0
+            _BR.touch_all(b, "E")          # (a raw write says where it wrote)
             put += 300.0
         a.step()
         b.step()
@@ -557,6 +560,7 @@ def test_a_PROMOTED_BLOCK_BURNS():
     def lit_through(w):
         block = w.mat == WOOD
         w.E[block] = 430.0 * w.heat_capacity()[block]
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
 
     a, w = _torch_block(False), _torch_block(True)
     g0, smoke0 = _burned(w), float(w.smoke.sum())
@@ -638,6 +642,7 @@ def test_MELTING_A_DRAWN_IRON_CELL_KEEPS_THE_IRON(hot):
     w = _iron_slab()
     d = w.matter.drawn.copy()
     w.E[d] = (hot - 20.0) * w.heat_capacity()[d]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
 
     def iron():
         return w.total_mass(IRON) + FLUID[MIRON][0] * w.total_fluid(MIRON)
@@ -811,6 +816,7 @@ def _warm_cup(sleep):
             w.pour(x, y, 2, WATER, 200.0)
     glass = np.argwhere(w.mat == GLASS)
     w.E[tuple(glass.T)] = 70.0 * w.heat_capacity()[tuple(glass.T)]   # 90 °C
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     w.matter.promote(glass)
     w.matter.sleep = sleep
     return w
@@ -939,6 +945,7 @@ def test_what_the_LATTICE_DOES_TO_A_SLEEPER_WAKES_IT_ONLY_WHEN_THE_SOLVER_WOULD_
     e0 = m.energy()
     for _ in range(10):
         w.E[5, 4, 1] += 1000.0
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
         w.step()
     assert m.asleep().all() and m.energy() > e0 + 1000.0
     cell = m.drawn_at[0]

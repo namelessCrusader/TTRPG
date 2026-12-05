@@ -13,6 +13,7 @@ import sys
 import numpy as np
 
 from .sim import AIR, FLESH, OIL, STONE, WATER, WOOD, World
+from . import bricks as _BR
 
 NX, NY, NZ = 80, 80, 60
 
@@ -40,6 +41,7 @@ def oil_spout(w, t):
 def torch(w, t):
     if 60 <= t < 100:                                    # lit after the oil settles
         w.E[32, 40, 16] += 2500.0                        # flame held to the stick's west end
+        _BR.touch_index(w, "E", (32, 40, 16))
 
 
 def water(w):

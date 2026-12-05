@@ -30,6 +30,7 @@ def _room(lazy=True, cls=BodyWorld, shape=(44, 36, 24), people=1, fire=False):
     if fire:
         w.fill(24, 28, 20, 24, 1, 4, WOOD)
         w.E[24:28, 20:24, 1:4] = (600.0 - 20.0) * w.heat_capacity()[24:28, 20:24, 1:4]
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     w.policy = scenes._Wants()
     return w
 
@@ -173,6 +174,7 @@ def test_a_world_with_the_gate_off_takes_the_old_path(monkeypatch):
     w.lazy_exact = False
     w.fill(0, 20, 0, 16, 0, 1, STONE)
     w.E[10, 8, 3] = 500.0
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     for _ in range(5):
         w.step()
     assert lazyaudit.COUNTS == {}
@@ -193,6 +195,7 @@ def test_MUTATION_a_forgotten_matter_writer_is_caught_by_the_audit(monkeypatch):
     w = Liar(44, 36, 24, voxel_cm=5)
     w.fill(0, 44, 0, 36, 0, 1, STONE)
     w.E[20, 20, 5] = 50.0                           # something warm, so the laws run
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     w.lazy_exact = True
     with pytest.raises(lazyaudit.LazyMismatch):
         for _ in range(6):
@@ -200,15 +203,22 @@ def test_MUTATION_a_forgotten_matter_writer_is_caught_by_the_audit(monkeypatch):
 
 
 def test_MUTATION_a_box_that_is_one_cell_short_is_caught(monkeypatch):
+    # the box of the non-zero cells now comes from the bricks (`bricks.nz_box`, perf-seams slice 4), and
+    # `fields._unsettled` reads it through its `_BR` name: a box one cell short is what the audit must find
     monkeypatch.setenv("MARK1_AUDIT_LAZY", "1")
+    from src.voxel import bricks as _B
     w = _room(True)
-    real = type(w)._nz_window
+    real = _B.nz_box
 
-    def short(self, a, pad):
-        box = real(self, a, pad)
+    def short(w_, pad=0, rest=0.0):
+        box = real(w_, pad, rest)
         return None if box is None else tuple(slice(s.start + 1, s.stop) for s in box)
 
-    monkeypatch.setattr(type(w), "_nz_window", short)
+    class _Short:                                   # the reader's view of the bricks, with the one box short
+        def __getattr__(self, name):
+            return short if name == "nz_box" else getattr(_B, name)
+
+    monkeypatch.setattr("src.voxel.fields._BR", _Short())
     with pytest.raises(lazyaudit.LazyMismatch):
         for _ in range(3):
             _step(w)
@@ -221,6 +231,7 @@ def test_MUTATION_a_summary_of_the_heat_that_says_quiet_over_a_melting_bar_is_ca
     w = _room(True, people=0)
     w.fill(20, 23, 20, 23, 1, 4, IRON)
     w.E[20:23, 20:23, 1:4] = (1700.0 - 20.0) * w.heat_capacity()[20:23, 20:23, 1:4]
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     real = type(w)._hot_make
 
     def blind(self):
@@ -248,6 +259,7 @@ def test_a_world_with_another_law_of_the_same_name_gets_no_proof_for_it():
     w = W(30, 24, 16, voxel_cm=5)
     w.fill(0, 30, 0, 24, 0, 1, STONE)
     w.E[10, 10, 3] = 30.0
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     for _ in range(4):
         w.step()
     assert len(calls) == 4
@@ -309,6 +321,7 @@ def test_cold_quiet_scan_is_the_full_scan_and_sees_an_outside_write_on_the_next_
     # a write from OUTSIDE the laws, between two ticks, on one cell: seen on the very next tick
     for w in (lazy, full):
         w.E[20, 15, 5] += np.float32(1e-3) * w.heat_capacity()[20, 15, 5] * 50
+        _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     box = None
     lazy._tick_start()
     try:
@@ -328,6 +341,7 @@ def test_MUTATION_a_quiet_scan_that_misses_a_cell_is_caught_by_the_audit(monkeyp
     w = _cold_room(True, K.Climate.reference(t_c=-5.0))
     w.step()
     w.E[20, 15, 5] += np.float32(1e-3) * w.heat_capacity()[20, 15, 5] * 50      # one cell off its rest
+    _BR.touch_all(w, "E")          # (a raw write says where it wrote)
     monkeypatch.setattr(OW.LK, "all_settled", lambda *a: True)                  # a scan that never looks
     with pytest.raises(lazyaudit.LazyMismatch):
         w.step()

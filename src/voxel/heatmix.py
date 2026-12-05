@@ -297,6 +297,7 @@ def boil_mixed(w, T, C, boil=100.0):
         mx.book("gone", pid, took)
         boiled_gone = boiled.sum()
     w.E[h] += (-boiled + cry_J).astype(w.E.dtype)              # the latent heat leaves; the crystals' heat stays
+    _BR.touch_index(w, "E", h)
     w.p_add[h] += (taken[:, iw] * 0.1).astype(w.p_add.dtype)   # steam pushes, as in the pure law
     MX.book_boiled(w, boiled_gone)
     MX.book_dissolved(w, -cry_J.sum())
@@ -438,6 +439,7 @@ def _melt_group(w, mx, sysm, cells, a, b, Tg, Cg):
     if (~lk).any():
         _clear_fluid(w, tuple(x[~lk] for x in cells))
     w.E[cells] = (E_old + dE).astype(np.float32)
+    _BR.touch_index(w, "E", cells)
     MX.book_melted(w, np.maximum(-dE, 0.0).sum())
     MX.book_frozen(w, np.maximum(dE, 0.0).sum())
 

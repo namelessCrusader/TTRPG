@@ -76,6 +76,7 @@ from .gasmom import advect_faces, mix_faces
 from .label import regions
 from .push import PushMixin
 from .materials import AIR, AIR_DENS, AMBIENT, GRAVITY, O2_PER_L, TICK_S
+from . import bricks as _BR
 
 # ── numbers (all of them are data a reader can change; none is a flag) ──────
 GAS_DRAG = 0.75          # 1/s. Bleeds a face's speed off each tick. A parcel
@@ -1052,6 +1053,7 @@ class GasFlowMixin(PushMixin):
             gas_a = (self.mat[reg] == AIR) & (self.fvol[reg] <= GAS_FVOL * self.cap)
             Er = self.E[reg]
             Er[gas_a] += (np.float32(th_out) * self.heat_capacity()[reg][gas_a]).astype(np.float32)
+            _BR.touch_index(self, "E", reg)
         # ── the kinetic energy of the flow, on the books (audit F1) ──
         self._gf_book_ke(st, u, bface, ci, reg, H, dt, st.get("push_work", 0.0) - push_w0 + w_surf,
                          bool(wind), w_cell_exp)
@@ -1184,6 +1186,7 @@ class GasFlowMixin(PushMixin):
         if self.fused and HAVE_NUMBA and self.E.dtype == np.float64:
             _gf_place_nb(self.E[reg], self.mat[reg], self.fvol[reg], AIR, self.fvol.dtype.type(GAS_FVOL * self.cap),
                          np.ascontiguousarray(w), cs)
+            _BR.touch_index(self, "E", reg)
             return
         gas = (self.mat[reg] == AIR) & (self.fvol[reg] <= GAS_FVOL * self.cap)
         ng = _block_sum(gas.astype(np.float32), cs).astype(np.float64)
@@ -1191,6 +1194,7 @@ class GasFlowMixin(PushMixin):
             :gas.shape[0], :gas.shape[1], :gas.shape[2]]
         per = np.where(ng > 0, w / np.maximum(ng, 1.0), 0.0)
         self.E[reg] += np.where(gas, up(per), 0.0).astype(self.E.dtype)
+        _BR.touch_index(self, "E", reg)
 
     def _gf_push(self, us, Q, geo, st, stats, nc, H, dt):
         """The moving surfaces' share of this tick (push.py): their displacement
@@ -1400,6 +1404,7 @@ class GasFlowMixin(PushMixin):
                 self.shed += j
                 self._flow_out(j)
         self.E[reg] = E1
+        _BR.touch_index(self, ("matter", "E", "gas"), reg)
         k = 1
         if has_smoke:
             self.smoke[reg] = fields[k][0]
@@ -1409,6 +1414,7 @@ class GasFlowMixin(PushMixin):
             if GAS_BOUND:                         # the deficit of oxygen is at most all of it
                 d1 = np.minimum(d1, fresh)
             self.o2[reg] = fresh - d1
+            _BR.touch_index(self, "gas", reg)
             k += 1
         for _nm, _arr in extras:
             self._gf_extra_done(reg, _nm, fields[k][0], out[k])

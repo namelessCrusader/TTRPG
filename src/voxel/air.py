@@ -5,6 +5,8 @@ from .kernels import (HAVE_NUMBA, _blur_nb, _carry_gas, _cells_sum, _gas_overtur
 from .gasflow import GAS_DIFFUSIVITY, GAS_QUIET_K, GasFlowMixin
 from .label import regions
 from .materials import (AIR, AMBIENT, O2_PER_L, PLUME_REACH_M, SMOKE_STILL, TICK_S)
+from . import bricks as _BR
+from . import lazyaudit as _audit
 
 # THE GAS-FLOW SWITCH (docs/realism-map.md, section 6, lane 7). Off: the lossy
 # pressure field, `_law_rise`, the smoke rise and ceiling jet, and the two-zone
@@ -505,6 +507,7 @@ class AirMixin(GasFlowMixin):
                          (0, slice(None), slice(None)), (-1, slice(None), slice(None)),
                          (slice(None), 0, slice(None)), (slice(None), -1, slice(None))):
                 self.o2[edge][air[edge]] = fresh
+        _BR.touch_all(self, "gas")                   # bricks: oxygen and smoke moved inside the law's windows
 
     @staticmethod
     def _balanced(d):
@@ -563,8 +566,14 @@ class AirMixin(GasFlowMixin):
         what fresh air holds."""
         if not self.skip_quiet:
             return True
-        lo, hi = float(self.o2.min()), float(self.o2.max())
-        return lo != hi or (self.open_sky and hi < O2_PER_L * self.vox_l)
+        def answer(lo, hi):
+            return bool(lo != hi or (self.open_sky and hi < O2_PER_L * self.vox_l))
+        if getattr(self, "lazy_exact", False) and HAVE_NUMBA:
+            # the min and max from the bricks (slice 4): they do not depend on the order of the cells
+            lo, hi = _BR.o2_range(self)
+            return _audit.check("mixing", answer(float(lo), float(hi)),
+                                lambda: answer(float(self.o2.min()), float(self.o2.max())))
+        return answer(float(self.o2.min()), float(self.o2.max()))
 
     def _warm_cells(self):
         """THE SEAM for the legacy buoyant push: how warm each coarse cell is, K
