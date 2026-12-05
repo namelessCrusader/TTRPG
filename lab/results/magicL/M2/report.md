@@ -1,6 +1,6 @@
-# M-Lab 2 report: the Level 1 GENERIC toy (sheet v1.5.1), fix round 1 and the v1.5.1 round
+# M-Lab 2 report: the Level 1 GENERIC toy (sheet v1.5.2), fix round 1, the v1.5.1 round and the v1.5.2 round
 
-Run 2026-12-03 13:20, 26 s, numpy 2.5.3.  Core `lab/magicL/l1_toy.py`, drivers `lab/magicL/l1_toy_checks.py`, tests `lab/magicL/test_l1_toy.py`, pass rule `lab/magicL/PASS_RULE_M2.txt` (not edited), `PASS_RULE_M2_addendum_2026-12-02.txt` and `PASS_RULE_M2_addendum2_2026-12-02.txt` (C9, written before C9 was coded).
+Run 2026-12-05 14:29, 27 s, numpy 2.5.3.  Core `lab/magicL/l1_toy.py`, drivers `lab/magicL/l1_toy_checks.py`, tests `lab/magicL/test_l1_toy.py`, pass rule `lab/magicL/PASS_RULE_M2.txt` (not edited), `PASS_RULE_M2_addendum_2026-12-02.txt` and `PASS_RULE_M2_addendum2_2026-12-02.txt` (C9, written before C9 was coded) and `PASS_RULE_M2_addendum3_2026-12-05.txt` (C10 and the C7 hand close, written before both were coded).
 
 **Verdict: SUPPORTS the closures that were built (see "What a pass can and cannot show"); UNCLEAR for the items listed there**
 
@@ -28,8 +28,9 @@ SUPPORTS here means only that the listed closures, signs and refusals hold; it d
 | R1 Ray-marched dispersive pulse on a body (lens force, L1) | PASS | 2.30e-12 | 1e-09 | 2000 | 713 | 1287 | draws_failing_closure_with_a_2x_lens_force 710 |
 | R2 Resonator ring-up and jerk dump (T9, IR11) | PASS | 1.41e-15 | 1e-09 | 20000 | 13225 | 6775 | draws_failing_closure_with_no_loss_row 20000 |
 | C9 Paid charging of a store (W_d, errata 1) | PASS | 2.74e-16 | 1e-12 | 20000 | 301 | 19699 | draws_failing_closure_with_undetuned_Q_ch 17978 |
+| C10 Two-leg reversal of a store (errata v1.5.2 item 2) | PASS | 2.16e-16 | 1e-12 | 20000 | 904 | 19096 | draws_failing_when_leg1_returns_its_energy 20000; draws_failing_when_leg1_returns_and_books_heat 20000 |
 
-Size: l1_toy.py (core laws) 214 code lines, l1_toy_checks.py (drivers, report) 1239 code lines; comments, blanks and docstrings excluded, one statement per line.  The rule aimed at 150-300 for the whole simulator and said to split above 300: the core laws are within it, the drivers hold the draws, ledgers, controls and scope checks.
+Size: l1_toy.py (core laws) 225 code lines, l1_toy_checks.py (drivers, report) 1333 code lines; comments, blanks and docstrings excluded, one statement per line.  The rule aimed at 150-300 for the whole simulator and said to split above 300: the core laws are within it, the drivers hold the draws, ledgers, controls and scope checks.
 
 ## C1  M-1 pulse in a wire with an N gradient  -  PASS
 
@@ -100,11 +101,14 @@ Size: l1_toy.py (core laws) 214 code lines, l1_toy_checks.py (drivers, report) 1
 
 - max residual 2.459e-16 against tolerance 1e-12; draws 20000; refused 3760; paid 16240; 0.0 s
 - worst draw: draw 811: W=2.349e+05, E_pair=4.44e+04, E_surg=26.1
+- sub-results: quench PASS, hand_close PASS
 - ledger: E_pair + E_surg (pre-state, L.epair, L.e_surg) = heat deposited in the 6 ring cells (L.quench) + masked terms left (L.ring_energy on the post-state): 2.46e-16; W after = 0 on every quench and unchanged on every pass; gate restated independently in the check
 - quench by T only 9562, by n_s only 1915, both 4763, gate passes (nothing happens) 3760; refused column = gate passes
 - errata 3 (closes SQ10, finding C): E_pair = k W^2 owns the whole ring energy; quench heat = E_pair(W) + E_surg = the cost of opening, written out in the check as k W^2 + tension W L_rim: 4.92e-16 relative; no mask, no joule left at W = 0
 - W_max = floor(L j_c A/Phi_0M): E_pair(W_max) <= L (j_c A)^2/2 < E_pair(W_max + 1) on 4000 draws: True; the sheet illustration (3.86e-7 H, 1e10 A/m^2, 1 mm^2) gives 1.867e+12 (sheet 1.87e12)
-- term or law implicated if this fails: T7 gate / quench booking (L2)
+- hand close (errata v1.5.2 item 3): drain W_0 to W_m (work D = k (W_0^2 - W_m^2) to a load) then break (E_pair(W_m) + E_surg to heat): k W_0^2 + E_surg = D + heat to 2.68e-16 of S; heat >= k W_th^2 + E_surg on every draw, equal on the 6555 full-drain draws; a drain below W_th or above W_0 refused on 40000 of 40000 extra targets; control (the break returns E_pair(W_m) as work) fails closure in 20000 of 20000 draws
+- one law: the quench heat equals L.break_ring on the same W on every failing draw: True
+- term or law implicated if this fails: T7 gate / quench booking (L2); hand-close booking (errata v1.5.2 item 3)
 
 ## C8  The cart (M-2 + L1) and the T8 fuel chain  -  PASS
 
@@ -119,7 +123,7 @@ Size: l1_toy.py (core laws) 214 code lines, l1_toy_checks.py (drivers, report) 1
 
 ## G2a  Waterfall (height toll)  -  PASS
 
-- max residual 9.430e-14 against tolerance 1e-09; draws 20000; refused 14031; paid 5969; 1.6 s
+- max residual 9.430e-14 against tolerance 1e-09; draws 20000; refused 14031; paid 5969; 1.8 s
 - worst draw: draw 16338: m=44.8, h=2200, eta=1, gain/S -1.11e-04
 - control (breaks the law on purpose): {'min_gain_over_S': 1.0, 'needed': '> 1e-9', 'max_resid': 500.00000000001387}
 - 1000 cycles per draw, whole-run closure 9.43e-14 of S_max; net gain (turbine out - E_pair spent) max/S -1.11e-04 (<= 1e-9); per-cycle turbine out <= E_pair drop: True
@@ -138,7 +142,7 @@ Size: l1_toy.py (core laws) 214 code lines, l1_toy_checks.py (drivers, report) 1
 
 ## G2c  Granite loop (A2 quietness)  -  PASS
 
-- max residual 0.000e+00 against tolerance 1e-09; draws 20000; refused 20000; paid 0; 4.2 s
+- max residual 0.000e+00 against tolerance 1e-09; draws 20000; refused 20000; paid 0; 4.3 s
 - worst draw: max |s| 1.721e-08 (T->0 slope 65 uT: 1.354e-08)
 - control (breaks the law on purpose): {'max_s_ctrl': 0.0006203177156476928, 'needed': '> 1e3 x the ambient maximum (a loose e_1 = 1e-2 J/kg)'}
 - 200 relaxation steps at ambient 25-65 uT, 200-330 K: max |s| 1.721e-08 <= ambient target s*(T) on every draw: True; energy books close to 0.00e+00 of S_max
@@ -158,7 +162,7 @@ Size: l1_toy.py (core laws) 214 code lines, l1_toy_checks.py (drivers, report) 1
 
 ## G2e  Crack release and chain of gems  -  PASS
 
-- max residual 2.730e-16 against tolerance 1e-12; draws 20000; refused 0; paid 20000; 1.5 s
+- max residual 2.730e-16 against tolerance 1e-12; draws 20000; refused 0; paid 20000; 1.6 s
 - worst draw: chain heat/pumped max 0.2206
 - control (breaks the law on purpose): {'min_heat_over_pumped': 29.862709481572075, 'needed': '> 1'}
 - single crack: stored energy = sum of 8 paid write steps (L.drive); heat = L.crack deposit in 4 store cells; heat = stored to 1e-12, heat <= energy pumped in W_d, store gone: True; no crack just below the cap: True
@@ -168,7 +172,7 @@ Size: l1_toy.py (core laws) 214 code lines, l1_toy_checks.py (drivers, report) 1
 
 ## G2f  Cooling lava through T_c in 65 uT  -  PASS
 
-- max residual 5.050e-04 against tolerance 0.00051; draws 20000; refused 0; paid 20000; 8.2 s
+- max residual 5.050e-04 against tolerance 0.00051; draws 20000; refused 0; paid 20000; 8.4 s
 - worst draw: max |s| 0.000505 (limiter 2u = 0.000505); max stored energy 0.7574 J of 1e6 kg
 - control (breaks the law on purpose): {'draws_with_stored_energy_over_1J': 20000, 'max_s_ctrl': 0.02585558779210474, 'needed': '>= 1% of draws'}
 - cooling 1000 K to 290 K in 1 K steps, step time 1 s to 1e12 s; magnetite e_1 2.6 J/kg, B_c0 0.056 T; |s| <= B m_1 n_c/(e_s rho) at every T; doorways: ring at W = 0 opens nothing
@@ -177,7 +181,7 @@ Size: l1_toy.py (core laws) 214 code lines, l1_toy_checks.py (drivers, report) 1
 
 ## G2g  Gem through a coil (C30)  -  PASS
 
-- max residual 5.478e-15 against tolerance 1e-12; draws 20000; refused 0; paid 20000; 6.9 s
+- max residual 5.478e-15 against tolerance 1e-12; draws 20000; refused 0; paid 20000; 7.4 s
 - worst draw: draw 15480: mu B0=-5.2 J, M_c=343, v=5.84
 - control (breaks the law on purpose): {'draws_with_energy_gain': 18991, 'needed': '>= 1% of draws (residual > 1e-6 of S)', 'momentum_resid_max': 2.0000000000000036}
 - free gem and coil, 400 steps: per-step energy (K_gem + K_coil + E_X, kinetic terms from L.kin1) 5.48e-15 (tol 1e-12 S), whole run 1.68e-15 (1e-9); total momentum drift max 4.96e-15 (tol 1e-9)
@@ -187,7 +191,7 @@ Size: l1_toy.py (core laws) 214 code lines, l1_toy_checks.py (drivers, report) 1
 
 ## R1  Ray-marched dispersive pulse on a body (lens force, L1)  -  PASS
 
-- max residual 2.297e-12 against tolerance 1e-09; draws 2000; refused 713; paid 1287; 1.4 s
+- max residual 2.297e-12 against tolerance 1e-09; draws 2000; refused 713; paid 1287; 1.5 s
 - worst draw: draw 1348: omega/omega_0 1.07, g 1.95, V -4.89, J 1.5e+05
 - control (breaks the law on purpose): {'draws_failing_closure_with_a_2x_lens_force': 710, 'needed': '>= 1% of draws (residual > 1e-9 of S)'}
 - 3000 RK4 steps per draw; J + K_body closes to 2.30e-12 of S = J0 + K0 + J1 + K1 (run tolerance 1e-9); sum of L.kin1 steps vs the explicit change of P^2/2M: 2.40e-16
@@ -227,6 +231,18 @@ Size: l1_toy.py (core laws) 214 code lines, l1_toy_checks.py (drivers, report) 1
 - [C9c] refused and paid columns = runs
 - term or law implicated if this fails: IR11 loaded Q and P_to_store (one detuned rate), IR5 driven row, IR6, P2 draw
 
+## C10  Two-leg reversal of a store (errata v1.5.2 item 2)  -  PASS
+
+- max residual 2.158e-16 against tolerance 1e-12; draws 20000; refused 904; paid 19096; 0.0 s
+- worst draw: draw 11412: s0=-0.8563, eta=0.363, m=0.137, Q1=4.01e+04, W_d=65.14
+- sub-results: closure PASS, values PASS, signs PASS, cycle PASS, controls PASS
+- control (breaks the law on purpose): {'needed': '>= 1% of draws each', 'draws_failing_when_leg1_returns_its_energy': 20000, 'draws_failing_when_leg1_returns_and_books_heat': 20000}
+- ledger -W_d + returned + E_S' - E_S + Q_1 + Q_2 + crack heat = 0 (E_S from the check's own closed form): 2.16e-16 of S on 20000 reversals; Q_1 = m F(s_0) (independent) to 1e-9; energy returned to the resonator is exactly 0 on every draw
+- branches: overcharged s_0 (|s_0| > 1) 9538, leg 2 cut at e_cap with IR6 904 (refused column = cut), eta_w < 0.2 3156, |s_0| < 0.05 450
+- closed hysteresis cycle s_0 -> -s_1 -> s_0: fuel = heat to 2.53e-16 of S, fuel >= 0 (the loop loss is the two erasures plus the write heat); store returns to s_0 to 1e-9
+- independent values: new-sign root, cut branch at e_cap with crack heat m F(s_cap) = eta_w W_d: True; signs, zero return, remainder >= 0: True
+- term or law implicated if this fails: the reversal law (errata v1.5.2 item 2) / T5 and IR5 booking; the IR5 barrier is not read here (passive relaxation only)
+
 ## v1.5.1 (errata 2026-12-02: reply 13 Q1-Q3, Q5)
 
 - **C9 paid charging (W_d, errata 1): PASS.**  One-tick closure of the fuel (body heat + dE_r + dE_S + write heat + crack heat + loss heat + pulses) 2.74e-16 of S (event tolerance 1e-12) on 20000 draws; sub-checks {'C9a': True, 'C9b': True, 'C9c': True}.  The control that builds the loaded Q from the undetuned omega_r/Q_ch fails closure (> 1e-9 of S) in 17978 of 20000 draws; two mutation tests (undetuned rate law, no write heat) fail C9 in test_l1_toy.py.
@@ -234,12 +250,20 @@ Size: l1_toy.py (core laws) 214 code lines, l1_toy_checks.py (drivers, report) 1
 - **Frame (errata 2):** C2's docstring states v_e = v + p/(2M); the C2 closure and the R_F = 1 reflection limit are that statement (no new check).
 - **Open from this round:** the cut tick of C9 leaves the undrawn remainder in E_r (ASSUMED here, the sheet does not say); C6 now compares against the v1.5.1 printed digits (1.354e-8, 7.29e-5) at the literal 1e-3 and passes (finding A resolved)'s literal 1e-3, so its printed-digits part still FAILs; the sheet now prints 1.35e-8 and 7.29e-5 (errata 5), 3-digit roundings of 1.354e-8 and 7.2917e-5, which are 3.0e-3 and 2.3e-4 off (the first would still miss the rule's 1e-3): unchanged here because no threshold of the rule may move.
 
+## v1.5.2 (errata 2026-12-05: reply 14 section 3, answers 1-4)
+
+- **C10 two-leg reversal (errata item 2): PASS.**  Closure per reversal (-W_d + returned + dE_S + Q_1 + Q_2 + crack heat, E_S from the check's own closed form) **2.16e-16** of S (event tolerance 1e-12) on 20000 draws; sub-results {'closure': True, 'values': True, 'signs': True, 'cycle': True, 'controls': True}.  Controls: leg 1 returning its energy fails in 20000 draws, returning it and also booking it as heat in 20000 of 20000.  Three mutations (skip leg 1, an efficiency on the erasure, leg 1 returns its energy) fail C10 in test_l1_toy.py.
+- **C7 drain then break (errata item 3): PASS** ({'quench': True, 'hand_close': True}).  hand close (errata v1.5.2 item 3): drain W_0 to W_m (work D = k (W_0^2 - W_m^2) to a load) then break (E_pair(W_m) + E_surg to heat): k W_0^2 + E_surg = D + heat to 2.68e-16 of S; heat >= k W_th^2 + E_surg on every draw, equal on the 6555 full-drain draws; a drain below W_th or above W_0 refused on 40000 of 40000 extra targets; control (the break returns E_pair(W_m) as work) fails closure in 20000 of 20000 draws
+- Item 1 (the store's resonance in `magic_lines`) and item 4 (the e_cap cut leaves the remainder in E_r, already in C9) are sheet and column changes; the toy keeps omega_store and Q_ch as arguments of store_tick, so no new check.
+
 ## Level 1 findings (problems in the sheet, not patched in the toy)
 
 - LEVEL 1 FINDING A (T5 printed numbers; RESOLVED by the v1.5.1 errata, which print 1.354e-8 and 7.29e-5): the sheet prints s = 1.4e-8 (65 uT) and 7.3e-5 (0.35 T); the IR5 law with the gem constants gives 1.354e-8 and 7.2917e-5 (3.3e-2 and 1.1e-3 relative).  The rule's 1e-3 is not met; the toy was NOT adjusted (the first pass had substituted half a unit of the last digit, which was a loosened threshold).  Fix at the sheet: print 1.35e-8 and 7.29e-5, or correct the constant.
 - LEVEL 1 FINDING B (M-2 finite mass): section 2 does not define the face frame for a recoiling face.  At M = infinity the sheet's split closes exactly (verified with no free parameter).  At finite M closure needs the mean velocity ve = v + p/(2M); this is a reading, and it matches the closed-form reflection rule to 1e-9 (R_F = 1 limit).  C2 therefore passes under a stated reading, not under the sheet's words (SQ1).
 - LEVEL 1 FINDING C (T7 quench offset): E_pair is relative to W_th; the quench booking is ambiguous by kp W_th^2 (SQ10).
 - LEVEL 1 FINDING D (launch refusal): sheet and rule disagree on whether R < 0 refuses (SQ2).
+- LEVEL 1 FINDING F (v1.5.2, ring state): T7 fixes K_rim at opening, so E_surg is state of the ring; after a drain (or a creep step) it is not tension x W of the current W.  The toy passes E_surg to L.break_ring as the number paid at opening; the quench path still uses tension x W of the ring's W because C7's draws never drain first.  The ring record needs E_surg (or K_rim) as its own number (notes 12.9).  Not a new dial.
+- LEVEL 1 FINDING G (v1.5.2, erasure rate): leg 1 of a reversal (and so a discharge) has no coercive field or rate in the sheet: an opposite-sign drive of any size erases a stored gem in one step.  The release is bounded by the stored energy (never above what was pumped in), so C146 (i) holds, but it is a bomb on command at tick resolution.  Reading the IR5 barrier for the opposite direction would be a sheet change (notes 12.8).
 - LEVEL 1 FINDING E (W_max has no value): the T7 credit rule needs W_max from B9; closed-cycle no-gain holds for every W_max tried, but G2a-style credit headroom is unanchored (SQ6).
 
 ## Failures traced to the sheet
@@ -269,6 +293,8 @@ None.
 - G2b: W <= Carnot follows from W = eps x exergy with eps <= 1; the substance is that the doorway books the packet's own enthalpy and the ring only the height toll, which the control breaks.
 - C1: the 'implicit Ohm' form makes Joule heat d^2/kappa exact per face; the test is that the drive and the heat include pi_p (the control omits it and double counts).
 - R1: the momentum row is structural; the energy row tests the lens force and RK4 only to 1e-9 of S, so the p^2/2M term of kin1 (5e-12 of J at these scales) is not seen there (C2, C3, C5, C8, G2g see it).  Pulses are rays in 1D: no cells, no diffraction.
+- C10: Q_1 = m F(s_0) is the definition of the erasure heat, so the ledger rows close by construction; the independent parts are the E_S terms written out in the check, the new-sign root, the exact zero return and the closed-cycle identity fuel = heat = m (F(s_0) + F(s_1))/eta_w.  The two controls (and three mutations in the tests) are what show it can see a returned or mis-booked erasure.  It cannot show that the erasure should be free of a coercive threshold (finding G).
+- C7 hand close: drain work and break heat are books of one E_pair; the check cannot tell whether a real hand drain is slow enough to be work (the sheet says the mage pays the pace) and has no loss law for the load.
 - R2: the exact ring-up solution is checked against an independent loss quadrature; it tests the booking of IR11, not whether the Q values are right.
 - Anchor flux creep (IR9) is modelled as W falling in whole quanta by Anderson-Kim; U_0 has no sheet value (c is drawn).  The result is only that creep cannot raise E_pair.
 - Not tested anywhere: planet and near-field momentum (OQ36), Q_ij and knots, P4 chemistry, spin sector T6, hiss, diffraction, 3D.  No pulse-in-cells ray march.
@@ -282,6 +308,7 @@ None.
 - C6: the T5 numbers are compared at the rule's literal 1e-3 (the first pass had loosened to half a unit of the last digit).  The failure was reported as a Level 1 finding and is resolved by the v1.5.1 errata.
 - Scope added (addendum): R1 ray-marched dispersive pulse, R2 resonator ring-up and jerk dump, T8 fuel chain (C8), IR9 creep and random W_max (C5).
 - Size: split into l1_toy.py (core laws) and l1_toy_checks.py (drivers) as the rule requires; one statement per line.
+- v1.5.2 ROUND (2026-12-05): addendum 3 written first, then core laws L.reverse_store, L.drain_ring, L.break_ring (L.quench now = gate + break_ring, one booking), checks C10 and the C7 hand-close block, tests incl. 5 mutations.  One toy bug found by running: RCAP not imported into the drivers (NameError), fixed before any result was read.  Nothing tuned.
 - Earlier toy bugs fixed in the first pass, each on evidence: C5 loop tests started at a non-integer W; C6 overcharge draws that relax through |s| = 1; C1 root bracket and reservoirs; G2c control threshold; G2d control class; G2e per-gem bound; G2g kinetic differences (now L1 form).
 
 ## Left out (as the rule states) and what that means

@@ -1,6 +1,6 @@
-"""M-Lab 2, PART 1: the Level 1 core laws (numpy only, SI, no src/voxel).  Authority: docs/magic-level1-sheet.md v1.5.1 (frozen laws, errata 2026-12-02).
+"""M-Lab 2, PART 1: the Level 1 core laws (numpy only, SI, no src/voxel).  Authority: docs/magic-level1-sheet.md v1.5.2 (frozen laws, errata 2026-12-02 and 2026-12-05).
 Pass rule: lab/magicL/PASS_RULE_M2.txt (written before the code), PASS_RULE_M2_addendum_2026-12-02.txt (the scope checks added in
-the fix round) and PASS_RULE_M2_addendum2_2026-12-02.txt (C9 paid charging, whole-energy E_pair; written before C9).  The check drivers, the draws, the ledgers and the report are in l1_toy_checks.py:  python l1_toy_checks.py [--out DIR].
+the fix round) PASS_RULE_M2_addendum2_2026-12-02.txt (C9 paid charging, whole-energy E_pair; written before C9) and PASS_RULE_M2_addendum3_2026-12-05.txt (C10 two-leg reversal, C7 drain-then-break; written before both).  The check drivers, the draws, the ledgers and the report are in l1_toy_checks.py:  python l1_toy_checks.py [--out DIR].
 
 Every law here is one small function.  There is ONE impulse law, kin1 (and its vector form kin): p.v + |p|^2/(2M).  Every body in
 every check (faces, anchors, the cart, the coil, the medium under a pulse) takes its kinetic energy from kin1, so one broken kinetic
@@ -167,12 +167,24 @@ def ring_energy(W, kp, tension, Lrim):
     return epair(W, kp) + e_surg(W, tension, Lrim)
 
 
+def break_ring(W, kp, Esurg):
+    """Errata v1.5.2 item 3: breaking a ring (W to 0) always releases E_pair(W) + E_surg as heat in the ring cells (P1), whether by a quench or by hand.
+    E_surg is the rim energy PAID AT OPENING (K_rim fixed at opening, T7), so it is passed in, not recomputed from the drained W.  One booking: the heat of a
+    hand close is the heat of a quench."""
+    return epair(W, kp) + Esurg
+
+
+def drain_ring(W, Wm, kp):
+    """Errata v1.5.2 item 3: a mage may first drain W to Wm (W_th <= Wm <= W) into a store or load: PAID WORK E_pair(W) - E_pair(Wm) (booked as W_d or a load).
+    A target below W_th or above W is refused (W unchanged, no work).  Returns W', work, ok."""
+    ok = (Wm >= WTH) & (Wm <= W)
+    return np.where(ok, Wm, W), np.where(ok, epair(W, kp) - epair(Wm, kp), 0.0), ok
+
+
 def quench(W, kp, tension, Lrim, Tring, Tpair, ns, ns0, share):
-    """T7 quench: gate (i) fails -> W goes to 0 and E_pair(W) + E_surg go to heat in the ring cells (P1).  Returns W', heat per cell."""
+    """T7 quench: gate (i) fails -> the ring is broken (break_ring): W goes to 0 and E_pair(W) + E_surg go to heat in the ring cells (P1).  Returns W', heat per cell."""
     fail = ~gate_i(Tring, Tpair, ns, ns0)
-    W2 = np.where(fail, 0.0, W)
-    heat = np.where(fail, ring_energy(W, kp, tension, Lrim) - ring_energy(W2, kp, tension, Lrim), 0.0)
-    return W2, heat[:, None] * share
+    return np.where(fail, 0.0, W), np.where(fail, break_ring(W, kp, e_surg(W, tension, Lrim)), 0.0)[:, None] * share
 
 
 # ---- L3 affinity: a transition under a pulse (I1b gate) -----------------------------------------------------------------
@@ -322,3 +334,17 @@ def store_tick(E0, Pin, wr, Qloss, Qrad, Qch, dels, T, s, m, eta, p=GEM):
     sg = np.where(s < 0, -1.0, 1.0)
     s2 = sg * np.where(cracked, np.sqrt(RCAP), f_inv(F(s, 0.0, p) + eta * dWu / m, p))
     return dict(Er2=ET + (dWw - dWu), loss=loss, rad=rad, dWw=dWw, dWu=dWu, Qw=(1 - eta) * dWu, s2=s2, cracked=cracked, kt=kt)
+
+
+def reverse_store(s, Wd_offer, m, eta, p=GEM):
+    """Errata v1.5.2 item 2: drive a store (B = 0) against its own sign, two legs through s = 0, no new dial.  Leg 1 (s to 0): coercive erasure, the old stored
+    energy m F(s) goes to heat (Q1 >= 0, through P1 in the store's cells), nothing is returned to the resonator.  Leg 2 (0 to the opposite sign): ordinary W_d
+    charging, m F(s') = eta W_d, Q2 = (1 - eta) W_d.  A leg 2 that would pass e_cap is cut at e_cap (cracked = True, IR6 applied by the caller via crack()), the
+    undrawn remainder stays in E_r.  Returns a dict; 'returned' is the energy handed back to the resonator (identically 0)."""
+    Q1 = m * F(s, 0.0, p)
+    room = m * (ECAP + p['edm'])
+    cracked = eta * Wd_offer >= room
+    Wd = np.where(cracked, room / eta, Wd_offer)
+    sg = np.where(s > 0, -1.0, 1.0)
+    s2 = sg * np.where(cracked, np.sqrt(RCAP), f_inv(eta * Wd / m, p))
+    return dict(Q1=Q1, Wd=Wd, Q2=(1 - eta) * Wd, s2=s2, cracked=cracked, remainder=Wd_offer - Wd, returned=np.zeros_like(Q1))

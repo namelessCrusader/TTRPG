@@ -1,0 +1,61 @@
+{
+ "rows": [
+  {
+   "geo": "G1",
+   "theta": 0.5,
+   "sgn": 1,
+   "Cf": 0,
+   "max_rel_err": 4.2791959189360884e-10,
+   "decomposition_rel": 0.0
+  },
+  {
+   "geo": "G1",
+   "theta": 0.95,
+   "sgn": 1,
+   "Cf": 0,
+   "max_rel_err": 1.164109482718465e-10,
+   "decomposition_rel": 0.0
+  },
+  {
+   "geo": "G1",
+   "theta": 0.5,
+   "sgn": -1,
+   "Cf": 0,
+   "max_rel_err": 1.1184300658653494e-10,
+   "decomposition_rel": 0.0
+  },
+  {
+   "geo": "G1",
+   "theta": 0.95,
+   "sgn": -1,
+   "Cf": 0,
+   "max_rel_err": 3.231595525940624e-10,
+   "decomposition_rel": 0.0
+  },
+  {
+   "geo": "G1",
+   "theta": 0.5,
+   "sgn": 1,
+   "Cf": 0.8,
+   "max_rel_err": 7.284507805424347e-10,
+   "decomposition_rel": 0.0
+  },
+  {
+   "geo": "G1",
+   "theta": 0.95,
+   "sgn": -1,
+   "Cf": 0.8,
+   "max_rel_err": 1.180577406966619e-10,
+   "decomposition_rel": 0.0
+  },
+  {
+   "geo": "G2",
+   "theta": 0.8,
+   "sgn": 1,
+   "Cf": 0.5,
+   "max_rel_err": 1.7619268731368863e-09,
+   "decomposition_rel": 0.0
+  }
+ ],
+ "PASS": true
+}

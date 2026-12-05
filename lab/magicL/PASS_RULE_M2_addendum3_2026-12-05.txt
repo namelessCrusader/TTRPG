@@ -1,0 +1,50 @@
+PASS RULE M2 ADDENDUM 3 (2026-12-05, written BEFORE C10 and the C7 update were coded; PASS_RULE_M2.txt, addendum 1 and addendum 2 are not edited)
+Why: errata v1.5.2 (reviewer reply 14 section 3, answers 2 and 3) closes two assumptions of v1.5.1 with no new dial. (A) A store driven against its own sign is a
+two-leg reversal through s = 0. (B) A ring may be drained from W to W_th into a store or load before it is broken; breaking the ring itself always releases the
+remaining floor and rim energy as heat. No threshold of PASS_RULE_M2.txt or addendum 2 is changed: this file uses its tolerance section unchanged (event 1e-12 S,
+run or cycle 1e-9 S, a branch must be seen in 1% of draws, S = the sum of absolute values of every term, stored energies before and after included). Nothing is
+tuned after a result; a failure is a finding against the sheet, never patched in the toy.
+New core law names this rule fixes (so a test can replace them): L.reverse_store (the two legs), L.drain_ring (the paid drain to a load), L.break_ring (the
+release of the floor and rim energy as heat); L.quench is rewritten as gate (i) plus L.break_ring (one booking, not two).
+
+C10 TWO-LEG REVERSAL OF A STORE (errata v1.5.2 item 2; notes 12.8; closure row C39). Contact gem (GEM, B = 0, F as in l1_toy.F), a store at s_0 on one side,
+driven by the resonator toward the OPPOSITE sign. Leg 1, s_0 to 0: coercive erasure, no driver: the old stored energy m F(s_0) goes to heat through P1 in the
+store's cells (Q_1 = m F(s_0) >= 0); NOTHING is returned to the resonator. Leg 2, 0 to s' (new sign): ordinary W_d charging, m F(s') = eta_w dW_d, Q_2 =
+(1 - eta_w) dW_d >= 0; a leg-2 step that would pass e_cap is cut at e_cap, IR6 fires (L.crack), the undrawn remainder stays in E_r (addendum 2). No new dial, no
+barrier term: the IR5 barrier is a passive-relaxation law and is not read here (stated, not tested).
+Draws: 20,000 seeded. Gem mass 0.01-1 kg; eta_w 0.05-1; |s_0| uniform 0.01-1.9 on a random sign (overcharged |s_0| > 1 is about 47%); the offered W_d (the energy
+the resonator is asked to send) log-uniform from 1e-4 to 1.5 of the crack energy m (e_cap + e_dm)/eta_w (a cut tick is about 4%).
+(a) CLOSURE per reversal. Ledger: -(W_d drawn from E_r) + (E_S' - E_S) + Q_1 + Q_2 + crack heat + (energy returned to E_r) = 0, to 1e-12 of S. The check
+  writes the E_S terms from its own closed form, not from l1_toy.F: per kg (e_1 + e_dm) s^2 up to |s| = 1 and e_1 s^2 + e_dm above.
+(b) INDEPENDENT VALUES (tolerance 1e-9 S, as R2): Q_1 equals m times that closed form at s_0; s' equals the new-sign root of the closed form at eta_w W_d/m; the
+  cut branch ends at e_1 s^2 = e_cap with crack heat m F(s_cap) = eta_w W_d.
+(c) SIGNS AND ZERO RETURN: Q_1 >= 0, Q_2 >= 0, crack heat >= 0 (clamp -1e-12 S, counted); energy returned to the resonator is EXACTLY 0 (no tolerance: the
+  law has no term that can return it); the undrawn remainder >= 0; the post-state sign is the new sign (or the store is gone after a crack).
+(d) CLOSED HYSTERESIS CYCLE (run tolerance 1e-9 S): s_0 -> -s_1 -> s_0 (two reversals; the second offers exactly the W_d that lands on s_0; draws with
+  e_1 s_0^2 or e_1 s_1^2 within 1% of e_cap are redrawn). The store returns to s_0, so total fuel taken from E_r = total heat (Q_1 + Q_2 over both reversals)
+  to 1e-9 S, and the fuel is >= 0 (no gain in a loop; the loss per loop is real, from the two erasures and the two write-heat terms).
+(e) CONTROLS (each must FAIL the check, in >= 1% of draws; the draws counted are those with s_0 != 0): CONTROL 1, leg 1 returns m F(s_0) to the resonator and
+  books no heat (closes the energy ledger by itself, so only the zero-return rule and Q_1 value catch it). CONTROL 2, leg 1 returns m F(s_0) to the resonator
+  AND books it as heat (a double count: the ledger fails by m F(s_0)). The report prints both counts.
+MUTATIONS in the tests: (i) a reversal that applies the same-sign closed form s'^2 = s^2 + eta_w dW_d/(m e_1) and just flips the sign (skips leg 1) must fail
+  C10; (ii) a leg 1 that books eta_w m F(s_0) as heat (an efficiency on the erasure) must fail; (iii) a leg 1 that returns its energy (CONTROL 1) must fail.
+Branches seen in >= 1% of draws each: overcharged s_0, crack-cut leg 2, eta_w < 0.2, s_0 within 5% of zero.
+
+C7 UPDATE: DRAIN THEN BREAK (errata v1.5.2 item 3; notes 12.9; closure row C38 extended). The gate branch of C7 (quench by T_ring or n_s) stays as written in
+addendum 2, but L.quench now books its heat by L.break_ring, and the check ALSO asserts that for every failing draw L.quench's heat equals L.break_ring's on
+the same W (one law, no second mechanism). New sub-check HAND CLOSE: a ring (W_0 integer >= W_th, k, tension, L_rim as C7's draws) is first drained to W_m with
+W_th <= W_m <= W_0 (a third of the draws W_m = W_0 no drain, a third W_m = W_th full drain, a third uniform integer between), the drain energy
+D = E_pair(W_0) - E_pair(W_m) = k (W_0^2 - W_m^2) going to a store or a load as PAID WORK (booked as W_d or a load; D >= 0, nothing returns to the ring), then
+the ring is broken: W_m to 0 and E_pair(W_m) + E_surg to heat in the ring cells through P1 (L.break_ring, six cell shares as C7). Pass: (a) closure: the cost
+of opening, written out in the check as k W_0^2 + tension W_0 L_rim, equals D + the break heat, to 1e-12 S; (b) the break heat is at least k W_th^2 + E_surg
+for every draw (the floor flux and the rim are never drawable work) and equals it exactly (1e-12 relative) on the full-drain draws; (c) the post-state ring
+energy is 0 with no mask (L.ring_energy at W = 0); (d) a drain target below W_th is REFUSED (L.drain_ring leaves W unchanged, books no work), seen in >= 1% of
+extra draws; the same for a target above W_0 (no credit through a drain). (e) CONTROL: a hand-close that returns E_pair(W_m) as work instead of heat at the
+break fails closure in >= 1% of draws; MUTATION in the tests: a break that leaves the floor k W_th^2 in the ring fails C7, and a drain that is allowed to pass
+below W_th fails C7.
+Not tested (stated): that a real hand-drain is slow enough to be work rather than a quench (the sheet says the mage pays the pace; no dial); the drain's own
+losses (a load that is itself lossy is a load's law, not this check's).
+
+SIZE. The new laws add under 40 core lines to l1_toy.py (reverse_store about 15, drain_ring about 6, break_ring about 4; quench shrinks); the core stays under
+the 300-line limit it had. The drivers add c10 and the hand-close block of c7 in l1_toy_checks.py. Tests are separate and uncounted.
+REPORT: lab/results/magicL/M2/report.md adds C10 to the summary table and a v1.5.2 section naming the closure, the control counts and the C7 change.

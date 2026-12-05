@@ -21,7 +21,7 @@ Rules kept here (owner rules, 2026-12-02):
   * Nothing is tuned to open a window.  Where an owner item changes a window, the window is shown
     under each option (OPTIONS below).  Since run 7 every owner item is settled and OPTIONS is empty.
 
-History: the report keeps "Run 1 to run 2", "Run 2 to run 3", "Run 3 to run 4", "Run 4 to run 5", "Run 5 to run 6", "Run 6 to run 7", "Run 7 to run 8" and "Run 8 to run 9" (sections 0.1 to 0.8).
+History: the report keeps "Run 1 to run 2", "Run 2 to run 3", "Run 3 to run 4", "Run 4 to run 5", "Run 5 to run 6", "Run 6 to run 7", "Run 7 to run 8", "Run 8 to run 9" and "Run 9 to run 10" (sections 0.1 to 0.9).
 Run 4 (owner decision O1, 2026-12-02): A2 is ONE-SIDED.  The tonne-ore product edge (e_1 r M_ore <= E_bolt)
 is gone as a window edge; C146 is met by "no runaway" and by an informational natural-accumulation check
 (bolt pump x strike rate x retention against e_cap x M).  The owner picks e_1 = 4e5 J/kg, r = 4.
@@ -41,6 +41,11 @@ O3 is REOPENED by the new P_peak (the settled t_burst = 60 s and the pick 0.45 a
 Run 9 (owner and reviewer, reply 13 Q1, sheet errata v1.5.1, 2026-12-03): O3 RE-SETTLED.  t_burst = 120 s (the fit person's 1.5 kW sustained is
 the reference; the trained 2.0 kW row stays as information), A3 is [0.1667, 0.9992] with the pick 0.41 (margins 2.46 and 2.44).  The doorway
 ring energy is the whole-energy form E_pair = Phi_0M^2 W^2/(2 L_ring) (errata 3); A6.U1 and A6.U2 already read it that way.  Nothing is tuned.
+Run 10 (reviewer reply 14 section 4 priority 3, M-Lab 3b report of 2026-12-05): a new input status LAB (measured by a lab box, the report
+named as the source; weaker than SRC, stronger than ASM).  CR12 (natural winding, with its constant C), CR8 (tube tension per quantum) and CR7 (border
+width) enter as LAB inputs.  They give A6.L1, A6.U2 and a new A10L.U2 a formula; each still needs the decision kappa = lambda_L/xi (F-D3) and
+lambda_L, so no default window moves (the bounds stay OPEN until those are adopted; section 10 of the report gives the windows under each scanned
+kappa).  CR9 has no dial to read it.  Nothing is tuned.
 
 Run:  python l1_windows.py [--out PATH]   (writes the report; default lab/results/magicL/M1/report.md)
 """
@@ -64,11 +69,12 @@ ALPHA_EM = 1.0 / 137.035999084  # CODATA 2018
 PHI0 = H_PLANCK / (2.0 * E_CHARGE)  # Wb, flux quantum h/2e, 2.0678e-15
 
 # --------------------------------------------------------------------------------------------
-# Inputs.  status: SRC = cited to a repo document or a standard value, ASM = the sheet's own
+# Inputs.  status: SRC = cited to a repo document or a standard value, LAB = measured by a lab box (run 10), ASM = the sheet's own
 # ASSUMED (or an owner option), U = unverified (needs a source).  Rank gives the weakest status.
 # --------------------------------------------------------------------------------------------
-SRC, ASM, U = "SRC", "ASM", "U"
-_RANK = {SRC: 0, ASM: 1, U: 2}
+SRC, LAB, ASM, U = "SRC", "LAB", "ASM", "U"
+# LAB (run 10): measured by a lab box of this repo, the box report is the source; weaker than SRC (a cited record), stronger than ASM (a declared assumption)
+_RANK = {SRC: 0, LAB: 1, ASM: 2, U: 3}
 
 
 @dataclass(frozen=True)
@@ -182,6 +188,38 @@ _inp("n_ret_hi", 43.0, "kT", SRC, "case C151, sheet A9")
 # A10
 _inp("lambda_cells_max", 1.0, "cells", ASM, "sheet A10: lambda_L <= dx, ASM (R0 T10 asks only for sharp borders)")
 
+# M-Lab 3b (run 10): measured by a lab box.  Source for every row: lab/results/magicL/M3/3b_report.md (2026-12-05), section named in the row.
+# The "sceptic" of that report named in reply 14 is not in the repo; the numbers are the report's own, with the uncertainties it states (LAB_UNC).
+_LAB3B = "lab/results/magicL/M3/3b_report.md"
+KAPPAS = (0.3, 0.5, 0.7071, 1.0, 2.0, 5.0, 10.0)      # the kappa the box scanned (F-D3: the sheet adopts none); no value is interpolated
+# CR7: max(w_psi, lambda_B)/lambda for a step border at H = 0.3 H_c (3b report section 2)
+CR7_BORDER = {0.3: 4.499, 0.5: 2.710, 0.7071: 1.928, 1.0: 1.376, 2.0: 1.0005, 5.0: 1.0001, 10.0: 1.0001}
+# CR7: w_psi/xi, the 10% to 90% rise of |psi| (section 2)
+CR7_WPSI_XI = {0.3: 1.3497, 0.5: 1.3551, 0.7071: 1.3632, 1.0: 1.3759, 2.0: 1.4133, 5.0: 1.4676, 10.0: 1.4985}
+# CR8: one-quantum tube energy per length, in Phi_0M^2/(mu_M0 lambda^2) (section 3)
+CR8_EPS1 = {0.3: 0.05663, 0.5: 0.06907, 0.7071: 0.07958, 1.0: 0.09205, 2.0: 0.12356, 5.0: 0.17832, 10.0: 0.22718}
+# CR8: R_W = eps_W/(W eps_1) for W = 2 and 3 quanta merged in one axisymmetric tube (section 3; the sheet's K_rim is linear in W, R_W = 1)
+CR8_R2 = {0.3: 0.901, 0.5: 0.958, 0.7071: 1.000, 1.0: 1.046, 2.0: 1.146, 5.0: 1.288, 10.0: 1.391}
+CR8_R3 = {0.3: 0.851, 0.5: 0.935, 0.7071: 1.000, 1.0: 1.071, 2.0: 1.231, 5.0: 1.476, 10.0: 1.671}
+# CR9: patch pinning, f_p xi/eps_1 at r_p = xi (section 5): (kappa, delta) -> value; holes are UNCLEAR (no force from the constrained-zero method)
+CR9_PATCH = {(0.7, 0.3): 0.0550, (0.7, 1.0): 0.1454, (2.0, 0.3): 0.0327, (2.0, 1.0): 0.0849, (5.0, 0.3): 0.0166}
+LAB_UNC = {
+    "cr12_C": "+-0.0017 (spread of the nine ring points, 0.1071 to 0.1122; each point's own variance has a 3% standard error)",
+    "cr12_g_min": "10.41 to 10.46 over L = 64 to 256 at tau_Q = 20 (xi_hat grows as tau_Q^0.238, 13.8 at 80, 20.3 at 320)",
+    "CR7": "converged: w_psi to 1.3e-6 absolute, lambda_B to 2.6e-5 relative (BVP tolerance and domain study)",
+    "CR8": "converged: 2D lattice against the radial reference to 5.4e-4 at the finest grid (second order)",
+    "CR9": "patches: force changes 0.3% to 0.5%, U_p 1% between h = 1/4 and 1/8; holes UNCLEAR",
+}
+_inp("cr12_C", 0.1096, "1", LAB, _LAB3B + " section 4 (CR12): sigma_W^2 = C L_ring/xi_hat, C = 0.1096 +- 0.0017 over nine points; geodesic estimate 1/12, a factor 1.32 lower")
+_inp("cr12_z", 3.3, "1", SRC, "99.9% point of |W| for a normal winding, 3.3 sigma (rule PASS_RULE_M3B B4; the standard two-sided 99.9% value is 3.29)")
+_inp("cr12_g_min", 10.4, "1", LAB, _LAB3B + " section 4 (CR12): xi_hat/xi_0 = 10.4 at the fastest quench the box ran (tau_Q = 20 tau_0), the smallest freeze-out length measured, so the most windings; a quench faster than 20 tau_0 was not run")
+_inp("cr12_L_lo", 64.0, "1", LAB, _LAB3B + " section 4: the box's range of L_ring/xi_0 is 64 to 256; a W_nat outside it is an extrapolation of the independent-domain scaling (slope of ln var on ln L 0.99 to 1.02)")
+_inp("cr12_L_hi", 256.0, "1", LAB, _LAB3B + " section 4: upper end of the box's range of L_ring/xi_0")
+for _k in KAPPAS:
+    _inp(f"cr7_border_k{_k:g}", CR7_BORDER[_k], "1", LAB, _LAB3B + f" section 2 (CR7): max(w_psi, lambda_B)/lambda of a step border at kappa = {_k:g} (w_psi/xi = {CR7_WPSI_XI[_k]:g})")
+for _k in KAPPAS:
+    _inp(f"cr8_eps1_k{_k:g}", CR8_EPS1[_k], "1", LAB, _LAB3B + f" section 3 (CR8): tube energy per length of one quantum at kappa = {_k:g}, in Phi_0M^2/(mu_M0 lambda^2)")
+
 
 # --------------------------------------------------------------------------------------------
 # Owner options.  An option supplies input values (status ASM: a world choice) and the sheet's own
@@ -277,7 +315,7 @@ class Evaluated:
     bound: Bound
     value: Optional[float]
     inputs: Tuple[str, ...]
-    status: str                   # SRC, ASM, U, or OPEN
+    status: str                   # SRC, LAB, ASM, U, or OPEN
 
 
 class Ctx:
@@ -401,6 +439,35 @@ def ring_inductance(R, a):
 def phi0_magic(g_M):
     """Magic flux quantum h/(2 q_M), q_M = g_M e: the SI-analogue unit of the sheet (OQ1)."""
     return PHI0 / g_M
+
+
+def _kappa_key(kappa):
+    """kappa must be one the box scanned: nothing is interpolated between the lab's points."""
+    for k in KAPPAS:
+        if abs(k - kappa) < 1e-9:
+            return f"{k:g}"
+    raise ValueError(f"kappa = {kappa} was not scanned by M-Lab 3b; scanned: {KAPPAS}")
+
+
+def scenario(kappa, lambda_cells):
+    """Overrides that ADOPT a kappa = lambda_L/xi and a screening length lambda_L = lambda_cells x dx.  Neither is adopted by the
+    sheet (F-D3, W10b); the overrides are a scenario, status ASM, and the report shows the windows under each scanned kappa."""
+    _kappa_key(kappa)
+    return {"kappa_adopt": Inp("kappa_adopt", float(kappa), "1", ASM, f"scenario, not adopted (F-D3): kappa = {kappa:g}"),
+            "lambda_L_cells_adopt": Inp("lambda_L_cells_adopt", float(lambda_cells), "cells", ASM,
+                                        f"scenario, not adopted (W10b): lambda_L = {lambda_cells:g} dx")}
+
+
+def w_nat_kz(L_over_xi0, C, z, g):
+    """CR12 (M-Lab 3b): sigma_W^2 = C L_ring/xi_hat, xi_hat = g xi_0; W_nat = z sigma_W, the 99.9% point of |W|."""
+    return z * math.sqrt(C * L_over_xi0 / g)
+
+
+def w_surgery_upper(E_src, Phi0M, L_ring, tension, L_rim):
+    """Largest W with (W Phi_0M)^2/(2 L_ring) + W tension L_rim <= E_src (gate (iii) with K_rim = W tension, errata 3)."""
+    qa = Phi0M ** 2 / (2.0 * L_ring)
+    qb = tension * L_rim
+    return (-qb + math.sqrt(qb * qb + 4.0 * qa * E_src)) / (2.0 * qa)
 
 
 def store_target(B, T, Bc0, Tc):
@@ -680,12 +747,24 @@ def _w_nat_sens(c):
     return ("k_x", "value", "flux count of a 30 kA bolt through a 10 cm ring (reference only, not an edge)"), rows
 
 
+def _w_nat(c):
+    """CR12 (LAB): W_th > W_nat = z sqrt(C (L_ring/xi_0)/g), xi_0 = lambda_L/kappa.  OPEN until kappa and lambda_L are adopted."""
+    kappa, lam = c.opt("kappa_adopt"), c.opt("lambda_L_cells_adopt")
+    if kappa is None or lam is None:
+        return None
+    _kappa_key(kappa)
+    xi0 = lam * c.v("dx") / kappa
+    return w_nat_kz(2.0 * math.pi * c.v("R_ring") / xi0, c.v("cr12_C"), c.v("cr12_z"), c.v("cr12_g_min"))
+
+
 _bound("A6.L1", "A6", "lower", "G4, C177: a bolt, lava or crust opens nothing (organisation gate)", "[A2, G4]",
-       "W_th > W_nat, the natural winding of an unorganised condensate ring (CR12)",
-       "sheet A6, T7, notes 4 (doorway gate); OQ33", lambda c: None,
-       open_q="OQ33 / CR12: W_nat, the natural winding of an unorganised ring, is a Bucket C ratio of M-Lab 3b "
-              "and is not exported yet.  The flux a bolt gives a ring (table) is a reference, not an edge: "
-              "a bolt cannot make the condensate (gate (i)).", sens=_w_nat_sens)
+       "W_th > W_nat, the natural winding of an unorganised condensate ring (CR12): W_nat = 3.3 sqrt(C (L_ring/xi_0)/g), "
+       "C = 0.1096 and g = xi_hat/xi_0 = 10.4 (LAB, M-Lab 3b), L_ring = 2 pi R_ring, xi_0 = lambda_L/kappa; the trapped ambient flux is not in it",
+       "sheet A6, T7, notes 4 (doorway gate); OQ33; 3b_report.md section 4", _w_nat,
+       open_q="OQ33 / CR12 (run 10): the lab number is in (cr12_C, cr12_g_min, status LAB), but W_nat = 3.3 sqrt(C (L_ring/xi_0)/g) needs xi_0 = lambda_L/kappa in metres, "
+              "and the sheet adopts no kappa (F-D3) and no lower edge on lambda_L (W10b).  Section 10 gives the edge and the window under each scanned kappa.  "
+              "The trapped ambient flux (the other part of W_nat, B7 and T3) is not computed by the box and not here (finding F11).  "
+              "The flux a bolt gives a ring (table) is a reference, not an edge: a bolt cannot make the condensate, gate (i).", sens=_w_nat_sens)
 
 
 def _w_human(c):
@@ -697,12 +776,25 @@ def _w_human(c):
 _bound("A6.U1", "A6", "upper", "C175, C176, C177: a human-built ring opens a pair", "[use]",
        "W_th <= W_human = sqrt(2 L_ring E_src) / Phi_0M with E_src = 1 kJ (the smallest usable store, all of it "
        "in ring flux)", "sheet A6 (1.3e13); ring energy Phi^2/(2 L); inductance (Landau and Lifshitz)", _w_human)
+def _w_surg(c):
+    """CR8 (LAB): (W Phi_0M)^2/(2 L_ring) + W t L_rim <= E_src, t = eps_1(kappa) Phi_0M^2/(mu_M0 lambda_L^2), L_rim = 2 pi R_ring."""
+    kappa, lam = c.opt("kappa_adopt"), c.opt("lambda_L_cells_adopt")
+    if kappa is None or lam is None:
+        return None
+    eps1 = c.v(f"cr8_eps1_k{_kappa_key(kappa)}")
+    R, a = c.v("R_ring"), c.v("a_wire")
+    Phi = phi0_magic(c.v("g_M_ref"))
+    lam_m = lam * c.v("dx")
+    return w_surgery_upper(c.v("E_spark_min"), Phi, ring_inductance(R, a), eps1 * Phi ** 2 / (MU0 * lam_m ** 2), 2.0 * math.pi * R)
+
+
 _bound("A6.U2", "A6", "upper", "sheet T7 gate (iii): E_surg paid (not listed in the sheet's A6 row)", "[use]",
        "the builder's budget covers the ring at threshold plus the surgery: (W_th Phi_0M)^2/(2 L_ring) + "
-       "K_rim L_rim <= E_src, K_rim = W_th x tube tension (CR8)",
-       "sheet T7, CR8", lambda c: None,
-       open_q="CR8: the tube tension per quantum is a Bucket C ratio of M-Lab 3b.  Gate (iii) makes this a second "
-              "upper edge on W_th, tighter than A6.U1 by the surgery cost; the sheet's A6 row lists only A6.U1.")
+       "K_rim L_rim <= E_src, K_rim = W_th x tube tension (CR8), tension = eps_1(kappa) Phi_0M^2/(mu_M0 lambda_L^2) (LAB, M-Lab 3b), L_rim = 2 pi R_ring",
+       "sheet T7, CR8; 3b_report.md section 3", _w_surg,
+       open_q="CR8 (run 10): the tube tension per quantum is in (cr8_eps1_k*, status LAB) but it is a function of kappa and of lambda_L in metres, neither adopted "
+              "(F-D3, W10b).  Gate (iii) makes this a second upper edge on W_th, below A6.U1 by the surgery cost; the sheet's A6 row lists only A6.U1.  "
+              "Section 10 gives it under each scanned kappa: it does not bind unless lambda_L is far below dx.")
 _bound("A6.U3", "A6", "upper", "sheet T7: charging past I_c = j_c A_wire is heat (not listed in the A6 row)", "[use]",
        "a drawable E_pair above the threshold needs W_max = floor(L_ring j_c A_wire / Phi_0M) > W_th (errata 3)",
        "sheet T7, B9 (j_c (u), no value)", lambda c: None,
@@ -796,10 +888,23 @@ _bound("A10T.L1", "A10T", "lower", "R0 T10: dead zones form where wanted", "[use
        open_q="W10: the means of forming a dead zone is not decided, so the lower edge of T_pair cannot be written.")
 
 _dial("A10L", "lambda_L (m), London screening length", "m",
-      "A10: borders sharp within a cell [A2, ASM]; lower OPEN (W10b)")
+      "A10: borders sharp within a cell [A2, ASM]; lower OPEN (W10b); the border's measured width needs kappa (CR7, F-D3)")
 _bound("A10L.U1", "A10L", "upper", "R0 T10: borders sharp at 5 cm", "[A2]",
        "lambda_L <= dx (the border sits within one cell)", "sheet A10, Grid",
        lambda c: c.v("lambda_cells_max") * c.v("dx"))
+def _a10_border(c):
+    """CR7 (LAB): the step border is max(w_psi, lambda_B) = f(kappa) lambda_L wide; it sits within lambda_cells_max cells iff lambda_L <= lambda_cells_max dx/f."""
+    kappa = c.opt("kappa_adopt")
+    if kappa is None:
+        return None
+    return c.v("lambda_cells_max") * c.v("dx") / c.v(f"cr7_border_k{_kappa_key(kappa)}")
+
+
+_bound("A10L.U2", "A10L", "upper", "R0 T10: borders sharp at 5 cm, with the border's measured width", "[A2]",
+       "f(kappa) lambda_L <= dx, f = max(w_psi, lambda_B)/lambda (CR7, LAB, M-Lab 3b): the border is f lambda_L wide, not lambda_L (A10L.U1 reads f = 1)",
+       "sheet A10, Grid; 3b_report.md section 2", _a10_border,
+       open_q="CR7 (run 10): f(kappa) is measured (cr7_border_k*, status LAB: 1.0001 for kappa >= 2, 1.38 at kappa = 1, 4.5 at kappa = 0.3) but the sheet adopts no kappa (F-D3), "
+              "so the bound is not written by default; section 10 gives it under each scanned kappa.  A10L.U1 is the f = 1 reading and stays the default edge.")
 _bound("A10L.L1", "A10L", "lower", "R0 T10: the quasi-static solve resolves the screening", "[use]",
        "lambda_L >= a resolved fraction of dx", "sheet A10", lambda c: None,
        open_q="W10b: no decision says how many cells per screening length the solve needs.")
@@ -1035,6 +1140,18 @@ def solver_pick(d: str, ov: Optional[Dict[str, Inp]], w: Window) -> Optional[flo
     return w.geomid
 
 
+def lab_summary() -> dict:
+    """Run 10: the range of the scenario windows over the scanned kappa at lambda_L = dx (the A10 upper edge)."""
+    wn, pk, a10 = [], [], []
+    for k in KAPPAS:
+        ov = scenario(k, 1.0)
+        w6 = solve("A6", ov)
+        wn.append(w6.lo)
+        pk.append(solver_pick("A6", ov, w6))
+        a10.append(solve("A10L", ov).hi)
+    return {"wnat_min": min(wn), "wnat_max": max(wn), "pick_min": min(pk), "pick_max": max(pk), "a10_min": min(a10), "a10_max": max(a10)}
+
+
 def build_report() -> str:
     default = {d: solve(d) for d in DIALS}
     strict = {d: solve(d, only_status=SRC) for d in DIALS}
@@ -1053,16 +1170,18 @@ def build_report() -> str:
     a3t = a3_p_peak_table()
     gw = natural_gem_write_check()
     lv = check_lava()
+    s10 = lab_summary()
 
-    a("# M-Lab 1 report: Bucket A windows (Level 1 target sheet v1.5.1, run 9)")
+    a("# M-Lab 1 report: Bucket A windows (Level 1 target sheet v1.5.1, run 10)")
     a("")
     a("Produced by `lab/magicL/l1_windows.py` (tests: `test_l1_windows.py`).  Every window below is arithmetic on the "
       "inputs listed at the end; nothing is fitted and no window is opened by choosing a number.  Method: reply 11 "
-      "section 2 and sheet section 7.  Run 4 applies owner decision O1: A2 is one-sided (lower edges only) and the tonne-ore edge is replaced by a natural-accumulation table.  Run 5 applies the owner decisions O2, O3, O4: A3 has the settled window [0.2, 0.9987] with the pick 0.45, and the dial A12 is deleted.  Run 6 applies O5: E_allow = 100 kJ is an input, A7 is [1.13e-6, 1e-2] with the pick 1e-4, and A1's upper edge is read at that pick.  Run 7 applies O6: the casting band is 1 to 100 GHz, A4 is [1e-7, 0.0447] with the pick 6.7e-5 and A5 is [2e11, 5.73e12] with the pick 1.1e12 Hz; no owner item keeps options.  Run 8 applies the measured inputs of Library 2026-12-02 (window inputs): P_peak 2.0 kW (trained) or 1.5 kW (fit) reopens O3 for A3, the compass edge reads the horizontal field, lava safety (F7) rests on the store law, and the natural-accumulation table is an upper bound at 0.1, 1 and 5 strikes a year.  Run 9 applies reply 13 and the sheet errata v1.5.1: O3 is re-settled (t_burst 120 s at the fit person's 1.5 kW, A3 [0.1667, 0.9992], pick 0.41) and the doorway ring energy is the whole-energy form.  Runs 1 to 8 are kept as history in sections 0.1 to 0.8 (section 0.8 is run 8 to run 9).")
+      "section 2 and sheet section 7.  Run 4 applies owner decision O1: A2 is one-sided (lower edges only) and the tonne-ore edge is replaced by a natural-accumulation table.  Run 5 applies the owner decisions O2, O3, O4: A3 has the settled window [0.2, 0.9987] with the pick 0.45, and the dial A12 is deleted.  Run 6 applies O5: E_allow = 100 kJ is an input, A7 is [1.13e-6, 1e-2] with the pick 1e-4, and A1's upper edge is read at that pick.  Run 7 applies O6: the casting band is 1 to 100 GHz, A4 is [1e-7, 0.0447] with the pick 6.7e-5 and A5 is [2e11, 5.73e12] with the pick 1.1e12 Hz; no owner item keeps options.  Run 8 applies the measured inputs of Library 2026-12-02 (window inputs): P_peak 2.0 kW (trained) or 1.5 kW (fit) reopens O3 for A3, the compass edge reads the horizontal field, lava safety (F7) rests on the store law, and the natural-accumulation table is an upper bound at 0.1, 1 and 5 strikes a year.  Run 9 applies reply 13 and the sheet errata v1.5.1: O3 is re-settled (t_burst 120 s at the fit person's 1.5 kW, A3 [0.1667, 0.9992], pick 0.41) and the doorway ring energy is the whole-energy form.  Run 10 applies reviewer reply 14 (section 4, priority 3): the M-Lab 3b numbers CR7, CR8 and CR12 enter as inputs of the new status LAB, and A6.L1, A6.U2 and the new A10L.U2 gain their formulas; each needs a kappa that no one has adopted, so no default window moves (section 10 gives the windows under each scanned kappa).  Runs 1 to 9 are kept as history in sections 0.1 to 0.9 (section 0.9 is run 9 to run 10).")
     a("")
     a("**How to read it.**  A bound is a lower or an upper edge on the dial, an inequality in physical units.  Its "
       "status is the weakest status of the inputs it reads (an edge it reads from another dial counts): SRC (every "
-      "input cited), ASM (the sheet declared an input ASSUMED, or an owner option supplied it), U (an input marked "
+      "input cited), LAB (run 10: measured by a lab box of this repo, the box report is the source; weaker than SRC, stronger than ASM), "
+      "ASM (the sheet declared an input ASSUMED, or an owner option supplied it), U (an input marked "
       "unverified), or OPEN (the bound needs a decision or a lab number; it carries a question and never enters a "
       "window).  The window is [largest lower edge, smallest upper edge].  The pick is the geometric middle.  G6 "
       "verdict: OK is a factor of 10 or more, NARROW 2 to 10, KNIFE under 2, EMPTY means the edges cross, ONE-SIDED "
@@ -1095,6 +1214,10 @@ def build_report() -> str:
       f"(residual {sl['odd_residual']:.1e}), zero at T_c.  Lava stays safe.")
     a("- **Windows by dial (default):** " + "; ".join(
         f"{d} [{_fmt(default[d].lo)}, {_fmt(default[d].hi)}] {default[d].verdict}" for d in DIALS) + ".")
+    a("- **Run 10 (M-Lab 3b, status LAB):** CR12, CR8 and CR7 are in.  The default windows of A6 and A10 do not move: each new edge needs kappa = lambda_L/xi and lambda_L, which the sheet has not adopted (F-D3, W10b).  "
+      f"Under any scanned kappa from {_fmt(KAPPAS[0])} to {_fmt(KAPPAS[-1])} at lambda_L = dx, A6 closes: lower edge W_nat {_fmt(s10['wnat_min'])} to {_fmt(s10['wnat_max'])}, upper {_fmt(default['A6'].hi)}, "
+      f"G6 OK, pick {_fmt(s10['pick_min'])} to {_fmt(s10['pick_max'])}; the surgery edge A6.U2 never binds there.  A10 lambda_L upper edge: {_fmt(s10['a10_min'])} to {_fmt(s10['a10_max'])} m "
+      f"(the sheet's {_fmt(default['A10L'].hi)} holds to 0.05% for kappa >= 2); the lower edge stays OPEN.  Section 10.")
     a("")
 
     # ---- run 1 to run 2 ----
@@ -1312,6 +1435,22 @@ def build_report() -> str:
     a("")
     a("3. **Other windows:** none changed (A1, A2, A4, A5, A6, A7, A8 to A11 reproduce run 8).")
     a("")
+    a("## 0.9 Run 9 to run 10")
+    a("")
+    a("Run 10 applies reviewer reply 14 section 4, priority 3: feed the M-Lab 3b Bucket C numbers into the window solver.  No owner decision, the sheet is untouched, nothing is tuned.")
+    a("")
+    a(f"1. **New input status LAB** (measured by a lab box, the report is the source: `{_LAB3B}`; weaker than SRC, stronger than ASM, stronger than U).  "
+      "The weakest-status rule ranks SRC, LAB, ASM, U.  The 3b report's sceptic (named in reply 14) is not in the repo; the numbers are the report's own, with the uncertainties it states (section 10.1).")
+    a("")
+    a(f"2. **New inputs (LAB):** cr12_C = {_fmt(INPUTS['cr12_C'].value)}, cr12_g_min = {_fmt(INPUTS['cr12_g_min'].value)}, the CR7 border factors and the CR8 tube energies at the seven scanned kappa "
+      "(section 10.1).  cr12_z = 3.3 is SRC (the 99.9% point of a normal).")
+    a("")
+    a("3. **A6.L1 (W_nat, CR12)** reads W_nat = 3.3 sqrt(C (L_ring/xi_0)/g) with xi_0 = lambda_L/kappa; **A6.U2 (surgery, CR8)** solves (W Phi_0M)^2/(2 L_ring) + W t L_rim <= E_src with t = eps_1(kappa) Phi_0M^2/(mu_M0 lambda_L^2) and L_rim = 2 pi R_ring; "
+      "**A10L.U2 (CR7)** is f(kappa) lambda_L <= dx.  All three need kappa and lambda_L: the sheet adopts neither (F-D3, W10b), so they stay OPEN by default (no window moves) and carry the inputs that are measured.  "
+      "A scenario that adopts a scanned kappa and a lambda_L (status ASM, 'not adopted') evaluates them; nothing is interpolated between the scanned kappa.")
+    a("")
+    a("4. **Other windows:** none changed (every dial reproduces run 9).  CR9 has no dial that reads it (section 10.5).")
+    a("")
     a("## 1. Windows")
     a("")
     hdr = ("Dial", "min", "max", "max/min", "pick (middle; A2: owner pick)", "G6 verdict", "binding lower",
@@ -1527,7 +1666,7 @@ def build_report() -> str:
       "(Curie often 200-400 C), not magnetite (585 C); in a planetary field (65 microtesla) with the law and limiter the small flow holds "
       f"{_fmt(sl['lava_limited_J'])} J.")
     a("")
-    a("**F8. Windows that stay OPEN after the sheet's updates:** A1 lower (OQ15), A6 lower (CR12) and both new upper edges, A8 (W8), A9 (W9, OQ34), A10 T_pair lower (W10) and "
+    a("**F8. Windows that stay OPEN after the sheet's updates:** A1 lower (OQ15), A6 lower (CR12) and both new upper edges (run 10: measured and in as LAB, still waiting for kappa and lambda_L, section 10), A8 (W8), A9 (W9, OQ34), A10 T_pair lower (W10) and "
       "lambda_L lower (W10b), A11 upper (W11).  None is tuned; each names its question.")
     a("")
     a("**F9. O2 knife confirmed.**  The slow-air cutoff pack needs omega_0/omega held to a width of "
@@ -1654,6 +1793,94 @@ def build_report() -> str:
     a("")
     a("`python lab/magicL/l1_windows.py` under the lab lock and the memory cap; pure Python, no random numbers, so the "
       "report is the same on every run.")
+    a("")
+    a("## 10. M-Lab 3b inputs (status LAB): A6 and A10")
+    a("")
+    a(f"Source: `{_LAB3B}` (2026-12-05).  Verdicts of the box: CR7, CR8 and CR12 SUPPORTS, CR9 UNCLEAR.  What this section does: put the lab's numbers where the window solver can read them, and say which edges close.  "
+      "Every scenario row adopts a kappa and a lambda_L that the sheet has not adopted (F-D3, W10b); a row is what the window would be if it were, not a decision.  Nothing is interpolated between the scanned kappa.")
+    a("")
+    a("### 10.1 Inputs and their uncertainties")
+    a("")
+    a(_table(("Input or group", "Value", "Uncertainty stated by the box"), [
+        ("cr12_C (sigma_W^2 = C L_ring/xi_hat)", _fmt(INPUTS["cr12_C"].value), LAB_UNC["cr12_C"]),
+        ("cr12_g_min (xi_hat/xi_0 at tau_Q = 20)", _fmt(INPUTS["cr12_g_min"].value), LAB_UNC["cr12_g_min"]),
+        ("CR7 border factor f(kappa), seven kappa", ", ".join(f"{k:g}: {_fmt(CR7_BORDER[k])}" for k in KAPPAS), LAB_UNC["CR7"]),
+        ("CR8 eps_1(kappa) in Phi_0M^2/(mu_M0 lambda^2)", ", ".join(f"{k:g}: {_fmt(CR8_EPS1[k])}" for k in KAPPAS), LAB_UNC["CR8"]),
+        ("CR9 patches f_p xi/eps_1 (r_p = xi)", ", ".join(f"(kappa {k}, delta {d}): {_fmt(v)}" for (k, d), v in CR9_PATCH.items()), LAB_UNC["CR9"]),
+    ]))
+    a("")
+    a("### 10.2 CR12 into A6.L1: W_nat and the A6 window")
+    a("")
+    a(f"W_nat = z sqrt(C (L_ring/xi_0)/g) with z = {_fmt(INPUTS['cr12_z'].value)}, C = {_fmt(INPUTS['cr12_C'].value)}, g = {_fmt(INPUTS['cr12_g_min'].value)} (the fastest quench the box ran, so the most windings), "
+      f"L_ring = 2 pi R_ring = {_fmt(2 * math.pi * INPUTS['R_ring'].value)} m (R_ring is U), xi_0 = lambda_L/kappa.  The band is C at its measured spread, 0.1071 to 0.1122.  "
+      f"The box ran L_ring/xi_0 from {_fmt(INPUTS['cr12_L_lo'].value)} to {_fmt(INPUTS['cr12_L_hi'].value)}; a row outside it is an extrapolation of the independent-domain scaling and is marked.  "
+      "The edge is the Kibble-Zurek part of W_nat only; the trapped ambient flux is not in it (finding F11).  Upper edge: A6.U1 (A6.U2 does not bind, 10.3).")
+    a("")
+    rows = []
+    for k in KAPPAS:
+        for lc in (1.0, 0.5, 0.25):
+            ov = scenario(k, lc)
+            w6 = solve("A6", ov)
+            LX = 2.0 * math.pi * INPUTS["R_ring"].value * k / (lc * INPUTS["dx"].value)
+            band = [w_nat_kz(LX, c_, INPUTS["cr12_z"].value, INPUTS["cr12_g_min"].value) for c_ in (0.1071, 0.1122)]
+            pk = solver_pick("A6", ov, w6)
+            rows.append((f"{k:g}", f"{lc:g}", _fmt(LX), "yes" if INPUTS["cr12_L_lo"].value <= LX <= INPUTS["cr12_L_hi"].value else "no (extrapolated)",
+                         _fmt(w6.lo), f"{_fmt(band[0])} to {_fmt(band[1])}", f"[{_fmt(w6.lo)}, {_fmt(w6.hi)}]", w6.verdict, _fmt(pk), _margins(w6, pk)))
+    a(_table(("kappa", "lambda_L / dx", "L_ring/xi_0", "in the box's range", "W_nat (A6.L1)", "band (C spread)", "A6 window", "G6", "pick (middle)", "margins (low / high)"), rows))
+    a("")
+    a(f"Reading: W_nat is a few quanta (1 to {_fmt(s10['wnat_max'] * 2)} over the rows) against an upper edge of {_fmt(default['A6'].hi)}, so the window is G6 OK by a factor of order 1e12 whichever kappa is adopted; the pick is the geometric middle and both margins are about 1e6 or more.  "
+      "The lower edge matters for the gate (a ring that closes by chance has W up to W_nat) and not for the width of the window.  W_nat grows as sqrt(kappa/lambda_L): a screening length 10 times shorter raises it 3.2 times.")
+    a("")
+    a("### 10.3 CR8 into A6.U2: the surgery edge")
+    a("")
+    t_rows = []
+    W_h = default["A6"].hi
+    for k in KAPPAS:
+        cells = []
+        for lc in (1.0, 1e-2, 1e-4, 1e-6):
+            ov = scenario(k, lc)
+            u2 = [e for e in solve("A6", ov).evaluated if e.bound.id == "A6.U2"][0].value
+            cells.append(_fmt(u2 / a6["W_human"]))
+        eps1 = INPUTS[f"cr8_eps1_k{k:g}"].value
+        ten = eps1 * phi0_magic(INPUTS["g_M_ref"].value) ** 2 / (MU0 * INPUTS["dx"].value ** 2)
+        t_rows.append((f"{k:g}", _fmt(eps1), _fmt(ten), _fmt(CR8_R2[k]), _fmt(CR8_R3[k])) + tuple(cells))
+    a(_table(("kappa", "eps_1 (Phi_0M^2/(mu_M0 lambda^2))", "tension at lambda_L = dx (J/m)", "R_2", "R_3", "A6.U2 / A6.U1 at lambda_L = dx", "at dx/100", "at dx/1e4", "at dx/1e6"), t_rows))
+    a("")
+    a(f"Reading: the tension of one quantum at lambda_L = dx is about 1e-22 J/m, so the surgery of a ring at W_human costs far under a joule against E_src = {_fmt(INPUTS['E_spark_min'].value)} J and A6.U2 equals A6.U1 to many digits; "
+      "it starts to bind only when lambda_L is about 1e-6 dx or finer (the tension goes as 1/lambda_L^2).  The edge is therefore closed in the sense that matters: it is not a second upper edge for any lambda_L the grid could carry.  "
+      "R_W (columns R_2, R_3) is the lab's departure from the sheet's linear K_rim = W x tension for W quanta merged in one tube: 0.85 to 1.67 over the scan; it changes no window because the surgery term is negligible (finding F12).")
+    a("")
+    a("### 10.4 CR7 into A10 lambda_L")
+    a("")
+    rows = []
+    for k in KAPPAS:
+        ov = scenario(k, 1.0)
+        w10 = solve("A10L", ov)
+        f_ = CR7_BORDER[k]
+        rows.append((f"{k:g}", _fmt(CR7_WPSI_XI[k]), _fmt(f_), _fmt(f_ * 1.0), _fmt(w10.hi), w10.hi_id, _fmt(w10.hi / default["A10L"].hi), w10.verdict))
+    a(_table(("kappa", "w_psi/xi", "f = max(w_psi, lambda_B)/lambda", "border width in cells at lambda_L = dx", "A10L upper edge (m)", "binding", "against the sheet's dx", "verdict"), rows))
+    a("")
+    a("Reading: the border is 1.35 to 1.50 xi for any kappa, so it is xi-limited below kappa about 1.4 and lambda-limited above.  For kappa >= 2 the sheet's lambda_L <= dx is right to 0.05% (A10L.U2 gives 0.04998 m, 0.04999 m); "
+      "at kappa = 1 it is 27% tighter (0.0363 m), at 0.5 it is 63% tighter (0.0185 m).  If R0 T10's 'a few cells' is read as 4 cells (the box's statement, not an owner choice) the edge is f/4 times looser than the sheet's one cell.  "
+      "The lower edge (W10b, cells per screening length for the solve) is not given by any box number and stays OPEN; A10 T_pair (A10T) is not touched by M-Lab 3b (the box held T fixed; xi(T) near T_pair is reported, not scanned, F-D5) and stays as it was.")
+    a("")
+    a("### 10.5 CR9: no window reads it")
+    a("")
+    a("The pinning force over the tension is a Bucket C ratio with no Bucket A dial: it bears on the Peierls drag b_P (B9) and on case C155 (engraved geometry), not on A6 or A10.  The box's verdict is UNCLEAR: "
+      "patches are exported and converged (f_p xi/eps_1 0.017 to 0.145 at r_p = xi, kappa 0.7 to 5, falling in xi units as kappa grows), and the hole force is not obtainable with the constrained-zero method (the winding jumps branch); the 3D pin and the transport-current check were not run.  Nothing enters the solver.")
+    a("")
+    a("### 10.6 Findings for the sheet (Level 1)")
+    a("")
+    a("**F10. Kappa is the missing decision.**  CR7, CR8 and CR12 are all functions of kappa = lambda_L/xi (the box's F-D3), and the sheet has no kappa and no lower edge on lambda_L.  With them the three new edges are formulas without a number; with a scanned kappa each closes (10.2 to 10.4).  Adopting kappa (or stating that every kappa from 0.3 to 10 is acceptable) is the single decision that lets A6 and A10 lambda_L close by default.")
+    a("")
+    a(f"**F11. W_nat is only half computed.**  The box gives the Kibble-Zurek winding.  The other part, flux trapped from the ambient field when the ring condenses, is on the sheet (B7, T3) and not in the solver.  "
+      f"With the solver's own flux-count formula (the W_bolt row) at the planet's {_fmt(INPUTS['B_ext_max'].value * 1e6)} microtesla, k_x = {_fmt(INPUTS['k_x_pick'].value)}, g_M = {_fmt(INPUTS['g_M_ref'].value)} and a 10 cm ring that count is about "
+      f"{_fmt(INPUTS['k_x_pick'].value * INPUTS['g_M_ref'].value ** 2 * INPUTS['B_ext_max'].value * math.pi * INPUTS['R_ring'].value ** 2 / PHI0)} quanta, four to five orders above the Kibble-Zurek part.  Whether a field-cooled ring traps it in this form depends on how T3 couples the planet's ordinary field to the magic flux; "
+      "the sheet should say, because if it does the lower edge of A6 is that number and the pick moves to about 1e9 (the window stays G6 OK).  Not entered as an edge: the formula is a reference, not a sheet law.")
+    a("")
+    a("**F12. R_W departs from the sheet's linear K_rim** (box finding, conditional on kappa): merged W-quanta tubes cost 15% to 45% more than W separate quanta at kappa = 2 to 5 for W = 2 to 3, and less for kappa below 0.707.  It changes no window here because the surgery energy is negligible at lambda_L near dx.")
+    a("")
+    a("**F13. The box's literal gates.**  A4's core-slope interval at kappa = 20 fails as written (the interval is the kappa-to-infinity value) and A6's type-I limit passes only under an extrapolation chosen after the data; neither enters a window.  CR12's tau_Q exponent is -0.23, not the mean-field -1/3, so xi_hat at slower quenches is longer than the Kibble-Zurek rule; the solver uses the fastest quench the box ran, the conservative end, and a quench faster than 20 tau_0 was not run.")
     a("")
     return "\n".join(L)
 

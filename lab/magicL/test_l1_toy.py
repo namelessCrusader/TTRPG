@@ -152,6 +152,32 @@ class TestM2(Base):
         self.assertLessEqual(r['resid'], 1e-12)
         self.branches(r)
 
+    def test_c7_hand_close_drain_then_break(self):             # addendum 3, errata v1.5.2 item 3
+        r = run('c7')
+        self.assertTrue(r['parts']['quench'] and r['parts']['hand_close'], r['parts'])
+        d = C._hand_close(C.rng(107), 20000)
+        self.assertTrue(d['ok'], d['note'])
+        self.assertLessEqual(d['resid'], 1e-12)
+        self.assertGreaterEqual(d['ctrl'], 0.01 * 20000)
+        self.assertGreaterEqual(d['nref'], 0.01 * 2 * 20000)
+
+    def test_c10_two_leg_reversal(self):
+        r = run('c10')
+        self.verdict(r)
+        self.assertLessEqual(r['resid'], 1e-12)
+        self.assertTrue(all(r['parts'].values()), r['parts'])
+        self.assertGreaterEqual(r['refused'], 0.01 * r['draws'], 'crack-cut branch untested')
+        self.assertGreaterEqual(r['control']['draws_failing_when_leg1_returns_its_energy'], 0.01 * r['draws'])
+        self.assertGreaterEqual(r['control']['draws_failing_when_leg1_returns_and_books_heat'], 0.01 * r['draws'])
+
+    def test_reverse_store_hand_case(self):                   # gem 0.1 kg at s = 1, eta 0.5, offered W_d = 1e4 J.  F(1) = 4e5 + e_dm per kg
+        d = L.reverse_store(np.array([1.0]), np.array([1e4]), np.array([0.1]), np.array([0.5]))
+        self.assertAlmostEqual(float(d['Q1'][0]) / (0.1 * (L.GEM['e1'] + L.GEM['edm'])), 1.0, places=14)
+        self.assertEqual(float(d['Q2'][0]), 5e3)                # (1 - 0.5) 1e4
+        self.assertLess(float(d['s2'][0]), 0)                   # new sign
+        self.assertAlmostEqual(0.1 * float(L.F(d['s2'][0], 0.0, L.GEM)) / 5e3, 1.0, places=12)    # m F(s') = eta W_d
+        self.assertEqual(float(d['returned'][0]), 0.0)
+
     def test_c8_cart(self):
         r = run('c8')
         self.verdict(r)
@@ -250,6 +276,33 @@ def _bad_transition_gate_ignores_pulse(d, Lat, T, Tm, pg, pay):
     return t
 
 
+def _rev_skip_leg1(s, Wd_offer, m, eta, p=L.GEM):          # the same-sign closed form with the sign flipped: the old stored energy vanishes
+    d = _ORIG['reverse_store'](s, Wd_offer, m, eta, p)
+    d['Q1'] = 0.0 * d['Q1']
+    return d
+
+
+def _rev_leg1_efficiency(s, Wd_offer, m, eta, p=L.GEM):    # an efficiency on the erasure
+    d = _ORIG['reverse_store'](s, Wd_offer, m, eta, p)
+    d['Q1'] = eta * d['Q1']
+    return d
+
+
+def _rev_leg1_returns(s, Wd_offer, m, eta, p=L.GEM):       # leg 1's energy goes back to the resonator
+    d = _ORIG['reverse_store'](s, Wd_offer, m, eta, p)
+    d['returned'], d['Q1'] = d['Q1'], 0.0 * d['Q1']
+    return d
+
+
+def _break_leaves_floor(W, kp, Esurg):
+    return _ORIG['break_ring'](W, kp, Esurg) - L.epair(L.WTH, kp)
+
+
+def _drain_below_floor(W, Wm, kp):
+    ok = Wm <= W
+    return np.where(ok, Wm, W), np.where(ok, L.epair(W, kp) - L.epair(Wm, kp), 0.0), ok
+
+
 def _undetuned_rates(wr, Qloss, Qrad, Qch, dels):       # reply 13 as written: the loaded Q uses omega_r/Q_ch while the store receives the detuned rate
     kl, kr, G = wr / Qloss, wr / Qrad, L.gamma_ch(wr, Qch, dels)
     return kl, kr, G, kl + kr + wr / Qch
@@ -266,7 +319,7 @@ def _bad_lens(x, k, X, med):
     return w, 2 * dw
 
 
-_ORIG = dict(store_tick=L.store_tick, quench=L.quench, transition=L.transition, omega_ray=L.omega_ray)
+_ORIG = dict(store_tick=L.store_tick, quench=L.quench, transition=L.transition, omega_ray=L.omega_ray, reverse_store=L.reverse_store, break_ring=L.break_ring)
 
 
 class Mutations(Base):
@@ -320,6 +373,21 @@ class Mutations(Base):
 
     def test_epair_with_floor_offset_fails_c7(self):      # the pre-errata form k (W - W_th)(W + W_th) leaves a joule at W = 0
         self.fails_under('c7', dict(epair=lambda W, kp=L.KPAIR: kp * (W - L.WTH) * (W + L.WTH)), N=3000)
+
+    def test_reversal_skipping_leg1_fails_c10(self):
+        self.fails_under('c10', dict(reverse_store=_rev_skip_leg1), N=3000)
+
+    def test_reversal_with_erasure_efficiency_fails_c10(self):
+        self.fails_under('c10', dict(reverse_store=_rev_leg1_efficiency), N=3000)
+
+    def test_reversal_returning_leg1_energy_fails_c10(self):
+        self.fails_under('c10', dict(reverse_store=_rev_leg1_returns), N=3000)
+
+    def test_break_leaving_floor_fails_c7(self):
+        self.fails_under('c7', dict(break_ring=_break_leaves_floor), N=3000)
+
+    def test_drain_below_floor_fails_c7(self):
+        self.fails_under('c7', dict(drain_ring=_drain_below_floor), N=3000)
 
     def test_wrong_lens_force_fails_r1(self):
         self.fails_under('r1_ray', dict(omega_ray=_bad_lens), N=300, nsteps=1500)

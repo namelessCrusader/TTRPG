@@ -57,7 +57,7 @@ class Provenance(unittest.TestCase):
     def test_every_input_has_source(self):
         for i in w.INPUTS.values():
             self.assertTrue(i.source.strip(), i.name)
-            self.assertIn(i.status, (w.SRC, w.ASM, w.U))
+            self.assertIn(i.status, (w.SRC, w.LAB, w.ASM, w.U))
         for o in w.OPTIONS:
             for i in o.overrides:
                 self.assertEqual(i.status, w.ASM, (o.item, o.key, i.name))
@@ -544,6 +544,68 @@ class A6(unittest.TestCase):
         self.assertEqual(by["A6.U2"].status, "OPEN")                             # E_surg (CR8)
         self.assertEqual(by["A6.U3"].status, "OPEN")                             # W_max (B9)
 
+    def test_lab_status_ranks_between_src_and_asm(self):
+        self.assertEqual(w._RANK[w.SRC] < w._RANK[w.LAB] < w._RANK[w.ASM] < w._RANK[w.U], True)
+        for n, i in w.INPUTS.items():
+            if i.status == w.LAB:
+                self.assertIn("3b_report.md", i.source, n)
+
+    def test_lab_edges_are_open_by_default_and_never_move_the_window(self):
+        by = {e.bound.id: e for e in w.solve("A6").evaluated}
+        for b in ("A6.L1", "A6.U2"):
+            self.assertEqual(by[b].status, "OPEN")
+        self.assertAlmostEqual(w.solve("A6").hi, 1.34e13, delta=2e11)
+        self.assertEqual(w.solve("A10L").hi, 0.05)
+        self.assertEqual(w.solve("A10L").hi_id, "A10L.U1")
+        self.assertEqual({e.bound.id: e for e in w.solve("A10L").evaluated}["A10L.U2"].status, "OPEN")
+
+    def test_scenario_must_be_a_scanned_kappa(self):
+        with self.assertRaises(ValueError):
+            w.scenario(1.5, 1.0)
+
+    def test_w_nat_matches_the_box_table(self):
+        # 3b report section 4: L = 128 xi_0 at tau_Q = 20 has var(W) 1.332, C = 0.1096 gives 1.349 at g = 10.4 (box: xi_hat 10.41)
+        v = w.w_nat_kz(128.0, 0.1096, 1.0, 10.4)
+        self.assertAlmostEqual(v ** 2, 1.349, delta=0.005)
+        # the solver's bound at kappa = 10, lambda_L = dx: L_ring/xi_0 = 2 pi 0.1 x 10/0.05
+        ov = w.scenario(10.0, 1.0)
+        e = {x.bound.id: x for x in w.solve("A6", ov).evaluated}["A6.L1"]
+        LX = 2 * math.pi * 0.1 * 10.0 / 0.05
+        self.assertAlmostEqual(e.value, 3.3 * math.sqrt(0.1096 * LX / 10.4), delta=1e-9)
+        self.assertEqual(e.status, w.U)         # R_ring is U, the weakest input
+        self.assertAlmostEqual(e.value, 3.80, delta=0.01)
+
+    def test_w_nat_grows_as_lambda_shrinks_and_as_kappa_grows(self):
+        def lo(k, c):
+            return w.solve("A6", w.scenario(k, c)).lo
+        self.assertGreater(lo(2.0, 0.25), lo(2.0, 1.0))
+        self.assertGreater(lo(10.0, 1.0), lo(0.3, 1.0))
+        self.assertAlmostEqual(lo(2.0, 0.25) / lo(2.0, 1.0), 2.0, places=9)
+
+    def test_surgery_never_binds_near_dx_and_binds_far_below(self):
+        W_h = w.check_a6_numbers()["W_human"]
+        for k in w.KAPPAS:
+            u2 = {e.bound.id: e for e in w.solve("A6", w.scenario(k, 1.0)).evaluated}["A6.U2"].value
+            self.assertAlmostEqual(u2 / W_h, 1.0, delta=1e-6)
+        u2 = {e.bound.id: e for e in w.solve("A6", w.scenario(10.0, 1e-6)).evaluated}["A6.U2"].value
+        self.assertLess(u2 / W_h, 0.5)
+
+    def test_surgery_solution_satisfies_its_inequality_with_equality(self):
+        Phi = w.phi0_magic(1.0)
+        L = w.ring_inductance(0.1, 5e-3)
+        Wm = w.w_surgery_upper(1e3, Phi, L, 3e-10, 0.6)
+        self.assertAlmostEqual((Wm * Phi) ** 2 / (2 * L) + Wm * 3e-10 * 0.6, 1e3, delta=1e-6)
+
+    def test_a10_border_edge(self):
+        def hi(k):
+            win = w.solve("A10L", w.scenario(k, 1.0))
+            return win.hi, win.hi_id
+        self.assertEqual(hi(2.0)[1], "A10L.U2")
+        self.assertAlmostEqual(hi(2.0)[0], 0.05 / 1.0005, places=12)
+        self.assertAlmostEqual(hi(1.0)[0], 0.05 / 1.376, places=12)
+        self.assertLess(hi(0.3)[0], hi(0.5)[0] )
+        self.assertEqual({e.bound.id: e for e in w.solve("A10L", w.scenario(2.0, 1.0)).evaluated}["A10L.U2"].status, w.ASM)   # the scenario inputs are ASM
+
     def test_gate_truth_table(self):
         g = w.gate_open
         self.assertTrue(g(100.0, 200.0, 1.0, 10, 5, True))
@@ -718,7 +780,8 @@ class Report(unittest.TestCase):
             self.assertIn(b.id, text)
         for s in ("Run 1 to run 2", "Run 2 to run 3", "Run 3 to run 4", "Run 4 to run 5", "Run 5 to run 6", "natural-accumulation check", "Owner items",
                   "Strict windows", "Open questions", "v1.4", "A2 ONE-SIDED", "Run 6 to run 7", "Run 7 to run 8",
-                  "Run 8 to run 9", "O3 re-settled (reply 13 Q1)", "Library 2026-12-02 (window inputs)"):
+                  "Run 8 to run 9", "Run 9 to run 10", "O3 re-settled (reply 13 Q1)", "Library 2026-12-02 (window inputs)",
+                  "M-Lab 3b inputs (status LAB)", "F10.", "F11.", "F12.", "F13."):
             self.assertIn(s, text)
         self.assertNotIn("f_cast_ref |", text)         # the dead input is not listed
         self.assertNotIn("| M_ore |", text)

@@ -9,7 +9,7 @@ import sys
 import time
 import numpy as np
 import l1_toy as L
-from l1_toy import CL, GRAV, KB, ECAP, ETA_B, KPAIR, WTH, GEM, MAG, dot, nrm, resid, rel
+from l1_toy import CL, GRAV, KB, ECAP, RCAP, ETA_B, KPAIR, WTH, GEM, MAG, dot, nrm, resid, rel
 
 N_DRAWS = 20000
 
@@ -591,6 +591,40 @@ def w_max_check(r, n):
     return dict(ok=ok, note=f'W_max = floor(L j_c A/Phi_0M): E_pair(W_max) <= L (j_c A)^2/2 < E_pair(W_max + 1) on {n} draws: {ok}; the sheet illustration (3.86e-7 H, 1e10 A/m^2, 1 mm^2) gives {ill:.4g} (sheet 1.87e12)')
 
 
+def _hand_close(r, n):
+    """Addendum 3, C7 update: drain W_0 to W_m (paid work to a load), then break the ring by hand (L.break_ring).  Ledger: the cost of opening, written out here
+    as k W_0^2 + tension W_0 L_rim, = drain work + break heat; the break heat >= the floor k W_th^2 + E_surg; a drain below W_th or above W_0 is refused."""
+    kp = KPAIR / r.uniform(0.2, 3, n)
+    W0 = np.floor(np.sqrt(WTH ** 2 + logu(r, 1, 1e8, n) / kp))
+    tension, Lrim = logu(r, 1e-7, 1e-3, n), r.uniform(0.5, 5, n)
+    share = r.dirichlet(np.ones(6), n)
+    kind = r.integers(0, 3, n)
+    Wm = np.where(kind == 0, W0, np.where(kind == 1, WTH, WTH + np.floor(r.uniform(0, 1, n) * (W0 - WTH))))
+    Esurg = L.e_surg(W0, tension, Lrim)                         # paid at opening, fixed (K_rim = tension x W_0)
+    W1, D, okd = L.drain_ring(W0, Wm, kp)
+    heat = (L.break_ring(W1, kp, Esurg)[:, None] * share).sum(1)
+    opening = kp * W0 * W0 + tension * W0 * Lrim
+    res, S = resid(opening, -D, -heat)
+    rr = rel(res, S)
+    floor = kp * WTH ** 2 + Esurg
+    left = L.ring_energy(0.0 * W1, kp, tension, Lrim)
+    full = kind == 1
+    ok_floor = bool((heat >= floor * (1 - 1e-12)).all() and (np.abs(heat[full] - floor[full]) <= 1e-12 * floor[full]).all())
+    # refusals on extra targets: below W_th and above W_0
+    Wlo, Whi = np.floor(r.uniform(0, 1, n) * WTH), W0 + 1 + np.floor(r.uniform(0, 1, n) * 100)
+    _, Dlo, oklo = L.drain_ring(W0, Wlo, kp)
+    _, Dhi, okhi = L.drain_ring(W0, Whi, kp)
+    ok_ref = bool((~oklo).all() and (~okhi).all() and (Dlo == 0).all() and (Dhi == 0).all())
+    # control: the break returns E_pair(W_m) as work instead of heat -> the heat ledger fails
+    heat_c = (L.break_ring(W1, kp, Esurg) - L.epair(W1, kp))
+    resc, Sc = resid(opening, -D, -heat_c)
+    ctrl = int((rel(resc, Sc) > 1e-9).sum())
+    ok = bool(rr.max() <= 1e-12 and okd.all() and (D >= 0).all() and ok_floor and (left == 0).all() and ok_ref and ctrl >= 0.01 * n
+              and min((kind == 0).sum(), full.sum(), (kind == 2).sum()) >= 0.01 * n)
+    return dict(ok=ok, resid=float(rr.max()), ctrl=ctrl, nfull=int(full.sum()), nref=int((~oklo).sum() + (~okhi).sum()),
+                note=f'hand close (errata v1.5.2 item 3): drain W_0 to W_m (work D = k (W_0^2 - W_m^2) to a load) then break (E_pair(W_m) + E_surg to heat): k W_0^2 + E_surg = D + heat to {rr.max():.2e} of S; heat >= k W_th^2 + E_surg on every draw, equal on the {int(full.sum())} full-drain draws; a drain below W_th or above W_0 refused on {int((~oklo).sum() + (~okhi).sum())} of {2 * n} extra targets; control (the break returns E_pair(W_m) as work) fails closure in {ctrl} of {n} draws')
+
+
 def c7(seed=7, N=N_DRAWS):
     r = rng(seed)
     kp = KPAIR / r.uniform(0.2, 3, N)
@@ -609,10 +643,12 @@ def c7(seed=7, N=N_DRAWS):
     res, S = resid(before, -heat, -left)
     rr = rel(res, S)
     wm = w_max_check(r, 4000)
+    hcl = _hand_close(rng(seed + 100), N)
+    one_law = bool((np.abs(heat[fail] - L.break_ring(W[fail], kp[fail], L.e_surg(W[fail], tension[fail], Lrim[fail]))) <= 1e-12 * before[fail]).all())
     t_only, n_only, both, none = (Tr >= Tp) & (fr >= 0.5), (Tr < Tp) & (fr < 0.5), (Tr >= Tp) & (fr < 0.5), ~fail
     ok = bool(rr.max() <= 1e-12 and ((W2 == 0) == fail).all() and (W2[~fail] == W[~fail]).all() and (left[fail] == 0).all()
               and (np.abs(heat[fail] - before[fail]) <= 1e-12 * before[fail]).all() and (np.abs(heat[fail] - opening[fail]) <= 1e-12 * opening[fail]).all()
-              and (heat[~fail] == 0).all() and (hc >= 0).all() and wm['ok']
+              and (heat[~fail] == 0).all() and (hc >= 0).all() and wm['ok'] and hcl['ok'] and one_law
               and min(t_only.sum(), n_only.sum(), none.sum()) >= 0.01 * N)
     i = int(rr.argmax())
     return res_rec('C7', 'Ring quench (T7)', ok, rr.max(), 1e-12, N, int(none.sum()), int(fail.sum()),
@@ -620,8 +656,9 @@ def c7(seed=7, N=N_DRAWS):
                    notes=[f'ledger: E_pair + E_surg (pre-state, L.epair, L.e_surg) = heat deposited in the 6 ring cells (L.quench) + masked terms left (L.ring_energy on the post-state): {rr.max():.2e}; W after = 0 on every quench and unchanged on every pass; gate restated independently in the check',
                           f'quench by T only {int(t_only.sum())}, by n_s only {int(n_only.sum())}, both {int(both.sum())}, gate passes (nothing happens) {int(none.sum())}; refused column = gate passes',
                           f'errata 3 (closes SQ10, finding C): E_pair = k W^2 owns the whole ring energy; quench heat = E_pair(W) + E_surg = the cost of opening, written out in the check as k W^2 + tension W L_rim: {float(np.max(np.abs(heat[fail] - opening[fail]) / opening[fail])):.2e} relative; no mask, no joule left at W = 0',
-                          wm['note']],
-                   implicates='T7 gate / quench booking (L2)')
+                          wm['note'], hcl['note'], f'one law: the quench heat equals L.break_ring on the same W on every failing draw: {one_law}'],
+                   implicates='T7 gate / quench booking (L2); hand-close booking (errata v1.5.2 item 3)',
+                   parts=dict(quench=bool(rr.max() <= 1e-12 and one_law and wm['ok']), hand_close=hcl['ok']))
 
 
 # ============================== C8  The cart ==============================================================================
@@ -1339,7 +1376,78 @@ def c9(seed=31, N=N_DRAWS):
                    worst=a['worst'], notes=notes, implicates=a['implicates'], parts={p['id']: p['passed'] for p in parts})
 
 
-CHECKS = [c1, c2, c3, c4, c5, c6, c7, c8, g2a, g2b, g2c, g2d, g2e, g2f, g2g, r1_ray, r2_ringup, c9]
+# ============================== C10  Two-leg reversal of a store (errata v1.5.2 item 2) =====================================
+def _fcf(s):
+    """The contact gem's F per kg at B = 0, written out here (not L.F): (e_1 + e_dm) s^2 up to |s| = 1, e_1 s^2 + e_dm above."""
+    return np.where(np.abs(s) <= 1, (GEM['e1'] + GEM['edm']) * s * s, GEM['e1'] * s * s + GEM['edm'])
+
+
+def _fcf_inv(u):
+    return np.where(u <= GEM['e1'] + GEM['edm'], np.sqrt(u / (GEM['e1'] + GEM['edm'])), np.sqrt(np.maximum(u - GEM['edm'], 0.0) / GEM['e1']))
+
+
+def _c10_fail(d, s0, m, eta, share):
+    """Per-draw failure of one reversal against addendum 3 (a), (b), (c): ledger closure 1e-12 S, Q_1 equals the independent m F(s_0) (1e-9 S), zero return."""
+    s2, hc = L.crack(d['s2'], 0.0, GEM, m, share)
+    ch = hc.sum(1)
+    ES0, ES2 = m * _fcf(s0), m * _fcf(s2)
+    res, S = resid(-d['Wd'], d['returned'], ES2, -ES0, d['Q1'], d['Q2'], ch)
+    rr = rel(res, S)
+    q1 = np.abs(d['Q1'] - m * _fcf(s0)) / np.maximum(np.abs(d['Q1']) + m * _fcf(s0), 1e-300)
+    return (rr > 1e-12) | (q1 > 1e-9) | (d['returned'] != 0), rr, s2, ch, ES0, ES2
+
+
+def c10(seed=41, N=N_DRAWS):
+    r = rng(seed)
+    m, eta = logu(r, 0.01, 1, N), r.uniform(0.05, 1, N)
+    s0 = r.choice([-1.0, 1.0], N) * r.uniform(0.01, 1.9, N)
+    share = r.dirichlet(np.ones(6), N)
+    Woff = logu(r, 1e-4, 1.5, N) * m * (ECAP + GEM['edm']) / eta
+    d = L.reverse_store(s0, Woff, m, eta)
+    bad, rr, s2, ch, ES0, ES2 = _c10_fail(d, s0, m, eta, share)
+    cut = d['cracked']
+    # (b) independent values: the new-sign root, the cut branch at e_cap with crack heat m F(s_cap) = eta W_d
+    root = -np.sign(s0) * _fcf_inv(eta * d['Wd'] / m)
+    ok_root = bool((np.abs(d['s2'][~cut] - root[~cut]) <= 1e-9 * np.abs(root[~cut])).all()
+                   and (np.abs(np.abs(d['s2'][cut]) - np.sqrt(RCAP)) <= 1e-12).all()
+                   and (np.abs(ch[cut] - eta[cut] * d['Wd'][cut]) <= 1e-9 * np.abs(ch[cut] + ES0[cut])).all()
+                   and (np.abs(L.F(s2, 0.0, GEM)[cut] * m[cut]) == 0).all())
+    # (c) signs, zero return, remainder, new sign
+    S1 = np.abs(d['Q1']) + np.abs(d['Q2'])
+    ok_sign = bool((d['Q1'] >= 0).all() and (d['Q2'] >= -1e-12 * S1).all() and (ch >= 0).all() and (d['returned'] == 0).all()
+                   and (d['remainder'] >= -1e-12 * Woff).all() and (np.sign(d['s2'][~cut]) == -np.sign(s0[~cut])).all())
+    # (d) closed hysteresis cycle s0 -> -s1 -> s0
+    s1 = r.uniform(0.01, 1.9, N)
+    W1 = m * _fcf(s1) / eta
+    a = L.reverse_store(s0, W1, m, eta)
+    W2 = m * _fcf(s0) / eta
+    b = L.reverse_store(a['s2'], W2, m, eta)
+    fuel, heat = a['Wd'] + b['Wd'], a['Q1'] + a['Q2'] + b['Q1'] + b['Q2']
+    resc, Sc = resid(fuel, -heat, -(m * _fcf(b['s2']) - ES0))
+    rc = rel(resc, Sc)
+    ok_cycle = bool(rc.max() <= 1e-9 and (np.abs(b['s2'] - s0) <= 1e-9 * np.abs(s0)).all() and (fuel >= 0).all() and (np.abs(fuel - heat) <= 1e-9 * Sc).all()
+                    and (~a['cracked']).all() and (~b['cracked']).all())
+    # (e) controls: leg 1 returns its energy (no heat), and returns it AND books it as heat
+    dc1 = dict(d, returned=d['Q1'], Q1=0.0 * d['Q1'])
+    dc2 = dict(d, returned=d['Q1'])
+    f1 = int(_c10_fail(dc1, s0, m, eta, share)[0].sum())
+    f2 = int(_c10_fail(dc2, s0, m, eta, share)[0].sum())
+    n_over, n_small_eta, n_near0 = int((np.abs(s0) > 1).sum()), int((eta < 0.2).sum()), int((np.abs(s0) < 0.05).sum())
+    ok = bool(not bad.any() and rr.max() <= 1e-12 and ok_root and ok_sign and ok_cycle and f1 >= 0.01 * N and f2 >= 0.01 * N
+              and min(int(cut.sum()), n_over, n_small_eta, n_near0) >= 0.01 * N)
+    i = int(rr.argmax())
+    return res_rec('C10', 'Two-leg reversal of a store (errata v1.5.2 item 2)', ok, rr.max(), 1e-12, N, int(cut.sum()), N - int(cut.sum()),
+                   control=dict(needed='>= 1% of draws each', draws_failing_when_leg1_returns_its_energy=f1, draws_failing_when_leg1_returns_and_books_heat=f2),
+                   worst=f'draw {i}: s0={s0[i]:.4g}, eta={eta[i]:.3g}, m={m[i]:.3g}, Q1={d["Q1"][i]:.4g}, W_d={d["Wd"][i]:.4g}',
+                   notes=[f'ledger -W_d + returned + E_S\' - E_S + Q_1 + Q_2 + crack heat = 0 (E_S from the check\'s own closed form): {rr.max():.2e} of S on {N} reversals; Q_1 = m F(s_0) (independent) to 1e-9; energy returned to the resonator is exactly 0 on every draw',
+                          f'branches: overcharged s_0 (|s_0| > 1) {n_over}, leg 2 cut at e_cap with IR6 {int(cut.sum())} (refused column = cut), eta_w < 0.2 {n_small_eta}, |s_0| < 0.05 {n_near0}',
+                          f'closed hysteresis cycle s_0 -> -s_1 -> s_0: fuel = heat to {rc.max():.2e} of S, fuel >= 0 (the loop loss is the two erasures plus the write heat); store returns to s_0 to 1e-9',
+                          'independent values: new-sign root, cut branch at e_cap with crack heat m F(s_cap) = eta_w W_d: ' + str(ok_root) + '; signs, zero return, remainder >= 0: ' + str(ok_sign)],
+                   implicates='the reversal law (errata v1.5.2 item 2) / T5 and IR5 booking; the IR5 barrier is not read here (passive relaxation only)',
+                   parts=dict(closure=bool(rr.max() <= 1e-12), values=ok_root, signs=ok_sign, cycle=ok_cycle, controls=bool(f1 >= 0.01 * N and f2 >= 0.01 * N)))
+
+
+CHECKS = [c1, c2, c3, c4, c5, c6, c7, c8, g2a, g2b, g2c, g2d, g2e, g2f, g2g, r1_ray, r2_ringup, c9, c10]
 
 
 # ============================== report ====================================================================================
@@ -1361,6 +1469,8 @@ FINDINGS = [
  "LEVEL 1 FINDING B (M-2 finite mass): section 2 does not define the face frame for a recoiling face.  At M = infinity the sheet's split closes exactly (verified with no free parameter).  At finite M closure needs the mean velocity ve = v + p/(2M); this is a reading, and it matches the closed-form reflection rule to 1e-9 (R_F = 1 limit).  C2 therefore passes under a stated reading, not under the sheet's words (SQ1).",
  "LEVEL 1 FINDING C (T7 quench offset): E_pair is relative to W_th; the quench booking is ambiguous by kp W_th^2 (SQ10).",
  "LEVEL 1 FINDING D (launch refusal): sheet and rule disagree on whether R < 0 refuses (SQ2).",
+ "LEVEL 1 FINDING F (v1.5.2, ring state): T7 fixes K_rim at opening, so E_surg is state of the ring; after a drain (or a creep step) it is not tension x W of the current W.  The toy passes E_surg to L.break_ring as the number paid at opening; the quench path still uses tension x W of the ring's W because C7's draws never drain first.  The ring record needs E_surg (or K_rim) as its own number (notes 12.9).  Not a new dial.",
+ "LEVEL 1 FINDING G (v1.5.2, erasure rate): leg 1 of a reversal (and so a discharge) has no coercive field or rate in the sheet: an opposite-sign drive of any size erases a stored gem in one step.  The release is bounded by the stored energy (never above what was pumped in), so C146 (i) holds, but it is a bomb on command at tick resolution.  Reading the IR5 barrier for the opposite direction would be a sheet change (notes 12.8).",
  "LEVEL 1 FINDING E (W_max has no value): the T7 credit rule needs W_max from B9; closed-cycle no-gain holds for every W_max tried, but G2a-style credit headroom is unanchored (SQ6).",
 ]
 LIMITS = [
@@ -1371,6 +1481,8 @@ LIMITS = [
  "G2b: W <= Carnot follows from W = eps x exergy with eps <= 1; the substance is that the doorway books the packet's own enthalpy and the ring only the height toll, which the control breaks.",
  "C1: the 'implicit Ohm' form makes Joule heat d^2/kappa exact per face; the test is that the drive and the heat include pi_p (the control omits it and double counts).",
  "R1: the momentum row is structural; the energy row tests the lens force and RK4 only to 1e-9 of S, so the p^2/2M term of kin1 (5e-12 of J at these scales) is not seen there (C2, C3, C5, C8, G2g see it).  Pulses are rays in 1D: no cells, no diffraction.",
+ "C10: Q_1 = m F(s_0) is the definition of the erasure heat, so the ledger rows close by construction; the independent parts are the E_S terms written out in the check, the new-sign root, the exact zero return and the closed-cycle identity fuel = heat = m (F(s_0) + F(s_1))/eta_w.  The two controls (and three mutations in the tests) are what show it can see a returned or mis-booked erasure.  It cannot show that the erasure should be free of a coercive threshold (finding G).",
+ "C7 hand close: drain work and break heat are books of one E_pair; the check cannot tell whether a real hand drain is slow enough to be work (the sheet says the mage pays the pace) and has no loss law for the load.",
  "R2: the exact ring-up solution is checked against an independent loss quadrature; it tests the booking of IR11, not whether the Q values are right.",
  "Anchor flux creep (IR9) is modelled as W falling in whole quanta by Anderson-Kim; U_0 has no sheet value (c is drawn).  The result is only that creep cannot raise E_pair.",
  "Not tested anywhere: planet and near-field momentum (OQ36), Q_ij and knots, P4 chemistry, spin sector T6, hiss, diffraction, 3D.  No pulse-in-cells ray march.",
@@ -1383,6 +1495,7 @@ DEV_LOG = [
  "C6: the T5 numbers are compared at the rule's literal 1e-3 (the first pass had loosened to half a unit of the last digit).  The failure was reported as a Level 1 finding and is resolved by the v1.5.1 errata.",
  "Scope added (addendum): R1 ray-marched dispersive pulse, R2 resonator ring-up and jerk dump, T8 fuel chain (C8), IR9 creep and random W_max (C5).",
  "Size: split into l1_toy.py (core laws) and l1_toy_checks.py (drivers) as the rule requires; one statement per line.",
+ "v1.5.2 ROUND (2026-12-05): addendum 3 written first, then core laws L.reverse_store, L.drain_ring, L.break_ring (L.quench now = gate + break_ring, one booking), checks C10 and the C7 hand-close block, tests incl. 5 mutations.  One toy bug found by running: RCAP not imported into the drivers (NameError), fixed before any result was read.  Nothing tuned.",
  "Earlier toy bugs fixed in the first pass, each on evidence: C5 loop tests started at a non-integer W; C6 overcharge draws that relax through |s| = 1; C1 root bracket and reservoirs; G2c control threshold; G2d control class; G2e per-gem bound; G2g kinetic differences (now L1 form).",
 ]
 
@@ -1418,8 +1531,8 @@ def main(out_dir=None):
         print(r['id'], 'PASS' if r['passed'] else 'FAIL', f"{r['resid']:.2e}", f"{r['secs']:.1f}s", flush=True)
     nc, nk = code_size(os.path.join(here, 'l1_toy.py')), code_size(os.path.join(here, 'l1_toy_checks.py'))
     fails = [r for r in results if not r['passed']]
-    lines = ['# M-Lab 2 report: the Level 1 GENERIC toy (sheet v1.5.1), fix round 1 and the v1.5.1 round', '',
-             f'Run {time.strftime("%Y-%m-%d %H:%M")}, {time.time() - t0:.0f} s, numpy {np.__version__}.  Core `lab/magicL/l1_toy.py`, drivers `lab/magicL/l1_toy_checks.py`, tests `lab/magicL/test_l1_toy.py`, pass rule `lab/magicL/PASS_RULE_M2.txt` (not edited), `PASS_RULE_M2_addendum_2026-12-02.txt` and `PASS_RULE_M2_addendum2_2026-12-02.txt` (C9, written before C9 was coded).', '']
+    lines = ['# M-Lab 2 report: the Level 1 GENERIC toy (sheet v1.5.2), fix round 1, the v1.5.1 round and the v1.5.2 round', '',
+             f'Run {time.strftime("%Y-%m-%d %H:%M")}, {time.time() - t0:.0f} s, numpy {np.__version__}.  Core `lab/magicL/l1_toy.py`, drivers `lab/magicL/l1_toy_checks.py`, tests `lab/magicL/test_l1_toy.py`, pass rule `lab/magicL/PASS_RULE_M2.txt` (not edited), `PASS_RULE_M2_addendum_2026-12-02.txt` and `PASS_RULE_M2_addendum2_2026-12-02.txt` (C9, written before C9 was coded) and `PASS_RULE_M2_addendum3_2026-12-05.txt` (C10 and the C7 hand close, written before both were coded).', '']
     if fails:
         verdict = ('REFUTES-a-law (the sheet text, not the physics) for: ' + ', '.join(r['id'] + ' ' + ', '.join(k for k, v in r['parts'].items() if not v) for r in fails)
                    + '.  Every other check passes under its stated reading.  UNCLEAR: C2 at finite mass (the sheet does not fix the face frame, finding B), G2c/C5 credit size (W_max, finding E), R1 and R2 are 1D/closure checks only.')
@@ -1449,6 +1562,12 @@ def main(out_dir=None):
               f"- **E_pair, whole-energy form (errata 3): C5 {'PASS' if c5r['passed'] else 'FAIL'} ({c5r['resid']:.2e}), C7 {'PASS' if c7r['passed'] else 'FAIL'} ({c7r['resid']:.2e}).**  C7 quench heat = E_pair(W) + E_surg = the cost of opening, no mask, W_max = floor(L j_c A/Phi_0M) (illustration 1.87e12); C5 reads the drawable energy E_pair(W) - E_pair(W_th).  Mutation: the old form k (W^2 - W_th^2) fails C7.",
               "- **Frame (errata 2):** C2's docstring states v_e = v + p/(2M); the C2 closure and the R_F = 1 reflection limit are that statement (no new check).",
               "- **Open from this round:** the cut tick of C9 leaves the undrawn remainder in E_r (ASSUMED here, the sheet does not say); C6 now compares against the v1.5.1 printed digits (1.354e-8, 7.29e-5) at the literal 1e-3 and passes (finding A resolved)'s literal 1e-3, so its printed-digits part still FAILs; the sheet now prints 1.35e-8 and 7.29e-5 (errata 5), 3-digit roundings of 1.354e-8 and 7.2917e-5, which are 3.0e-3 and 2.3e-4 off (the first would still miss the rule's 1e-3): unchanged here because no threshold of the rule may move.", '']
+    c10r = next(r for r in results if r['id'] == 'C10')
+    hcn = next((n for n in c7r['notes'] if n.startswith('hand close')), '')
+    lines += ['## v1.5.2 (errata 2026-12-05: reply 14 section 3, answers 1-4)', '',
+              f"- **C10 two-leg reversal (errata item 2): {'PASS' if c10r['passed'] else 'FAIL'}.**  Closure per reversal (-W_d + returned + dE_S + Q_1 + Q_2 + crack heat, E_S from the check's own closed form) **{c10r['resid']:.2e}** of S (event tolerance 1e-12) on {c10r['draws']} draws; sub-results {c10r['parts']}.  Controls: leg 1 returning its energy fails in {c10r['control']['draws_failing_when_leg1_returns_its_energy']} draws, returning it and also booking it as heat in {c10r['control']['draws_failing_when_leg1_returns_and_books_heat']} of {c10r['draws']}.  Three mutations (skip leg 1, an efficiency on the erasure, leg 1 returns its energy) fail C10 in test_l1_toy.py.",
+              f"- **C7 drain then break (errata item 3): {'PASS' if c7r['passed'] else 'FAIL'}** ({c7r['parts']}).  " + hcn,
+              "- Item 1 (the store's resonance in `magic_lines`) and item 4 (the e_cap cut leaves the remainder in E_r, already in C9) are sheet and column changes; the toy keeps omega_store and Q_ch as arguments of store_tick, so no new check.", '']
     lines += ['## Level 1 findings (problems in the sheet, not patched in the toy)', ''] + [f'- {x}' for x in FINDINGS]
     lines += ['', '## Failures traced to the sheet', '']
     lines += ([f"- {r['id']}: {r['implicates']}; failing parts: " + ', '.join(k for k, v in r['parts'].items() if not v) for r in fails] if fails else ['None.'])

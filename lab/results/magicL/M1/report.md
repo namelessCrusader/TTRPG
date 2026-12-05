@@ -1,8 +1,8 @@
-# M-Lab 1 report: Bucket A windows (Level 1 target sheet v1.5.1, run 9)
+# M-Lab 1 report: Bucket A windows (Level 1 target sheet v1.5.1, run 10)
 
-Produced by `lab/magicL/l1_windows.py` (tests: `test_l1_windows.py`).  Every window below is arithmetic on the inputs listed at the end; nothing is fitted and no window is opened by choosing a number.  Method: reply 11 section 2 and sheet section 7.  Run 4 applies owner decision O1: A2 is one-sided (lower edges only) and the tonne-ore edge is replaced by a natural-accumulation table.  Run 5 applies the owner decisions O2, O3, O4: A3 has the settled window [0.2, 0.9987] with the pick 0.45, and the dial A12 is deleted.  Run 6 applies O5: E_allow = 100 kJ is an input, A7 is [1.13e-6, 1e-2] with the pick 1e-4, and A1's upper edge is read at that pick.  Run 7 applies O6: the casting band is 1 to 100 GHz, A4 is [1e-7, 0.0447] with the pick 6.7e-5 and A5 is [2e11, 5.73e12] with the pick 1.1e12 Hz; no owner item keeps options.  Run 8 applies the measured inputs of Library 2026-12-02 (window inputs): P_peak 2.0 kW (trained) or 1.5 kW (fit) reopens O3 for A3, the compass edge reads the horizontal field, lava safety (F7) rests on the store law, and the natural-accumulation table is an upper bound at 0.1, 1 and 5 strikes a year.  Run 9 applies reply 13 and the sheet errata v1.5.1: O3 is re-settled (t_burst 120 s at the fit person's 1.5 kW, A3 [0.1667, 0.9992], pick 0.41) and the doorway ring energy is the whole-energy form.  Runs 1 to 8 are kept as history in sections 0.1 to 0.8 (section 0.8 is run 8 to run 9).
+Produced by `lab/magicL/l1_windows.py` (tests: `test_l1_windows.py`).  Every window below is arithmetic on the inputs listed at the end; nothing is fitted and no window is opened by choosing a number.  Method: reply 11 section 2 and sheet section 7.  Run 4 applies owner decision O1: A2 is one-sided (lower edges only) and the tonne-ore edge is replaced by a natural-accumulation table.  Run 5 applies the owner decisions O2, O3, O4: A3 has the settled window [0.2, 0.9987] with the pick 0.45, and the dial A12 is deleted.  Run 6 applies O5: E_allow = 100 kJ is an input, A7 is [1.13e-6, 1e-2] with the pick 1e-4, and A1's upper edge is read at that pick.  Run 7 applies O6: the casting band is 1 to 100 GHz, A4 is [1e-7, 0.0447] with the pick 6.7e-5 and A5 is [2e11, 5.73e12] with the pick 1.1e12 Hz; no owner item keeps options.  Run 8 applies the measured inputs of Library 2026-12-02 (window inputs): P_peak 2.0 kW (trained) or 1.5 kW (fit) reopens O3 for A3, the compass edge reads the horizontal field, lava safety (F7) rests on the store law, and the natural-accumulation table is an upper bound at 0.1, 1 and 5 strikes a year.  Run 9 applies reply 13 and the sheet errata v1.5.1: O3 is re-settled (t_burst 120 s at the fit person's 1.5 kW, A3 [0.1667, 0.9992], pick 0.41) and the doorway ring energy is the whole-energy form.  Run 10 applies reviewer reply 14 (section 4, priority 3): the M-Lab 3b numbers CR7, CR8 and CR12 enter as inputs of the new status LAB, and A6.L1, A6.U2 and the new A10L.U2 gain their formulas; each needs a kappa that no one has adopted, so no default window moves (section 10 gives the windows under each scanned kappa).  Runs 1 to 9 are kept as history in sections 0.1 to 0.9 (section 0.9 is run 9 to run 10).
 
-**How to read it.**  A bound is a lower or an upper edge on the dial, an inequality in physical units.  Its status is the weakest status of the inputs it reads (an edge it reads from another dial counts): SRC (every input cited), ASM (the sheet declared an input ASSUMED, or an owner option supplied it), U (an input marked unverified), or OPEN (the bound needs a decision or a lab number; it carries a question and never enters a window).  The window is [largest lower edge, smallest upper edge].  The pick is the geometric middle.  G6 verdict: OK is a factor of 10 or more, NARROW 2 to 10, KNIFE under 2, EMPTY means the edges cross, ONE-SIDED means an edge is OPEN so no pick exists.  The sheet's edge kinds are shown as [use], [A2], [G4].
+**How to read it.**  A bound is a lower or an upper edge on the dial, an inequality in physical units.  Its status is the weakest status of the inputs it reads (an edge it reads from another dial counts): SRC (every input cited), LAB (run 10: measured by a lab box of this repo, the box report is the source; weaker than SRC, stronger than ASM), ASM (the sheet declared an input ASSUMED, or an owner option supplied it), U (an input marked unverified), or OPEN (the bound needs a decision or a lab number; it carries a question and never enters a window).  The window is [largest lower edge, smallest upper edge].  The pick is the geometric middle.  G6 verdict: OK is a factor of 10 or more, NARROW 2 to 10, KNIFE under 2, EMPTY means the edges cross, ONE-SIDED means an edge is OPEN so no pick exists.  The sheet's edge kinds are shown as [use], [A2], [G4].
 
 **Defaults.**  The default run uses the sheet's own ASSUMED defaults: the O1 owner pick (settled, so no options), O6(c) band (1 to 100 GHz).  O1 to O6 are settled (no options; the picks, E_allow and the band are inputs), so the option table is empty and section 3 only restates the settled items.
 
@@ -12,6 +12,7 @@ Produced by `lab/magicL/l1_windows.py` (tests: `test_l1_windows.py`).  Every win
 - **A3: O3 re-settled (reply 13 Q1).**  The burst time is 120 s, the reference power is the fit person's 1500 W sustained, and the owner pick is 0.41.  eta_b is in [0.1667, 0.9992] (NARROW, factor 5.995); geometric middle 0.4081; pick margins 2.46 / 2.44 (low / high), both over the G6 factor 2.  The trained 2.0 kW row is information: lower edge 0.125, low margin 3.28 (section 3).  A12 is deleted (owner O4): a crack dumps the whole store energy as heat.  O2 is settled (a): no dial changes.
 - **Store law (IR5 v1.4) holds:** |s_*| <= 1 over a sweep of fields and temperatures, odd in B (residual 0.0e+00), zero at T_c.  Lava stays safe.
 - **Windows by dial (default):** A1 [none, 63.04] ONE-SIDED; A2e [1e+04, none] ONE-SIDED; A2r [2, none] ONE-SIDED; A3 [0.1667, 0.9992] NARROW; A4 [1e-07, 0.04471] OK; A4p [5.56e-16, 5.45e-14] OK; A5 [2e+11, 5.73e+12] OK; A6 [none, 1.34e+13] ONE-SIDED; A7 [1.39e-06, 0.01] OK; A8 [none, none] UNBOUNDED; A9 [none, none] UNBOUNDED; A10T [none, 275] ONE-SIDED; A10L [none, 0.05] ONE-SIDED; A11 [1, none] ONE-SIDED.
+- **Run 10 (M-Lab 3b, status LAB):** CR12, CR8 and CR7 are in.  The default windows of A6 and A10 do not move: each new edge needs kappa = lambda_L/xi and lambda_L, which the sheet has not adopted (F-D3, W10b).  Under any scanned kappa from 0.3 to 10 at lambda_L = dx, A6 closes: lower edge W_nat 0.6578 to 3.798, upper 1.34e+13, G6 OK, pick 2.97e+06 to 7.15e+06; the surgery edge A6.U2 never binds there.  A10 lambda_L upper edge: 0.01111 to 0.05 m (the sheet's 0.05 holds to 0.05% for kappa >= 2); the lower edge stays OPEN.  Section 10.
 
 ## 0.1 Run 1 to run 2
 
@@ -125,6 +126,18 @@ Run 9 applies the sheet errata v1.5.1 (reply 13 Q1 and Q3, record section 19).  
 2. **E_pair is the whole-energy form** (errata 3): E_pair(W) = Phi_0M^2 W^2/(2 L_ring), zero at W = 0, no mask; what a debit can draw is E_pair(W) - E_pair(W_th); W_max = floor(L_ring j_c A_wire/Phi_0M).  The solver's bounds that read the ring energy, A6.U1 (W_human, all of E_src in ring flux) and A6.U2 ((W_th Phi_0M)^2/(2 L_ring) + K_rim L_rim <= E_src), were already written in the whole-energy form, so no window moves (none to 1.34e+13 reproduces run 8).  The helper e_pair now returns the whole energy; e_pair_drawable returns the difference; w_max is new.  A6.U3 stays OPEN (j_c and the wire section have no sourced value; the sheet's illustration with (u) inputs, 3.86e-7 H, 1e10 A/m2, 1 mm2, gives W_max = 1.87e+12).
 
 3. **Other windows:** none changed (A1, A2, A4, A5, A6, A7, A8 to A11 reproduce run 8).
+
+## 0.9 Run 9 to run 10
+
+Run 10 applies reviewer reply 14 section 4, priority 3: feed the M-Lab 3b Bucket C numbers into the window solver.  No owner decision, the sheet is untouched, nothing is tuned.
+
+1. **New input status LAB** (measured by a lab box, the report is the source: `lab/results/magicL/M3/3b_report.md`; weaker than SRC, stronger than ASM, stronger than U).  The weakest-status rule ranks SRC, LAB, ASM, U.  The 3b report's sceptic (named in reply 14) is not in the repo; the numbers are the report's own, with the uncertainties it states (section 10.1).
+
+2. **New inputs (LAB):** cr12_C = 0.1096, cr12_g_min = 10.4, the CR7 border factors and the CR8 tube energies at the seven scanned kappa (section 10.1).  cr12_z = 3.3 is SRC (the 99.9% point of a normal).
+
+3. **A6.L1 (W_nat, CR12)** reads W_nat = 3.3 sqrt(C (L_ring/xi_0)/g) with xi_0 = lambda_L/kappa; **A6.U2 (surgery, CR8)** solves (W Phi_0M)^2/(2 L_ring) + W t L_rim <= E_src with t = eps_1(kappa) Phi_0M^2/(mu_M0 lambda_L^2) and L_rim = 2 pi R_ring; **A10L.U2 (CR7)** is f(kappa) lambda_L <= dx.  All three need kappa and lambda_L: the sheet adopts neither (F-D3, W10b), so they stay OPEN by default (no window moves) and carry the inputs that are measured.  A scenario that adopts a scanned kappa and a lambda_L (status ASM, 'not adopted') evaluates them; nothing is interpolated between the scanned kappa.
+
+4. **Other windows:** none changed (every dial reproduces run 9).  CR9 has no dial that reads it (section 10.5).
 
 ## 1. Windows
 
@@ -303,7 +316,7 @@ The window is wide (factor 4.47e+05).  The two columns agree: the dial and the a
 
 **F7. Lava safety rests on the store law, not on flow size.**  A passively written store never exceeds |s| = 1 (largest |s_*| over the sweep, with titanomagnetite Curie points of 473 to 673 K as well, is 1), below the crack point s = sqrt(r) = 2, and releases only by slow leak (retention 7.46 to 150 years at 40 to 43 kT), so no flow can crack or run away.  But a large flow cooling in a strong (0.35 T) regional field becomes a saturated, low-density natural store holding 0.7-200 GJ in total (typical eruptions of 3e+08 to 8e+10 kg of magnetite at e_1 = 2.6 J/kg and s = 1 give 0.78 to 208 GJ, 0.78 to 208 bolts; the small flow of 5e+07 kg holds 1.3e+08 J) (a world feature to report to the owner, not a hazard).  The old text said lava was safe even without the limiter; that holds only for small flows (below about 7e6 m3).  The real carrier is titanomagnetite (Curie often 200-400 C), not magnetite (585 C); in a planetary field (65 microtesla) with the law and limiter the small flow holds 33.16 J.
 
-**F8. Windows that stay OPEN after the sheet's updates:** A1 lower (OQ15), A6 lower (CR12) and both new upper edges, A8 (W8), A9 (W9, OQ34), A10 T_pair lower (W10) and lambda_L lower (W10b), A11 upper (W11).  None is tuned; each names its question.
+**F8. Windows that stay OPEN after the sheet's updates:** A1 lower (OQ15), A6 lower (CR12) and both new upper edges (run 10: measured and in as LAB, still waiting for kappa and lambda_L, section 10), A8 (W8), A9 (W9, OQ34), A10 T_pair lower (W10) and lambda_L lower (W10b), A11 upper (W11).  None is tuned; each names its question.
 
 **F9. O2 knife confirmed.**  The slow-air cutoff pack needs omega_0/omega held to a width of 5.4e-14 (486 double-precision units); a spectrum that narrow is a pulse of 2.95e+09 s at 1000 Hz; 2.95e+06 s at 1e+06 Hz; 2.95e+03 s at 1e+09 Hz (49 minutes at 1 GHz).  G6 rules it out, as the sheet says; owner O2 (a) retires the route and A4p stays only as a recorded reference.
 
@@ -412,14 +425,14 @@ Sheet row: A6: gate (ii) W >= W_th; lower [A2, G4] above W_nat, upper [use] a hu
 
 | Bound | Side | Kind | Inequality | Value (1) | Status | Case or rule | Source | Inputs read |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A6.L1 | lower | [A2, G4] | W_th > W_nat, the natural winding of an unorganised condensate ring (CR12) | OPEN | OPEN | G4, C177: a bolt, lava or crust opens nothing (organisation gate) | sheet A6, T7, notes 4 (doorway gate); OQ33 | - |
+| A6.L1 | lower | [A2, G4] | W_th > W_nat, the natural winding of an unorganised condensate ring (CR12): W_nat = 3.3 sqrt(C (L_ring/xi_0)/g), C = 0.1096 and g = xi_hat/xi_0 = 10.4 (LAB, M-Lab 3b), L_ring = 2 pi R_ring, xi_0 = lambda_L/kappa; the trapped ambient flux is not in it | OPEN | OPEN | G4, C177: a bolt, lava or crust opens nothing (organisation gate) | sheet A6, T7, notes 4 (doorway gate); OQ33; 3b_report.md section 4 | - |
 | A6.U1 | upper | [use] | W_th <= W_human = sqrt(2 L_ring E_src) / Phi_0M with E_src = 1 kJ (the smallest usable store, all of it in ring flux) | 1.34e+13 | U | C175, C176, C177: a human-built ring opens a pair | sheet A6 (1.3e13); ring energy Phi^2/(2 L); inductance (Landau and Lifshitz) | g_M_ref, R_ring, a_wire, E_spark_min |
-| A6.U2 | upper | [use] | the builder's budget covers the ring at threshold plus the surgery: (W_th Phi_0M)^2/(2 L_ring) + K_rim L_rim <= E_src, K_rim = W_th x tube tension (CR8) | OPEN | OPEN | sheet T7 gate (iii): E_surg paid (not listed in the sheet's A6 row) | sheet T7, CR8 | - |
+| A6.U2 | upper | [use] | the builder's budget covers the ring at threshold plus the surgery: (W_th Phi_0M)^2/(2 L_ring) + K_rim L_rim <= E_src, K_rim = W_th x tube tension (CR8), tension = eps_1(kappa) Phi_0M^2/(mu_M0 lambda_L^2) (LAB, M-Lab 3b), L_rim = 2 pi R_ring | OPEN | OPEN | sheet T7 gate (iii): E_surg paid (not listed in the sheet's A6 row) | sheet T7, CR8; 3b_report.md section 3 | - |
 | A6.U3 | upper | [use] | a drawable E_pair above the threshold needs W_max = floor(L_ring j_c A_wire / Phi_0M) > W_th (errata 3) | OPEN | OPEN | sheet T7: charging past I_c = j_c A_wire is heat (not listed in the A6 row) | sheet T7, B9 (j_c (u), no value) | - |
 
-Open question for A6.L1: OQ33 / CR12: W_nat, the natural winding of an unorganised ring, is a Bucket C ratio of M-Lab 3b and is not exported yet.  The flux a bolt gives a ring (table) is a reference, not an edge: a bolt cannot make the condensate (gate (i)).
+Open question for A6.L1: OQ33 / CR12 (run 10): the lab number is in (cr12_C, cr12_g_min, status LAB), but W_nat = 3.3 sqrt(C (L_ring/xi_0)/g) needs xi_0 = lambda_L/kappa in metres, and the sheet adopts no kappa (F-D3) and no lower edge on lambda_L (W10b).  Section 10 gives the edge and the window under each scanned kappa.  The trapped ambient flux (the other part of W_nat, B7 and T3) is not computed by the box and not here (finding F11).  The flux a bolt gives a ring (table) is a reference, not an edge: a bolt cannot make the condensate, gate (i).
 
-Open question for A6.U2: CR8: the tube tension per quantum is a Bucket C ratio of M-Lab 3b.  Gate (iii) makes this a second upper edge on W_th, tighter than A6.U1 by the surgery cost; the sheet's A6 row lists only A6.U1.
+Open question for A6.U2: CR8 (run 10): the tube tension per quantum is in (cr8_eps1_k*, status LAB) but it is a function of kappa and of lambda_L in metres, neither adopted (F-D3, W10b).  Gate (iii) makes this a second upper edge on W_th, below A6.U1 by the surgery cost; the sheet's A6 row lists only A6.U1.  Section 10 gives it under each scanned kappa: it does not bind unless lambda_L is far below dx.
 
 Open question for A6.U3: B9: j_c and the wire section are not given numbers; W_max is unknown, so this upper edge cannot be written.
 
@@ -507,14 +520,17 @@ Open question for A10T.L1: W10: the means of forming a dead zone is not decided,
 
 ### A10L  lambda_L (m), London screening length
 
-Sheet row: A10: borders sharp within a cell [A2, ASM]; lower OPEN (W10b).  Window (default): [none, 0.05] m; verdict ONE-SIDED.
+Sheet row: A10: borders sharp within a cell [A2, ASM]; lower OPEN (W10b); the border's measured width needs kappa (CR7, F-D3).  Window (default): [none, 0.05] m; verdict ONE-SIDED.
 
 | Bound | Side | Kind | Inequality | Value (m) | Status | Case or rule | Source | Inputs read |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | A10L.L1 | lower | [use] | lambda_L >= a resolved fraction of dx | OPEN | OPEN | R0 T10: the quasi-static solve resolves the screening | sheet A10 | - |
 | A10L.U1 | upper | [A2] | lambda_L <= dx (the border sits within one cell) | 0.05 | ASM | R0 T10: borders sharp at 5 cm | sheet A10, Grid | lambda_cells_max, dx |
+| A10L.U2 | upper | [A2] | f(kappa) lambda_L <= dx, f = max(w_psi, lambda_B)/lambda (CR7, LAB, M-Lab 3b): the border is f lambda_L wide, not lambda_L (A10L.U1 reads f = 1) | OPEN | OPEN | R0 T10: borders sharp at 5 cm, with the border's measured width | sheet A10, Grid; 3b_report.md section 2 | - |
 
 Open question for A10L.L1: W10b: no decision says how many cells per screening length the solve needs.
+
+Open question for A10L.U2: CR7 (run 10): f(kappa) is measured (cr7_border_k*, status LAB: 1.0001 for kappa >= 2, 1.38 at kappa = 1, 4.5 at kappa = 0.3) but the sheet adopts no kappa (F-D3), so the bound is not written by default; section 10 gives it under each scanned kappa.  A10L.U1 is the f = 1 reading and stays the default edge.
 
 ### A11  tau_relax = 1/Gamma (s) of Gamma_psi, gamma_1, sigma_n
 
@@ -571,8 +587,8 @@ Not solved here: the column-consistency check e_1 rho <= B_c0 m_1 n_c / 2 (it ho
 ## 7. Open questions (bounds that cannot be written without a decision or a lab number)
 
 - OQ15: the brain's source normalisation p_ref (Q2.1 gives the order only); the casting band is now the ASSUMED default of O6 but p_ref is still open.  (bounds: A1.L1)
-- OQ33 / CR12: W_nat, the natural winding of an unorganised ring, is a Bucket C ratio of M-Lab 3b and is not exported yet.  The flux a bolt gives a ring (table) is a reference, not an edge: a bolt cannot make the condensate (gate (i)).  (bounds: A6.L1)
-- CR8: the tube tension per quantum is a Bucket C ratio of M-Lab 3b.  Gate (iii) makes this a second upper edge on W_th, tighter than A6.U1 by the surgery cost; the sheet's A6 row lists only A6.U1.  (bounds: A6.U2)
+- OQ33 / CR12 (run 10): the lab number is in (cr12_C, cr12_g_min, status LAB), but W_nat = 3.3 sqrt(C (L_ring/xi_0)/g) needs xi_0 = lambda_L/kappa in metres, and the sheet adopts no kappa (F-D3) and no lower edge on lambda_L (W10b).  Section 10 gives the edge and the window under each scanned kappa.  The trapped ambient flux (the other part of W_nat, B7 and T3) is not computed by the box and not here (finding F11).  The flux a bolt gives a ring (table) is a reference, not an edge: a bolt cannot make the condensate, gate (i).  (bounds: A6.L1)
+- CR8 (run 10): the tube tension per quantum is in (cr8_eps1_k*, status LAB) but it is a function of kappa and of lambda_L in metres, neither adopted (F-D3, W10b).  Gate (iii) makes this a second upper edge on W_th, below A6.U1 by the surgery cost; the sheet's A6 row lists only A6.U1.  Section 10 gives it under each scanned kappa: it does not bind unless lambda_L is far below dx.  (bounds: A6.U2)
 - B9: j_c and the wire section are not given numbers; W_max is unknown, so this upper edge cannot be written.  (bounds: A6.U3)
 - W8: tau_w (the chiral twist of the ambient order), the normalisation of S_ij and the source normalisation p_ref are not decided (OQ9, OQ15).  The lodestone case enters through T3 as bound currents (OQ8), not through g_chi.  (bounds: A8.L1)
 - W8: same missing inputs as A8.L1.  (bounds: A8.U1)
@@ -580,6 +596,7 @@ Not solved here: the column-consistency check e_1 rho <= B_c0 m_1 n_c / 2 (it ho
 - W9: waits for CR4 from M-Lab 3a, and for the lamp's pulse energy and volume.  (bounds: A9.L2)
 - OQ34: which case says K p is too stiff?  None is carded.  (bounds: A9.U1)
 - W10: the means of forming a dead zone is not decided, so the lower edge of T_pair cannot be written.  (bounds: A10T.L1)
+- CR7 (run 10): f(kappa) is measured (cr7_border_k*, status LAB: 1.0001 for kappa >= 2, 1.38 at kappa = 1, 4.5 at kappa = 0.3) but the sheet adopts no kappa (F-D3), so the bound is not written by default; section 10 gives it under each scanned kappa.  A10L.U1 is the f = 1 reading and stays the default edge.  (bounds: A10L.U2)
 - W10b: no decision says how many cells per screening length the solve needs.  (bounds: A10L.L1)
 - W11: no case gives a settling time for borders, tangles or conduction.  (bounds: A11.U1)
 - O1 to O6 are all settled (O3 re-settled in run 9, section 3).  The deposit strike rates (0.1 to 1 a year) are (u).
@@ -668,6 +685,25 @@ Not solved here: the column-consistency check e_1 rho <= B_c0 m_1 n_c / 2 (it ho
 | n_ret_lo | 40 | kT | SRC | case C151, sheet A9: retention over 40-43 kT (also the retention barrier of the O1 check) |
 | n_ret_hi | 43 | kT | SRC | case C151, sheet A9 |
 | lambda_cells_max | 1 | cells | ASM | sheet A10: lambda_L <= dx, ASM (R0 T10 asks only for sharp borders) |
+| cr12_C | 0.1096 | 1 | LAB | lab/results/magicL/M3/3b_report.md section 4 (CR12): sigma_W^2 = C L_ring/xi_hat, C = 0.1096 +- 0.0017 over nine points; geodesic estimate 1/12, a factor 1.32 lower |
+| cr12_z | 3.3 | 1 | SRC | 99.9% point of /W/ for a normal winding, 3.3 sigma (rule PASS_RULE_M3B B4; the standard two-sided 99.9% value is 3.29) |
+| cr12_g_min | 10.4 | 1 | LAB | lab/results/magicL/M3/3b_report.md section 4 (CR12): xi_hat/xi_0 = 10.4 at the fastest quench the box ran (tau_Q = 20 tau_0), the smallest freeze-out length measured, so the most windings; a quench faster than 20 tau_0 was not run |
+| cr12_L_lo | 64 | 1 | LAB | lab/results/magicL/M3/3b_report.md section 4: the box's range of L_ring/xi_0 is 64 to 256; a W_nat outside it is an extrapolation of the independent-domain scaling (slope of ln var on ln L 0.99 to 1.02) |
+| cr12_L_hi | 256 | 1 | LAB | lab/results/magicL/M3/3b_report.md section 4: upper end of the box's range of L_ring/xi_0 |
+| cr7_border_k0.3 | 4.499 | 1 | LAB | lab/results/magicL/M3/3b_report.md section 2 (CR7): max(w_psi, lambda_B)/lambda of a step border at kappa = 0.3 (w_psi/xi = 1.3497) |
+| cr7_border_k0.5 | 2.71 | 1 | LAB | lab/results/magicL/M3/3b_report.md section 2 (CR7): max(w_psi, lambda_B)/lambda of a step border at kappa = 0.5 (w_psi/xi = 1.3551) |
+| cr7_border_k0.7071 | 1.928 | 1 | LAB | lab/results/magicL/M3/3b_report.md section 2 (CR7): max(w_psi, lambda_B)/lambda of a step border at kappa = 0.7071 (w_psi/xi = 1.3632) |
+| cr7_border_k1 | 1.376 | 1 | LAB | lab/results/magicL/M3/3b_report.md section 2 (CR7): max(w_psi, lambda_B)/lambda of a step border at kappa = 1 (w_psi/xi = 1.3759) |
+| cr7_border_k2 | 1 | 1 | LAB | lab/results/magicL/M3/3b_report.md section 2 (CR7): max(w_psi, lambda_B)/lambda of a step border at kappa = 2 (w_psi/xi = 1.4133) |
+| cr7_border_k5 | 1 | 1 | LAB | lab/results/magicL/M3/3b_report.md section 2 (CR7): max(w_psi, lambda_B)/lambda of a step border at kappa = 5 (w_psi/xi = 1.4676) |
+| cr7_border_k10 | 1 | 1 | LAB | lab/results/magicL/M3/3b_report.md section 2 (CR7): max(w_psi, lambda_B)/lambda of a step border at kappa = 10 (w_psi/xi = 1.4985) |
+| cr8_eps1_k0.3 | 0.05663 | 1 | LAB | lab/results/magicL/M3/3b_report.md section 3 (CR8): tube energy per length of one quantum at kappa = 0.3, in Phi_0M^2/(mu_M0 lambda^2) |
+| cr8_eps1_k0.5 | 0.06907 | 1 | LAB | lab/results/magicL/M3/3b_report.md section 3 (CR8): tube energy per length of one quantum at kappa = 0.5, in Phi_0M^2/(mu_M0 lambda^2) |
+| cr8_eps1_k0.7071 | 0.07958 | 1 | LAB | lab/results/magicL/M3/3b_report.md section 3 (CR8): tube energy per length of one quantum at kappa = 0.7071, in Phi_0M^2/(mu_M0 lambda^2) |
+| cr8_eps1_k1 | 0.09205 | 1 | LAB | lab/results/magicL/M3/3b_report.md section 3 (CR8): tube energy per length of one quantum at kappa = 1, in Phi_0M^2/(mu_M0 lambda^2) |
+| cr8_eps1_k2 | 0.1236 | 1 | LAB | lab/results/magicL/M3/3b_report.md section 3 (CR8): tube energy per length of one quantum at kappa = 2, in Phi_0M^2/(mu_M0 lambda^2) |
+| cr8_eps1_k5 | 0.1783 | 1 | LAB | lab/results/magicL/M3/3b_report.md section 3 (CR8): tube energy per length of one quantum at kappa = 5, in Phi_0M^2/(mu_M0 lambda^2) |
+| cr8_eps1_k10 | 0.2272 | 1 | LAB | lab/results/magicL/M3/3b_report.md section 3 (CR8): tube energy per length of one quantum at kappa = 10, in Phi_0M^2/(mu_M0 lambda^2) |
 
 Owner inputs are all settled (status ASM, source 'owner O_n (settled 2026-12-02)'); there are no option overrides.
 
@@ -676,3 +712,89 @@ Constants: h, k_B, e, c exact (SI 2019); mu0 and alpha_EM CODATA 2018.  The geom
 ## 9. Run
 
 `python lab/magicL/l1_windows.py` under the lab lock and the memory cap; pure Python, no random numbers, so the report is the same on every run.
+
+## 10. M-Lab 3b inputs (status LAB): A6 and A10
+
+Source: `lab/results/magicL/M3/3b_report.md` (2026-12-05).  Verdicts of the box: CR7, CR8 and CR12 SUPPORTS, CR9 UNCLEAR.  What this section does: put the lab's numbers where the window solver can read them, and say which edges close.  Every scenario row adopts a kappa and a lambda_L that the sheet has not adopted (F-D3, W10b); a row is what the window would be if it were, not a decision.  Nothing is interpolated between the scanned kappa.
+
+### 10.1 Inputs and their uncertainties
+
+| Input or group | Value | Uncertainty stated by the box |
+| --- | --- | --- |
+| cr12_C (sigma_W^2 = C L_ring/xi_hat) | 0.1096 | +-0.0017 (spread of the nine ring points, 0.1071 to 0.1122; each point's own variance has a 3% standard error) |
+| cr12_g_min (xi_hat/xi_0 at tau_Q = 20) | 10.4 | 10.41 to 10.46 over L = 64 to 256 at tau_Q = 20 (xi_hat grows as tau_Q^0.238, 13.8 at 80, 20.3 at 320) |
+| CR7 border factor f(kappa), seven kappa | 0.3: 4.499, 0.5: 2.71, 0.7071: 1.928, 1: 1.376, 2: 1, 5: 1, 10: 1 | converged: w_psi to 1.3e-6 absolute, lambda_B to 2.6e-5 relative (BVP tolerance and domain study) |
+| CR8 eps_1(kappa) in Phi_0M^2/(mu_M0 lambda^2) | 0.3: 0.05663, 0.5: 0.06907, 0.7071: 0.07958, 1: 0.09205, 2: 0.1236, 5: 0.1783, 10: 0.2272 | converged: 2D lattice against the radial reference to 5.4e-4 at the finest grid (second order) |
+| CR9 patches f_p xi/eps_1 (r_p = xi) | (kappa 0.7, delta 0.3): 0.055, (kappa 0.7, delta 1.0): 0.1454, (kappa 2.0, delta 0.3): 0.0327, (kappa 2.0, delta 1.0): 0.0849, (kappa 5.0, delta 0.3): 0.0166 | patches: force changes 0.3% to 0.5%, U_p 1% between h = 1/4 and 1/8; holes UNCLEAR |
+
+### 10.2 CR12 into A6.L1: W_nat and the A6 window
+
+W_nat = z sqrt(C (L_ring/xi_0)/g) with z = 3.3, C = 0.1096, g = 10.4 (the fastest quench the box ran, so the most windings), L_ring = 2 pi R_ring = 0.6283 m (R_ring is U), xi_0 = lambda_L/kappa.  The band is C at its measured spread, 0.1071 to 0.1122.  The box ran L_ring/xi_0 from 64 to 256; a row outside it is an extrapolation of the independent-domain scaling and is marked.  The edge is the Kibble-Zurek part of W_nat only; the trapped ambient flux is not in it (finding F11).  Upper edge: A6.U1 (A6.U2 does not bind, 10.3).
+
+| kappa | lambda_L / dx | L_ring/xi_0 | in the box's range | W_nat (A6.L1) | band (C spread) | A6 window | G6 | pick (middle) | margins (low / high) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.3 | 1 | 3.77 | no (extrapolated) | 0.6578 | 0.6502 to 0.6655 | [0.6578, 1.34e+13] | OK | 2.97e+06 | 4.52e+06 / 4.52e+06 |
+| 0.3 | 0.5 | 7.54 | no (extrapolated) | 0.9302 | 0.9195 to 0.9412 | [0.9302, 1.34e+13] | OK | 3.54e+06 | 3.8e+06 / 3.8e+06 |
+| 0.3 | 0.25 | 15.08 | no (extrapolated) | 1.316 | 1.3 to 1.331 | [1.316, 1.34e+13] | OK | 4.21e+06 | 3.2e+06 / 3.2e+06 |
+| 0.5 | 1 | 6.283 | no (extrapolated) | 0.8492 | 0.8394 to 0.8592 | [0.8492, 1.34e+13] | OK | 3.38e+06 | 3.98e+06 / 3.98e+06 |
+| 0.5 | 0.5 | 12.57 | no (extrapolated) | 1.201 | 1.187 to 1.215 | [1.201, 1.34e+13] | OK | 4.02e+06 | 3.35e+06 / 3.35e+06 |
+| 0.5 | 0.25 | 25.13 | no (extrapolated) | 1.698 | 1.679 to 1.718 | [1.698, 1.34e+13] | OK | 4.78e+06 | 2.81e+06 / 2.81e+06 |
+| 0.7071 | 1 | 8.886 | no (extrapolated) | 1.01 | 0.9982 to 1.022 | [1.01, 1.34e+13] | OK | 3.68e+06 | 3.65e+06 / 3.65e+06 |
+| 0.7071 | 0.5 | 17.77 | no (extrapolated) | 1.428 | 1.412 to 1.445 | [1.428, 1.34e+13] | OK | 4.38e+06 | 3.07e+06 / 3.07e+06 |
+| 0.7071 | 0.25 | 35.54 | no (extrapolated) | 2.02 | 1.996 to 2.043 | [2.02, 1.34e+13] | OK | 5.21e+06 | 2.58e+06 / 2.58e+06 |
+| 1 | 1 | 12.57 | no (extrapolated) | 1.201 | 1.187 to 1.215 | [1.201, 1.34e+13] | OK | 4.02e+06 | 3.35e+06 / 3.35e+06 |
+| 1 | 0.5 | 25.13 | no (extrapolated) | 1.698 | 1.679 to 1.718 | [1.698, 1.34e+13] | OK | 4.78e+06 | 2.81e+06 / 2.81e+06 |
+| 1 | 0.25 | 50.27 | no (extrapolated) | 2.402 | 2.374 to 2.43 | [2.402, 1.34e+13] | OK | 5.68e+06 | 2.37e+06 / 2.37e+06 |
+| 2 | 1 | 25.13 | no (extrapolated) | 1.698 | 1.679 to 1.718 | [1.698, 1.34e+13] | OK | 4.78e+06 | 2.81e+06 / 2.81e+06 |
+| 2 | 0.5 | 50.27 | no (extrapolated) | 2.402 | 2.374 to 2.43 | [2.402, 1.34e+13] | OK | 5.68e+06 | 2.37e+06 / 2.37e+06 |
+| 2 | 0.25 | 100.5 | yes | 3.397 | 3.358 to 3.437 | [3.397, 1.34e+13] | OK | 6.76e+06 | 1.99e+06 / 1.99e+06 |
+| 5 | 1 | 62.83 | no (extrapolated) | 2.685 | 2.654 to 2.717 | [2.685, 1.34e+13] | OK | 6.01e+06 | 2.24e+06 / 2.24e+06 |
+| 5 | 0.5 | 125.7 | yes | 3.798 | 3.754 to 3.842 | [3.798, 1.34e+13] | OK | 7.15e+06 | 1.88e+06 / 1.88e+06 |
+| 5 | 0.25 | 251.3 | yes | 5.371 | 5.309 to 5.434 | [5.371, 1.34e+13] | OK | 8.5e+06 | 1.58e+06 / 1.58e+06 |
+| 10 | 1 | 125.7 | yes | 3.798 | 3.754 to 3.842 | [3.798, 1.34e+13] | OK | 7.15e+06 | 1.88e+06 / 1.88e+06 |
+| 10 | 0.5 | 251.3 | yes | 5.371 | 5.309 to 5.434 | [5.371, 1.34e+13] | OK | 8.5e+06 | 1.58e+06 / 1.58e+06 |
+| 10 | 0.25 | 502.7 | no (extrapolated) | 7.595 | 7.508 to 7.685 | [7.595, 1.34e+13] | OK | 1.01e+07 | 1.33e+06 / 1.33e+06 |
+
+Reading: W_nat is a few quanta (1 to 7.595 over the rows) against an upper edge of 1.34e+13, so the window is G6 OK by a factor of order 1e12 whichever kappa is adopted; the pick is the geometric middle and both margins are about 1e6 or more.  The lower edge matters for the gate (a ring that closes by chance has W up to W_nat) and not for the width of the window.  W_nat grows as sqrt(kappa/lambda_L): a screening length 10 times shorter raises it 3.2 times.
+
+### 10.3 CR8 into A6.U2: the surgery edge
+
+| kappa | eps_1 (Phi_0M^2/(mu_M0 lambda^2)) | tension at lambda_L = dx (J/m) | R_2 | R_3 | A6.U2 / A6.U1 at lambda_L = dx | at dx/100 | at dx/1e4 | at dx/1e6 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.3 | 0.05663 | 7.71e-23 | 0.901 | 0.851 | 1 | 1 | 1 | 0.7261 |
+| 0.5 | 0.06907 | 9.4e-23 | 0.958 | 0.935 | 1 | 1 | 1 | 0.6789 |
+| 0.7071 | 0.07958 | 1.08e-22 | 1 | 1 | 1 | 1 | 1 | 0.6422 |
+| 1 | 0.09205 | 1.25e-22 | 1.046 | 1.071 | 1 | 1 | 0.9999 | 0.6022 |
+| 2 | 0.1236 | 1.68e-22 | 1.146 | 1.231 | 1 | 1 | 0.9999 | 0.5163 |
+| 5 | 0.1783 | 2.43e-22 | 1.288 | 1.476 | 1 | 1 | 0.9999 | 0.407 |
+| 10 | 0.2272 | 3.09e-22 | 1.391 | 1.671 | 1 | 1 | 0.9999 | 0.3389 |
+
+Reading: the tension of one quantum at lambda_L = dx is about 1e-22 J/m, so the surgery of a ring at W_human costs far under a joule against E_src = 1000 J and A6.U2 equals A6.U1 to many digits; it starts to bind only when lambda_L is about 1e-6 dx or finer (the tension goes as 1/lambda_L^2).  The edge is therefore closed in the sense that matters: it is not a second upper edge for any lambda_L the grid could carry.  R_W (columns R_2, R_3) is the lab's departure from the sheet's linear K_rim = W x tension for W quanta merged in one tube: 0.85 to 1.67 over the scan; it changes no window because the surgery term is negligible (finding F12).
+
+### 10.4 CR7 into A10 lambda_L
+
+| kappa | w_psi/xi | f = max(w_psi, lambda_B)/lambda | border width in cells at lambda_L = dx | A10L upper edge (m) | binding | against the sheet's dx | verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.3 | 1.35 | 4.499 | 4.499 | 0.01111 | A10L.U2 | 0.2223 | ONE-SIDED |
+| 0.5 | 1.355 | 2.71 | 2.71 | 0.01845 | A10L.U2 | 0.369 | ONE-SIDED |
+| 0.7071 | 1.363 | 1.928 | 1.928 | 0.02593 | A10L.U2 | 0.5187 | ONE-SIDED |
+| 1 | 1.376 | 1.376 | 1.376 | 0.03634 | A10L.U2 | 0.7267 | ONE-SIDED |
+| 2 | 1.413 | 1 | 1 | 0.04998 | A10L.U2 | 0.9995 | ONE-SIDED |
+| 5 | 1.468 | 1 | 1 | 0.05 | A10L.U2 | 0.9999 | ONE-SIDED |
+| 10 | 1.498 | 1 | 1 | 0.05 | A10L.U2 | 0.9999 | ONE-SIDED |
+
+Reading: the border is 1.35 to 1.50 xi for any kappa, so it is xi-limited below kappa about 1.4 and lambda-limited above.  For kappa >= 2 the sheet's lambda_L <= dx is right to 0.05% (A10L.U2 gives 0.04998 m, 0.04999 m); at kappa = 1 it is 27% tighter (0.0363 m), at 0.5 it is 63% tighter (0.0185 m).  If R0 T10's 'a few cells' is read as 4 cells (the box's statement, not an owner choice) the edge is f/4 times looser than the sheet's one cell.  The lower edge (W10b, cells per screening length for the solve) is not given by any box number and stays OPEN; A10 T_pair (A10T) is not touched by M-Lab 3b (the box held T fixed; xi(T) near T_pair is reported, not scanned, F-D5) and stays as it was.
+
+### 10.5 CR9: no window reads it
+
+The pinning force over the tension is a Bucket C ratio with no Bucket A dial: it bears on the Peierls drag b_P (B9) and on case C155 (engraved geometry), not on A6 or A10.  The box's verdict is UNCLEAR: patches are exported and converged (f_p xi/eps_1 0.017 to 0.145 at r_p = xi, kappa 0.7 to 5, falling in xi units as kappa grows), and the hole force is not obtainable with the constrained-zero method (the winding jumps branch); the 3D pin and the transport-current check were not run.  Nothing enters the solver.
+
+### 10.6 Findings for the sheet (Level 1)
+
+**F10. Kappa is the missing decision.**  CR7, CR8 and CR12 are all functions of kappa = lambda_L/xi (the box's F-D3), and the sheet has no kappa and no lower edge on lambda_L.  With them the three new edges are formulas without a number; with a scanned kappa each closes (10.2 to 10.4).  Adopting kappa (or stating that every kappa from 0.3 to 10 is acceptable) is the single decision that lets A6 and A10 lambda_L close by default.
+
+**F11. W_nat is only half computed.**  The box gives the Kibble-Zurek winding.  The other part, flux trapped from the ambient field when the ring condenses, is on the sheet (B7, T3) and not in the solver.  With the solver's own flux-count formula (the W_bolt row) at the planet's 65 microtesla, k_x = 0.0001, g_M = 1 and a 10 cm ring that count is about 9.875e+04 quanta, four to five orders above the Kibble-Zurek part.  Whether a field-cooled ring traps it in this form depends on how T3 couples the planet's ordinary field to the magic flux; the sheet should say, because if it does the lower edge of A6 is that number and the pick moves to about 1e9 (the window stays G6 OK).  Not entered as an edge: the formula is a reference, not a sheet law.
+
+**F12. R_W departs from the sheet's linear K_rim** (box finding, conditional on kappa): merged W-quanta tubes cost 15% to 45% more than W separate quanta at kappa = 2 to 5 for W = 2 to 3, and less for kappa below 0.707.  It changes no window here because the surgery energy is negligible at lambda_L near dx.
+
+**F13. The box's literal gates.**  A4's core-slope interval at kappa = 20 fails as written (the interval is the kappa-to-infinity value) and A6's type-I limit passes only under an extrapolation chosen after the data; neither enters a window.  CR12's tau_Q exponent is -0.23, not the mean-field -1/3, so xi_hat at slower quenches is longer than the Kibble-Zurek rule; the solver uses the fastest quench the box ran, the conservative end, and a quench faster than 20 tau_0 was not run.
