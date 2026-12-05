@@ -77,6 +77,7 @@ from dataclasses import dataclass, fields
 from . import core, describe, scope
 from .tourney import Tourney
 from .api import Decision, DecisionRequest, Menu, Why
+from .seam import Seen
 from .choosers import Combined, Gate, Player, Random, Rules, one_hot
 
 MODES = ("reactive", "featured", "all")
@@ -152,7 +153,7 @@ class Mind:
         addressed  the people the player addressed, who have not chosen since
     """
 
-    def __init__(self, config=None, model=None, ask=None, cat=None):
+    def __init__(self, config=None, model=None, ask=None, cat=None, npc=None):
         self.config = c = config or MindConfig()
         self.cat = cat or core.catalog()
         self.tick = 0
@@ -161,7 +162,9 @@ class Mind:
         self.jobs = {}
         self.addressed = set()
         self._ids = set()
-        self.npc = NPC[c.npc](c.seed)
+        # `npc`: a chooser object for every other NPC, in place of the named one
+        # (a seam.Seam, which also gets the typed menu: seam.py)
+        self.npc = NPC[c.npc](c.seed) if npc is None else npc
         self.model = None
         if model is not None:
             combined = Combined(_Metered(model, self), seed=c.seed)
@@ -192,6 +195,8 @@ class Mind:
         chooser = self.chooser(who)
         player = chooser is self.player
         if c.menu == "two" and not player:
+            if getattr(chooser, "informed", False):
+                raise NotImplementedError("a chooser behind the seam reads the flat menu; the two-level menu waits for the link")
             return self._two(backend, who, reason, chooser)
         opts = backend.bind(who)
         prior, avg, hab = backend.rule_scores(who, opts)
@@ -208,6 +213,9 @@ class Mind:
         req = DecisionRequest(self._id(who), who, reason, describe.describe(sc, c.setting),
                               describe.question(state), tuple(o.text for o in m.options),
                               tuple(o.group for o in m.options), m.prior, m.prior_avg, m.habit)
+        if getattr(chooser, "informed", False):     # the seam: the typed menu goes by its own path, never in the request
+            body = getattr(backend, "body", None)
+            chooser.see(req.id, Seen(m, state, () if body is None else body(who)))
         chain = self._chain(who, reason, m) if player else ()
         if chain:                           # the next option of the player's chain: nobody is asked
             dec = Decision(req.id, m.options.index(chain[0]), "chain")
