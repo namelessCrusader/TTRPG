@@ -208,3 +208,106 @@ def install_scopes(monkeypatch, names, family):
             if callable(f) and not isinstance(f, (type, staticmethod, classmethod)) and pred(n) and (cls, n) not in seen:
                 seen.add((cls, n))
                 monkeypatch.setattr(cls, n, _wrap(f, "%s.%s" % (cls.__name__, n), False))
+
+
+# ── the BODY family (wave 16, guards): every writer of `eid` or `moving` bumps the body generation itself ─────
+# The body claim (`persons._claim_bodies`) is cached on (matter epoch, body generation, arrays, people). A writer
+# of an eid or of the `moving` mask that does not call `bricks.touch_body` serves a stale claim whenever the
+# matter epoch did not move with it. The scope is the one of the matter audit (nested, a callee that is a scope
+# takes its own writes and its own touches, a covering touch of a caller or callee never excuses a writer),
+# over the two arrays and the generation counter instead of the four matter arrays and the brick versions.
+BODY_WRITERS = [
+    ("voxel.bodies", "_lift"), ("voxel.bodies", "_put"),
+    ("voxel.edgewear", "_deposit"), ("voxel.fields", "fill"), ("voxel.support", "_shatter"),
+    ("voxel.things", "stamp"), ("voxel.things", "_unmake"), ("voxel.things", "_law_identity"),
+    ("voxel.things", "_give"),
+    ("mpm.matter", "promote"), ("mpm.matter", "_promote_bonds"), ("mpm.matter", "unrasterize"),
+    ("mpm.matter", "_write_back"), ("mpm.matter", "_hand"), ("mpm.matter", "_raster"),
+]
+BODY_RESULT = {}       # "module.function" -> [calls, calls that changed an eid or moving]
+_BSTACK = {}
+
+
+class _BodyScope:
+    __slots__ = ("name", "w", "base", "gen", "changed", "touched")
+
+    def __init__(self, name, w, snap):
+        self.name, self.w = name, w
+        self.base, self.gen = snap
+        self.changed = self.touched = False
+
+    def fold(self, snap):
+        arrs, gen = snap
+        if any(not np.array_equal(_bits(a), _bits(b)) for a, b in zip(arrs, self.base)):
+            self.changed = True
+        if gen != self.gen:
+            self.touched = True
+        self.base, self.gen = arrs, gen
+
+
+def _bsnap(w):
+    return (w.eid.copy(), w.moving.copy()), B.state(w).body_gen
+
+
+def _bwrap(fn, label):
+    def scoped(*args, **kw):
+        w = _world(args)
+        if w is None or not hasattr(w, "eid"):
+            return fn(*args, **kw)
+        st = _BSTACK.setdefault(id(w), [])
+        cur = _bsnap(w)
+        if st:
+            st[-1].fold(cur)
+        sc = _BodyScope(label, w, cur)
+        st.append(sc)
+        ok = False
+        try:
+            r = fn(*args, **kw)
+            ok = True
+        finally:
+            st.pop()
+            if not ok and st:
+                st[-1].base, st[-1].gen = _bsnap(w)
+        end = _bsnap(w)
+        sc.fold(end)
+        if st:
+            st[-1].base, st[-1].gen = end
+        row = BODY_RESULT.setdefault(label, [0, 0])
+        row[0] += 1
+        row[1] += bool(sc.changed)
+        if sc.changed and not sc.touched:
+            raise WriterAuditError("%s changed an eid or the moving mask and did not call touch_body itself: a "
+                                   "covering touch elsewhere would hide this from the whole-scan audit" % label)
+        return r
+    scoped.__wrapped__ = fn
+    scoped.__name__ = getattr(fn, "__name__", label)
+    return scoped
+
+
+def install_body(monkeypatch, writers=None):
+    """Wrap every body writer in a scope (methods, on each class of its module that defines them)."""
+    import importlib
+    BODY_RESULT.clear()
+    _BSTACK.clear()
+    from src.voxel.sim import World
+    for mod, name in (BODY_WRITERS if writers is None else writers):
+        m = importlib.import_module("src." + mod)
+        label = "%s.%s" % (mod.split(".")[-1], name)
+        found = False
+        fn = getattr(m, name, None)
+        if callable(fn) and getattr(fn, "__module__", None) == m.__name__ and not isinstance(fn, type):
+            new = _bwrap(fn, label)                   # (a module-level function: replaced wherever it is held)
+            for mm in [x for k, x in list(sys.modules.items()) if k.startswith("src.") and x is not None]:
+                for k, v in list(vars(mm).items()):
+                    if v is fn:
+                        monkeypatch.setattr(mm, k, new)
+            found = True
+        for v in list(vars(m).values()):
+            if isinstance(v, type) and v.__module__ == m.__name__ and name in v.__dict__ \
+                    and callable(v.__dict__[name]):
+                monkeypatch.setattr(v, name, _bwrap(v.__dict__[name], label))
+                found = True
+        if name in World.__dict__ and callable(World.__dict__[name]):     # (the lazy laws' wrapper on World)
+            monkeypatch.setattr(World, name, _bwrap(World.__dict__[name], label))
+        if not found:
+            raise LookupError("no method %s in module %s" % (name, mod))

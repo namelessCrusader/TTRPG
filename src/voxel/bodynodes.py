@@ -526,6 +526,8 @@ def advance(heat, nodes, geom, env, dt, met=1.0, hour=12.0, sub=SUB_S, act_zone_
     out["zone_W"] = {z: v / dt for z, v in out["zone_W"].items()}
     heat["T_pool"] = float(temps(nodes)[POOL])
     heat["film_g"] = nodes["film_g"].tolist()
+    if heat["alive"]:
+        heat["fit"].update(DG.fits(st))                 # E38: what the stores leave of consciousness
     return out
 
 
@@ -549,6 +551,9 @@ def _substep(heat, nodes, geom, env, dt, met, hour, zp, sheet, mass, prm, st, ou
         ctl = TR.Outputs({z: 0.0 for z in ZONES}, {z: 1.0 for z in ZONES}, 0.0)
     # --- power: ONE source (energetics) ---
     q_t = tissue_heat(geom, heat, T, sheet, zp) if live else np.zeros(N_NODES)
+    ad = DG.adapt(st) if live else 0.0                # a long fast cuts the basal heat (E38)
+    if ad > 0.0:
+        q_t = q_t * (1.0 - ad)
     P_tissue = float(q_t.sum())
     mb = EN.met_b_of(P_tissue, mass) if P_tissue > 0 else 0.9
     floor = EN.rest_floor_w(P_tissue, mass, sheet.height_m, not heat["asleep"])

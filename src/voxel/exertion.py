@@ -44,6 +44,7 @@ from statistics import NormalDist
 from . import bodysheet as _bs
 from . import fatigue as _fat
 from . import energetics as _en
+from . import digestion as _dg
 
 STOCK_STRENGTH_N = 400.0
 REF_MASS_KG = 70.0
@@ -112,16 +113,29 @@ def _z_hashed(act, pid, name, sigma):
     return math.exp(sigma * n)
 
 
+def metabolic_capacity(p):
+    """(strength, endurance), 0..1: what the body's own stores leave of its work capacity (E38). Starvation
+    takes strength by the protein left and endurance by its 3.5 power; dehydration takes aerobic
+    capacity from 2 percent of body mass, more the warmer the skin, and leaves strength alone
+    (digestion.py, with the sources). A body with no stores, or a fed and watered one, is (1, 1)
+    exactly."""
+    h = p.get("heat")
+    st = h.get("stores") if h else None
+    if not st or "lean0_g" not in st:
+        return 1.0, 1.0
+    return _dg.strength_factor(st), _dg.endurance_factor(st, h.get("T_skin_mean", 33.0))
+
+
 def strength_of(p):
     own = p.get("strength_N")
     if own is not None:
-        return float(own)
+        return float(own) * metabolic_capacity(p)[0]
     sh = p.get("sheet")
     # a sheet that says neither its own strength nor a mass (a scene's partial
     # sheet, holding only some other number) leaves the stock adult
     if isinstance(sh, dict) and ("strength_N" in sh or "mass_kg" in sh):
-        return _bs.strength_N(sh)
-    return STOCK_STRENGTH_N
+        return _bs.strength_N(sh) * metabolic_capacity(p)[0]
+    return STOCK_STRENGTH_N * metabolic_capacity(p)[0]
 
 
 def mass_of(p):
@@ -135,7 +149,7 @@ def state_factor(p, kind="kick", situation=1.0):
     st = (p.get("body") or {}).get("fat", {}).get(limb)
     f = 1.0
     if st is not None:
-        f = _fat.capacity(st, 0.0) * _fat.push_factor(st)
+        f = _fat.capacity(st, 0.0) * _fat.push_factor(st, metabolic_capacity(p)[1])
     f *= min(max(float(situation), 0.0), 1.0)
     bones = (p.get("body") or {}).get("bones")
     if kind == "kick" and bones:
@@ -191,7 +205,7 @@ def reserve_J(p, mass_kg=None):
     the limb's reserve above critical power (W', fatigue.WP) times the body's
     own. The reserve comes back with the recovery of fatigue.WP_TAU_S."""
     m = mass_kg if mass_kg is not None else mass_of(p)
-    return _fat.W_PRIME_J_KG * m
+    return _fat.W_PRIME_J_KG * m * metabolic_capacity(p)[1]
 
 
 def pay_reserve(p, kind, J, now_s):

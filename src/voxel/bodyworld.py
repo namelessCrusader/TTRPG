@@ -36,12 +36,13 @@ from . import faceenv as FE
 from . import tissue as TI
 from .bodyheat import BodyHeatMixin
 from .coldworld import ColdWorld
+from .stores import StoresMixin
 from .materials import AIR
 
 SLOT_SPAN = 16                       # overlay ids per person: slot x 16 + zone + 1 (zones are 0..13)
 
 
-class BodyWorld(BodyHeatMixin, ColdWorld):
+class BodyWorld(BodyHeatMixin, StoresMixin, ColdWorld):
     E_dtype = np.float64             # D4: the energy array is float64 where bodies are warm
     body_heat = True                 # the capability: off, and a person gets no record (d)
 

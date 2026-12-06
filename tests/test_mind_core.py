@@ -297,7 +297,9 @@ def test_a_NEED_says_what_is_missing():
     assert core.needs(thirsty, menu_of([w]), CAT)[0].says == ("something to drink",)
     # no sentence for a drive whose verbs give no words, or that no verb of the backend serves
     assert core.needs(dataclasses.replace(FENN, drives=("safety",)), menu_of([w]), CAT) == ()
-    assert core.needs(hungry, menu_of([w]), CAT, backend="voxel") == ()
+    # (wave 16, E35: voxel has a verb that serves hunger now, `eat` from a store in reach, so the
+    # voxel backend says what is missing as the inn does; before it, no verb of voxel served it)
+    assert core.needs(hungry, menu_of([w]), CAT, backend="voxel")[0].says == ("something to eat",)
     with pytest.raises(ValueError, match="not in the catalog"):
         core.needs(dataclasses.replace(FENN, drives=("boredom",)), menu_of([w]), CAT)
 

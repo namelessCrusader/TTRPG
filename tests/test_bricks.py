@@ -194,3 +194,60 @@ def test_a_rebound_E_at_a_reused_address_is_not_taken_for_the_old_one():
             assert not bricks.any_E(w)
             return
     pytest.skip("the allocator never reused the address in 40 tries")
+
+
+class _BodyW:
+    """What `claim_key` reads from a world: `shape` and the three arrays."""
+    def __init__(self, shape):
+        self.shape = shape
+        self.mat = np.zeros(shape, np.uint8)
+        self.eid = np.zeros(shape, np.int32)
+        self.moving = np.zeros(shape, bool)
+
+
+def test_the_claim_key_is_the_same_while_the_arrays_are_the_same():
+    w = _BodyW((20, 20, 20))
+    assert bricks.claim_key(w) == bricks.claim_key(w)
+    k = bricks.claim_key(w)
+    bricks.touch_body(w)
+    assert bricks.claim_key(w) != k                                   # the body generation is in the key
+    k = bricks.claim_key(w)
+    w.eid = w.eid.copy()                                              # a rebind to a live other array
+    assert bricks.claim_key(w) != k
+
+
+@pytest.mark.parametrize("name", ["mat", "eid", "moving"])
+def test_the_body_claim_key_tells_a_new_array_from_the_old_one_even_at_the_same_address(name, monkeypatch):
+    """Reply 15, catch 1, made deterministic (the sceptic found the allocator test below passes with the old key):
+    pretend every array lives at one address, as a freed array's address is handed to a new one. A key built from
+    `id` then sees no change; the weak-reference key still tells the new array from the old one."""
+    monkeypatch.setattr(bricks, "id", lambda a: 12345, raising=False)
+    w = _BodyW((20, 20, 20))
+    k = bricks.claim_key(w)
+    old = getattr(w, name)
+    setattr(w, name, np.zeros(old.shape, old.dtype))
+    old = None
+    assert bricks.claim_key(w) != k
+
+
+@pytest.mark.parametrize("name", ["mat", "eid", "moving"])
+def test_a_rebound_body_array_at_a_reused_address_is_not_taken_for_the_old_one(name):
+    """Reply 15, catch 1: the body claim's key names each array it reads by its lifetime (weak reference, shape,
+    dtype), not by `id`. A freed array's buffer is handed to a new, empty one; with no touch the old claim must
+    not be served (the key built from the raw ids was equal)."""
+    import gc
+    shape = (20, 20, 20)
+    for _ in range(40):
+        w = _BodyW(shape)
+        old = getattr(w, name)
+        k = bricks.claim_key(w)
+        addr, dt = old.ctypes.data, old.dtype
+        old = None
+        setattr(w, name, None)
+        gc.collect()
+        new = np.zeros(shape, dt)
+        if new.ctypes.data == addr:
+            setattr(w, name, new)
+            assert bricks.claim_key(w) != k
+            return
+    pytest.skip("the allocator never reused the address in 40 tries")

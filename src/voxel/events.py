@@ -58,6 +58,9 @@ VERBS = (
     "shivers", "sweats",
     #   T11 mechanisms: a door or lid and what is done to it.
     "opens", "closes", "locks", "unlocks", "picks", "kicks", "jams", "forces",
+    # WAVE 16 (E35, stores.py): a mouthful taken from a store into a body. Appended after
+    # the wave 13 verbs, never reordered.
+    "drinks", "eats",
 )
 VERB_ID = {v: i for i, v in enumerate(VERBS)}
 

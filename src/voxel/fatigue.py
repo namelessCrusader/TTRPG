@@ -125,10 +125,12 @@ def step_dynamic(state, met, dt, mass_kg):
     return out
 
 
-def push_factor(state):
+def push_factor(state, aerobic=1.0):
     """How much of the legs' push and sprint speed the reserve allows: full
-    above wp 0.2, falling to the critical-power level (0.6, u) when empty."""
-    wp = state["wp"]
+    above wp 0.2, falling to the critical-power level (0.6, u) when empty.
+    `aerobic` (0..1, exertion.metabolic_capacity: starvation and dehydration) shrinks the
+    reserve the body has to draw on; 1 is the old law exactly."""
+    wp = state["wp"] * aerobic
     if wp >= WP_FULL:
         return 1.0
     return PUSH_AT_EMPTY + (1.0 - PUSH_AT_EMPTY) * wp / WP_FULL

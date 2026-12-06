@@ -477,6 +477,7 @@ class SupportMixin:
             # the identity pass's question, and it needs the eid to ask it.
             self.eid[tx, ty, tz] = e0
             _BR.touch_index(self, ("matter", "E"), (tx, ty, tz))
+            _BR.touch_body(self)                 # the body claim reads eids
         if fv > 0 and f != NOFLUID:              # the held fluid pours out where
             self.fl[x, y, z] = f                 # the cell used to be — the flow
             self.fvol[x, y, z] = fv              # law takes it from there

@@ -51,7 +51,9 @@ def test_the_SHIPPED_catalog_passes_every_check():
                                         "use_key", "pick_lock", "bar_door",
                                         "unbar_door", "kick_in",
                                         # (wave 15 batch 3, first aid: voxel only)
-                                        "press_wound", "bind_wound", "tourniquet_limb"}
+                                        "press_wound", "bind_wound", "tourniquet_limb",
+                                        # (wave 16, E35: a mouthful from a store in reach)
+                                        "eat", "drink"}
     # a verb with no program anywhere is in the catalog for its words, and is never offered
     assert "cut" not in c.runnable("rooms") + c.runnable("voxel")
 
@@ -394,7 +396,7 @@ def test_an_OPTION_from_the_catalog_has_the_catalog_s_words():
     with pytest.raises(ValueError, match="is not filled"):
         c.option("rooms", "give", {"target": tom})
     with pytest.raises(ValueError, match="does not run on voxel"):
-        c.option("voxel", "eat", {"target": Ref("thing", "b", "the bread")})
+        c.option("voxel", "give", {"target": Ref("person", "t", "Tom"), "thing": Ref("thing", "b", "the bread")})   # (wave 16: eat and drink run on voxel; give does not)
     blocked = c.option("rooms", "take", {"target": axe}, missing=("a free hand",))
     assert not blocked.ok and blocked.missing == ("a free hand",)
 

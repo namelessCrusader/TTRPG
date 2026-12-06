@@ -234,6 +234,7 @@ class LedgersMixin:
                 + self.matter.energy()
                 + self.gone.get("E", 0.0) + self.shed
                 + (self.records_owned_E() if self.records is not None else 0.0)
+                + (self.stores_owned_E() if self.__dict__.get("stores") else 0.0)   # a jug's heat (stores.py)
                 + (self.__dict__.get("gas_ke_J") or {}).get("ke", 0.0))   # the gas flow's kinetic energy (F1)
 
     def total_lost(self):

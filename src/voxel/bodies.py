@@ -169,6 +169,7 @@ class BodiesMixin:
                 vals.opt[f] = a[idx].copy()
                 a[idx] = 0
         _BR.touch_index(self, ("matter", "E"), idx)   # bricks: the cells emptied
+        _BR.touch_body(self)                          # (`eid` is carried: the body claim reads it)
         self._things_moved(vals[-1])
         return vals
 
@@ -190,6 +191,7 @@ class BodiesMixin:
             if a is not None:
                 a[idx] = opt.get(f, 0)
         _BR.touch_index(self, ("matter", "E"), idx)   # bricks: the cells filled
+        _BR.touch_body(self)
 
     @staticmethod
     def _as_body(vals):

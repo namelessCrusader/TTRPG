@@ -52,7 +52,7 @@ backends:
             bandage, defend, hide, search, open, play, wait]
   voxel:
     limbs: [legs, hands, mouth, waist, eyes]          # src/voxel/sim.py LIMBS
-    step_tests: [arrived, in_reach, took, swung, said, wake, operated, aided]
+    step_tests: [arrived, in_reach, took, swung, said, wake, operated, aided, consumed]
 
 # A CAPABILITY is a test on a thing (or, with self: true, on the actor), and
 # the words that a chooser reads. Each backend has its own test, or null.
@@ -68,11 +68,11 @@ capabilities:
   food:
     says: "something to eat"
     rooms: {prop: food}
-    voxel: null
+    voxel: {store: food}                # a food stock in reach (src/voxel/stores.py)
   drinkable:
     says: "something to drink"
     rooms: {prop_any: [ale, water, ale_source, water_source]}
-    voxel: null
+    voxel: {store: water}               # a vessel with water in reach (src/voxel/stores.py)
   playable:
     says: "something to play music on"
     rooms: {prop: music}
@@ -95,8 +95,8 @@ capabilities:
 # DRIVES that a verb can serve, with the test of "above its threshold" for
 # each backend.
 drives:
-  hunger: {rooms: {field: hunger, above: 0.6}, voxel: null}
-  thirst: {rooms: {field: thirst, above: 0.6}, voxel: null}
+  hunger: {rooms: {field: hunger, above: 0.6}, voxel: {body: hunger, above: 0.6}}
+  thirst: {rooms: {field: thirst, above: 0.6}, voxel: {body: thirst, above: 0.6}}
   safety: {rooms: {field: fear, above: 0.4},
            voxel: {percept_any: [sees_fire, scorched, chokes, hears_alarm, struck]}}
   harm:   {rooms: {field: anger_max, above: 0.4}, voxel: {sheet: harm}}
@@ -321,11 +321,11 @@ verbs:
     hint: food
     text: "eat {target}"
     told: "{actor} ate {target}"
-    duration: {rooms: 4}
+    duration: {rooms: 4, voxel: 30}
     interrupt_on: [harm_to_me, violence_seen, alarm_heard]
     backends:
       rooms: {verb: "eat"}
-      voxel: null
+      voxel: [{limb: mouth, match: {tag: eat}, until: consumed}]
 
   - id: drink
     group: body
@@ -334,11 +334,11 @@ verbs:
     hint: drinkable
     text: "drink {target}"
     told: "{actor} drank {target}"
-    duration: {rooms: 3}
+    duration: {rooms: 3, voxel: 20}
     interrupt_on: [harm_to_me, violence_seen, alarm_heard]
     backends:
       rooms: {verb: "drink"}
-      voxel: null
+      voxel: [{limb: mouth, match: {tag: drink}, until: consumed}]
 
   # a bucket in the hand, or a well or a barrel in the room
   - id: drink_from

@@ -94,7 +94,7 @@ from src.mind.api import Belief, Job, JobEvent, Percept, Ref, SelfState
 from src.mind.loop import Mind, MindConfig
 from src.mind.record import Recorder
 
-from . import aidlaw
+from . import aidlaw, digestion as DG
 from .beliefs import HARM, view, _percept
 from .events import _rid
 from .materials import CHEST0, FLESH, TICK_S
@@ -158,7 +158,14 @@ ACT = {"take": "takes", "swing": "swings", "let_go": "releases",
        "operate": ("opens", "closes", "locks", "unlocks", "picks", "forces", "jams"),
        "kick": ("kicks", "jams"),
        # first aid (aidlaw): the act is a 'holds' of the body's own, told apart by its result
-       "press": ("holds",), "bind": ("holds",), "tourniquet": ("holds",)}
+       "press": ("holds",), "bind": ("holds",), "tourniquet": ("holds",),
+       # a mouthful from a store in reach (stores.py): the act is a 'drinks' or an 'eats' of the
+       # body's own, and its result says whether anything moved
+       "drink": ("drinks",), "eat": ("eats",)}
+# The result of that event when a mouthful moved; any other result ("empty", "far", "out") fails the step.
+_SWALLOWED = frozenset({"drank", "ate"})
+# the body's own numbers the link hands the mind (Seen.body), from digestion.signals: 0 to 1
+BODY_SIGNALS = ("hunger", "thirst")
 # What an 'operated' step counts as done: this body's own act on a mechanism is
 # on the record. 'jams' is not among them: it FAILS the step, with the law's
 # word (locked, held, barred, blocked) as the reason.
@@ -178,6 +185,7 @@ _AID_VERBS = frozenset({"press_wound", "bind_wound", "tourniquet_limb"})
 AID_SCORE = {"press_wound": 0.5, "bind_wound": 0.45, "tourniquet_limb": 0.4}
 _AIDED = frozenset(aidlaw.AIDED)
 AID_TAG = {"press_wound": "press", "bind_wound": "bind", "tourniquet_limb": "tourniquet"}
+_STORE_VERBS = frozenset({"drink", "eat"})
 _DOOR_VERBS = frozenset({"open", "close_door", "use_key", "pick_lock", "bar_door",
                          "unbar_door", "kick_in"})
 # The limbs each stage of a reaction asks (will.py `_decide`): a flinch the
@@ -299,19 +307,27 @@ class VoxelBackend:
         holds = (p.get("dragging"),) if p.get("dragging") else ()
         holds += tuple(h[0].name for h in self._holds(p))
         afraid, harm = self.fears(p), self._harm(p)
+        need = {n: self._need(p, n) for n in BODY_SIGNALS}
         feels = [word for word, on in (
             ("hurt", p["hurt"] > 0.0), ("short of breath", p["smoke"] > 0.05),
             ("bleeding", any(wd.get("open") for wd in p.get("wounds") or ())),
             ("pressed", any((wd.get("press") or {}).get("F_eff") for wd in p.get("wounds") or ())),
             ("bound", any(wd.get("bind") for wd in p.get("wounds") or ())),
             ("tourniqueted", bool(p.get("tourniquets"))),
-            ("afraid", bool(afraid))) if on]
+            ("afraid", bool(afraid)),
+            ("thirsty", need["thirst"] >= self._above("thirst")),
+            ("hungry", need["hunger"] >= self._above("hunger"))) if on]
         if harm:
             feels.append("angry at " + " and ".join(sorted(harm)))
-        drives = tuple(d for d, on in (("safety", bool(afraid)), ("harm", bool(harm)))
+        drives = tuple(d for d, on in (("safety", bool(afraid)), ("harm", bool(harm)),
+                                       ("thirst", "thirsty" in feels), ("hunger", "hungry" in feels))
                        if on)
         return SelfState(p["name"], holds=holds, feels=tuple(feels),
                          drives=tuple(d for d in self.cat.drives if d in drives))
+
+    def _above(self, drive):
+        """The level a need is felt at (the catalog's test of the drive on this backend)."""
+        return (self.cat.drive_test(drive, NAME) or {}).get("above", 0.6)
 
     def percepts(self, who):
         """What the body perceived, in its own words (`beliefs.view`)."""
@@ -587,6 +603,8 @@ class VoxelBackend:
                 self._door_options(p, cells, add)
             if w.aid_menu:
                 self._aid_options(p, cells, add)
+            if w.__dict__.get("stores"):
+                self._store_options(p, cells, add)
             holds = self._holds(p)
             # A FREE HAND TAKES (the catalog's `free_hand`), whatever the
             # other one holds; which things it is offered is the hands'
@@ -697,6 +715,32 @@ class VoxelBackend:
                                         "goal": None},
                 duration=self.cat.verbs[verb].duration(NAME))
 
+    def _store_options(self, p, cells, add):
+        """A drink or a helping for each store in reach that has something to take, by the rows
+        the mouth would be offered (`stores.store_rows`: the same rows whether the body is
+        thirsty or not). Only facts filter; what it wants is its rule scores."""
+        w = self.w
+        for r in w.store_rows(p, cells):
+            s = w.stores[r["sid"]]
+            add(r["verb"], {"target": Ref("thing", f"s{r['sid']}", s["name"])},
+                {"store": r["sid"], "near": True, "goal": None},
+                duration=self.cat.verbs[r["verb"]].duration(NAME))
+
+    def _need(self, p, name):
+        """The body's own number for a need (0 to 1), or 0.0 for a body with no heat record."""
+        h = p.get("heat")
+        return 0.0 if h is None else float(DG.signals(h["stores"])[name])
+
+    def body(self, who):
+        """The body's own measures for a chooser that reads numbers (Seen.body, seam.py): the
+        continuous 0 to 1 hunger and thirst of digestion.signals, as (name, number) pairs sorted
+        by name. A body with no heat record has none."""
+        p = self.person(who)
+        if p.get("heat") is None:
+            return ()
+        sig = DG.signals(p["heat"]["stores"])
+        return tuple((n, float(sig[n])) for n in sorted(BODY_SIGNALS))
+
     def _payload(self, who, option):
         when, _, pay = self._bound.get(who, (None, (), {}))
         if when != self.w.tick or option.key not in pay:
@@ -737,6 +781,8 @@ class VoxelBackend:
                 s = self._door_score(p, v, pay, safety)
             elif v in _AID_VERBS:
                 s = self._aid_score(p, v, pay)
+            elif v in _STORE_VERBS:
+                s = self._need_score(p, v)
             elif v == "take":
                 s = 0.8 * max((drive.get(d, 0.0) for d in self._armed), default=0.0) \
                     if pay["weapon"] else 0.0
@@ -754,6 +800,15 @@ class VoxelBackend:
             out.append(s)
         prior = tuple(out)
         return prior, prior, (0.0,) * len(prior)
+
+    def _need_score(self, p, verb):
+        """The score of a mouthful: the body's own need it serves (thirst for a drink, hunger for
+        a meal), when that is above the catalog's threshold for the drive on this backend; else
+        NO_REASON (a body that is not hungry can still eat, by choice, rarely)."""
+        drive = self.cat.verbs[verb].serves[0]
+        above = (self.cat.drive_test(drive, NAME) or {}).get("above", 0.6)
+        x = self._need(p, drive)
+        return x if x >= above else NO_REASON
 
     def _aid_score(self, p, verb, pay):
         """The score of a first-aid act (AID_SCORE): a wound that still bleeds is a reason to
@@ -883,7 +938,7 @@ class VoxelBackend:
         m, limb = st.get("match"), st["limb"]
         if m is not None and m not in ("goal", "cell") and not isinstance(m, dict):
             raise ValueError(f"voxel steps match no {m!r} yet")
-        if st["until"] not in ("arrived", "took", "swung", "said", "wake", "operated", "aided"):
+        if st["until"] not in ("arrived", "took", "swung", "said", "wake", "operated", "aided", "consumed"):
             raise ValueError(f"voxel has no step test {st['until']!r} yet")
         want = take = None
         if m == "goal":
@@ -895,6 +950,9 @@ class VoxelBackend:
         elif m is not None and "aid" in pay:
             # a first-aid row, matched by whom it is for and which bone (aidlaw row fields)
             want = {"tag": m["tag"], "pid": pay["aid"]["pid"], "bone": pay["aid"]["bone"]}
+        elif m is not None and "store" in pay:
+            # a mouth row, matched by which store it is about (stores.store_rows row fields)
+            want = {"tag": m["tag"], "sid": pay["store"]}
         elif m is not None and "mid" in pay:
             # a mechanism row, matched by what it is about (mechlaw row fields)
             want = {"tag": m["tag"], "mid": pay["mid"], "op": pay["op"]}
@@ -1002,6 +1060,11 @@ class VoxelBackend:
                 if ev.verb == "jams":
                     return False, str(ev.result or "jammed")
             return any(ev.verb in OPERATED for ev in mine), ""
+        if until == "consumed":
+            for ev in mine:
+                if ev.verb in ("drinks", "eats"):
+                    return (True, "") if ev.result in _SWALLOWED else (False, f"nothing to take ({ev.result})")
+            return False, ""
         if until == "aided":
             return any(ev.verb == "holds" and ev.result in _AIDED for ev in mine), ""
         if until == "wake":

@@ -16,6 +16,7 @@ second fit target. If the file is absent the JOS-3 tests are skipped and
 `test_the_status_of_the_fit_is_printed` says so. All physical-number tests are
 test_u_*: independent of the code but not yet source-checked.
 """
+import copy
 import functools
 import json
 import os
@@ -384,13 +385,22 @@ def test_u_S6_a_meal_then_four_hours_then_three_days_without_food():
     h_fed = DG.hunger(st)
     cap_fed = DG.step(DG.new_stores(73.0, 0.19), 60.0, 600.0)["capacity"]
     cap_empty = None
+    muscle0 = st["glyc_g"] - st["liver_g"]
     for i in range(3 * 24):
         DG.step(st, 3600.0, 95.0, mass_kg=73.0)
         if i == 23:
             glyc_day1 = st["glyc_g"] / st["glyc_cap_g"]
             h_day1 = DG.hunger(st)
-    cap_empty = DG.step(st, 60.0, 600.0)["capacity"]
-    assert glyc_day1 < 0.35 and st["glyc_g"] < 0.1 * st["glyc_cap_g"]
+    # E38 (see below): three days fasting leave the muscle's own glycogen, so a burst is still paid; a body
+    # whose muscle glycogen is gone too (here: emptied by hand) is the one with less capacity.
+    st_muscle_gone = copy.deepcopy(st)
+    st_muscle_gone["glyc_g"] = st_muscle_gone["liver_g"]
+    cap_empty = DG.step(st_muscle_gone, 60.0, 600.0)["capacity"]
+    # E38 (wave 16, the library's carded answer, Rothman et al. 1991): the LIVER's glycogen (100-110 g) is what feeds the
+    # blood sugar and is empty by 36-54 h; MUSCLE glycogen is not exported and is unchanged after 3.5 days of fasting. The
+    # test asked the whole-body glycogen to be under 10 percent after 3 days, which spent muscle glycogen as blood sugar.
+    assert glyc_day1 < 0.35 and st["liver_g"] < 0.1 * st["liver_cap_g"]
+    assert st["glyc_g"] - st["liver_g"] > 0.9 * muscle0
     assert DG.hunger(st) > max(h_fed, 0.5) and h_day1 > h_fed
     assert cap_empty < cap_fed
 

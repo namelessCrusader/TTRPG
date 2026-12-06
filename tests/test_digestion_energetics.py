@@ -178,7 +178,10 @@ def test_glycogen_runs_out_in_about_a_day_of_fasting_and_hunger_rises():
     _run(st, 6.0, p)
     assert st["glyc_g"] > 0.0
     _run(st, 42.0, p)
-    assert st["glyc_g"] < 0.2 * st["glyc_cap_g"]
+    # E38 (wave 16, the library's carded answer, Rothman et al. 1991): the LIVER's glycogen is what feeds the blood sugar
+    # and is empty by 36-54 h; the muscle's is not exported and is unchanged after 3.5 days of fasting. The test asked
+    # the whole-body glycogen to be under 20 percent after 48 h, which spent muscle glycogen as blood sugar.
+    assert st["liver_g"] < 0.2 * st["liver_cap_g"]
     assert D.hunger(st) > max(h0, 0.4)
 
 

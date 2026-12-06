@@ -75,7 +75,13 @@ class _TViewRest(_TView):
 _HARM = {"the foul air": "air", "no air": "air", "blood loss": "wounds",
          "the burns": "burns", "the wounds": "wounds",
          "the cold": "cold", "the heat": "heat",      # (T7: the core temperature bands)
+         "thirst": "thirst", "hunger": "hunger", "low blood sugar": "hunger",   # (E38: the stores)
          "a blow": "wounds", "the pain": "wounds"}    # (T10, C7: a head blow; the vasovagal reflex)
+# Which fit of a body's `fit` record is the lowest names the cause of its faint and of its death. The
+# record's own order breaks a tie (cold before hot, as always).
+_FIT_WHY = {"cold": "the cold", "hot": "the heat", "water": "thirst", "starve": "hunger",
+            "glucose": "low blood sugar"}
+_FIT_KIND = {"cold": "cold", "hot": "heat", "water": "thirst", "starve": "hunger", "glucose": "hunger"}
 # Air with less oxygen than this, as a fraction of fresh, is bad air even
 # with no smoke in it: a sealed room the fire has used up.
 BAD_AIR = 0.95
@@ -796,8 +802,7 @@ class PhysiologyMixin:
             fit_t = 1.0
             hrec = p.get("heat")
             if hrec and hrec.get("fit"):
-                fit_c, fit_h = hrec["fit"].get("cold", 1.0), hrec["fit"].get("hot", 1.0)
-                fit_t = min(fit_c, fit_h)
+                fit_t = min(hrec["fit"].values())          # cold, hot (T7) and the stores' (E38): one route
                 o2 = o2 * fit_t
             went_out = False
             if p["awake"] and (o2 < BODY["faint_o2"] or ko):
@@ -811,8 +816,7 @@ class PhysiologyMixin:
                        else "the pain" if vag < BODY["faint_o2"]
                        else ("the foul air" if gas else "no air")
                        if air_o2 < BODY["faint_o2"]
-                       else ("the cold" if hrec["fit"].get("cold", 1.0) <= hrec["fit"].get("hot", 1.0)
-                             else "the heat") if temp_out
+                       else _FIT_WHY[min(hrec["fit"], key=hrec["fit"].get)] if temp_out
                        else self._joint_why(shock, vag, p))
                 hurt_by = harm.get(_HARM[why])
                 self.emit("faints", actor=p["pid"], why=why, cause=hurt_by,
@@ -857,7 +861,7 @@ class PhysiologyMixin:
                 kind = ("wounds" if p.get("organ_dead")
                         else "burns" if IJ.flow_factor({"burn": p["burn"]}) < BODY["death_o2"]
                         else "air" if air_o2 < BODY["death_o2"]
-                        else ("cold" if hrec["fit"].get("cold", 1.0) <= hrec["fit"].get("hot", 1.0) else "heat")
+                        else _FIT_KIND[min(hrec["fit"], key=hrec["fit"].get)]
                         if fit_t <= 0.0 and self._delivered_o2(p) >= BODY["death_o2"]
                         else "wounds")
                 hurt_by = harm.get(kind)

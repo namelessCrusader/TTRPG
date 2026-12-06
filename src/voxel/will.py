@@ -410,6 +410,10 @@ class WillMixin:
             # attention, which keeps the first rows of a kind, cuts a line's
             # other loudnesses and never a whole line
             menu += usual_rows + other_rows
+            # A MOUTHFUL FROM A STORE IN REACH (stores.py): the same rows whether the body is
+            # thirsty or not; a world with no store has none (one dict lookup)
+            if self.__dict__.get("stores"):
+                menu += self.store_rows(p, cells)
         cap = MENU_CAP if cap is None else cap
         self._offered = len(menu)             # what a full sweep found, before
         if len(menu) > cap:                   # attention is the scarce thing.
@@ -1167,6 +1171,8 @@ class WillMixin:
         mouth = picks.get("mouth")
         if mouth is not None and mouth["verb"] == "say":
             self._say(p, mouth["line"], mouth.get("voice"))
+        elif mouth is not None and mouth["verb"] in ("drink", "eat"):
+            self.store_consume(p, mouth["sid"])
         eyes = picks.get("eyes")
         if eyes is not None and eyes["verb"] == "look":
             p["look"] = (eyes["dir"][0], eyes["dir"][1], self.tick)

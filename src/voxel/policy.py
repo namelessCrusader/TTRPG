@@ -170,6 +170,9 @@ ACTS = {"go":     {"limb": "legs",  "null": False},
         "pull_in": {"limb": "hands", "null": False},
         "say":    {"limb": "mouth", "null": False},
         "quiet":  {"limb": "mouth", "null": True},
+        # A MOUTHFUL FROM A STORE (stores.py, E35): offered only where a jug or a stock is in reach
+        "drink":  {"limb": "mouth", "null": False},
+        "eat":    {"limb": "mouth", "null": False},
         # A WAIST IS A PART OF THE BODY, so it gets a menu like every other
         # part. Leaning is not walking and it is not reaching: the feet stay,
         # the hands do whatever they were doing, and what moves is the trunk.

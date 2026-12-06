@@ -47,10 +47,11 @@ def test_the_old_forty_seven_verbs_have_not_moved():
 
 
 def test_the_fifteen_new_verbs_follow_in_the_plans_order_T2_T3_T5_T7_T11():
-    assert events.VERBS[47:] == T2 + T3 + T5 + T7 + T11
-    assert len(events.VERBS) == 62
+    assert events.VERBS[47:62] == T2 + T3 + T5 + T7 + T11
+    assert events.VERBS[62:] == ("drinks", "eats")   # wave 16 (E35): appended, the 15 did not move
+    assert len(events.VERBS) == 64
     assert events.VERBS[47:51] == T2 and events.VERBS[51] == "crosses"
-    assert events.VERBS[52:54] == T7 and events.VERBS[54:] == T11
+    assert events.VERBS[52:54] == T7 and events.VERBS[54:62] == T11
 
 
 def test_the_table_has_no_repeat_and_the_id_map_covers_it():

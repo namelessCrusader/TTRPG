@@ -428,6 +428,10 @@ class BodyHeatMixin:
         q_v = TI.metab_power(qz[zi], Vv, Tb, sheet.bmr_scale)
         if not h["alive"]:
             q_v = q_v * 0.0
+        else:
+            ad = DG.adapt(st)                         # a long fast cuts the basal heat (E38; 0 for a body not losing tissue)
+            if ad > 0.0:
+                q_v = q_v * (1.0 - ad)
         P_tissue = float(q_v.sum())
         mb = EN.met_b_of(P_tissue, mass) if P_tissue > 0 else 0.9
         met = h["met"]
@@ -602,6 +606,7 @@ class BodyHeatMixin:
         h["unmet_J"] = h.get("unmet_J", 0.0) + dg["unmet_J"]
         h["fit"] = {"cold": float(np.interp(Tp1, [c[0] for c in COLD_BAND], [c[1] for c in COLD_BAND])),
                     "hot": float(np.interp(Tp1, [c[0] for c in HOT_BAND], [c[1] for c in HOT_BAND]))}
+        h["fit"].update(DG.fits(st))                       # E38: thirst, hunger, low blood sugar (the one route to the faint)
         h["last"] = {"sweat_g": sweat_made, "latent_J": lat_J, "breath_sens_J": br["sens_w"] * dt,
                      "breath_lat_J": br["lat_w"] * dt, "gain_J": gain_J, "tef_J": dg["tef_J"],
                      "o2_L": dg["o2_L"], "co2_L": dg["co2_L"], "dt": dt, "P_total_w": P_total,

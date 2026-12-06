@@ -147,11 +147,28 @@ def touch_body(w):
     state(w).body_gen += 1
 
 
+class _Who:
+    """Who an array is, comparable by `==` (a bare weakref compares its referents, and two arrays do not
+    compare to a bool): the same live array of the same shape and dtype. A dead one equals nothing."""
+    __slots__ = ("ref", "shape", "dtype")
+    __hash__ = None
+
+    def __init__(self, a):
+        self.ref, self.shape, self.dtype = weakref.ref(a), a.shape, a.dtype.str
+
+    def __eq__(self, o):
+        r = self.ref()
+        return isinstance(o, _Who) and r is not None and r is o.ref() \
+            and self.shape == o.shape and self.dtype == o.dtype
+
+
 def claim_key(w):
-    """What a body claim is a function of, besides the people: (matter epoch, body generation, the
-    identity of the three arrays it reads). Equal keys and equal people: the same claim."""
+    """What a body claim is a function of, besides the people: (matter epoch, body generation, who the
+    three arrays it reads are). Equal keys and equal people: the same claim. The arrays are known by a weak
+    reference with shape and dtype, never by `id` (an address is handed to a new array once the old one is
+    freed: reply 15, catch 1; the same hazard `_ident` closes for the occupancy)."""
     b = state(w)
-    return (b.epoch["matter"], b.body_gen, id(w.mat), id(w.eid), id(w.moving))
+    return (b.epoch["matter"], b.body_gen, _Who(w.mat), _Who(w.eid), _Who(w.moving))
 
 
 def box_version(w, fam, box):
