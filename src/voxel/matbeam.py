@@ -686,23 +686,41 @@ def _build_run(c, axis, k, lo, hi, s_lo, s_hi, z, share=1.0, stacked_on=-1, two_
     else:
         L = n * h
         xc = (i + 0.5) * h
-    K = 1
-    stacks = []
-    for (x, y, zz) in cells:
-        zs = _stack_up(c, x, y, zz, c.nz)
-        stacks.append(zs)
-        K = max(K, len(zs))
-    fills = np.zeros((n, K))
-    T = np.zeros(n)
-    D = np.zeros(n)
-    for j, ((x, y, zz), zs) in enumerate(zip(cells, stacks)):
-        for q, z2 in enumerate(zs):
-            fills[j, q] = c.f[x, y, z2]
-        T[j] = max(c.T[x, y, z2] for z2 in zs)
-        D[j] = max(c.dmg[x, y, z2] for z2 in zs)
+    xs_, ys_ = cells[:, 0], cells[:, 1]
     mat = c.mat[tuple(cells.T)].astype(np.int64)
     eid = c.eid[tuple(cells.T)]
-    plate = np.array([_plate_flag(c, x, y, zz, axis) for (x, y, zz) in cells])
+    if not ((eid > 0) & c.registered[tuple(cells.T)]).any():
+        # no cell is part of a registered thing: every stack is the cell alone (the
+        # same numbers the per-cell loop makes, read in one go)
+        K = 1
+        stacks = [[int(zz)] for zz in cells[:, 2]]
+        fills = c.f[tuple(cells.T)][:, None].astype(float)
+        T = c.T[tuple(cells.T)].astype(float)
+        D = c.dmg[tuple(cells.T)].astype(float)
+        plate = np.zeros(n, bool)
+        for d in (-1, 1):
+            xx, yy = (xs_, ys_ + d) if axis == 0 else (xs_ + d, ys_)
+            ok = (xx >= 0) & (xx < c.nx) & (yy >= 0) & (yy < c.ny)
+            xc_, yc_ = np.where(ok, xx, 0), np.where(ok, yy, 0)
+            zc_ = cells[:, 2]
+            plate |= ok & c.member[xc_, yc_, zc_] & (c.mat[xc_, yc_, zc_] == c.mat[xs_, ys_, zc_]) \
+                & (c.eid[xc_, yc_, zc_] == c.eid[xs_, ys_, zc_])
+    else:
+        K = 1
+        stacks = []
+        for (x, y, zz) in cells:
+            zs = _stack_up(c, x, y, zz, c.nz)
+            stacks.append(zs)
+            K = max(K, len(zs))
+        fills = np.zeros((n, K))
+        T = np.zeros(n)
+        D = np.zeros(n)
+        for j, ((x, y, zz), zs) in enumerate(zip(cells, stacks)):
+            for q, z2 in enumerate(zs):
+                fills[j, q] = c.f[x, y, z2]
+            T[j] = max(c.T[x, y, z2] for z2 in zs)
+            D[j] = max(c.dmg[x, y, z2] for z2 in zs)
+        plate = np.array([_plate_flag(c, x, y, zz, axis) for (x, y, zz) in cells])
     eff = effective(c.rec, mat, T, D)
     sec = stack_section(fills, h, plate)
     ks_all = {len(s) for s in stacks}
@@ -896,22 +914,27 @@ def _stacked_beam(c, m, low, zu, low_idx):
     return r
 
 
+def _column_stacks(colm, mat, eid):
+    """The stacks of one column cell set, as (x, y, z0, z1) in the order the
+    per-column walk made them (x, then y, then z): one stack is a run of member
+    column cells in one (x, y) with the same material and eid. Done over the
+    whole array: a start is a cell whose cell below is not in the same stack,
+    an end one whose cell above is not; the two lists pair one to one."""
+    nz = colm.shape[2]
+    same_dn = np.zeros(colm.shape, bool)
+    same_dn[:, :, 1:] = colm[:, :, 1:] & colm[:, :, :-1] & (mat[:, :, 1:] == mat[:, :, :-1]) \
+        & (eid[:, :, 1:] == eid[:, :, :-1])
+    same_up = np.zeros(colm.shape, bool)
+    same_up[:, :, :-1] = same_dn[:, :, 1:]
+    st = np.argwhere(colm & ~same_dn)
+    en = np.argwhere(colm & ~same_up)
+    return [(int(a), int(b), int(z0), int(z1)) for (a, b, z0), z1 in zip(st, en[:, 2])]
+
+
 def _extract_columns(c, m, held):
     nx, ny, nz = m.shape
     colm = m.member & m.col & ~m.beam
-    stacks = []
-    for x, y in np.argwhere(colm.any(2)):
-        zs = np.nonzero(colm[x, y])[0]
-        z0 = prev = int(zs[0])
-        for z in list(zs[1:]) + [None]:
-            end = z is None or z != prev + 1 or c.mat[x, y, z] != c.mat[x, y, z0] \
-                or c.eid[x, y, z] != c.eid[x, y, z0]
-            if end:
-                stacks.append((int(x), int(y), z0, prev))
-                if z is not None:
-                    z0 = int(z)
-            if z is not None:
-                prev = int(z)
+    stacks = _column_stacks(colm, c.mat, c.eid)
     groups = {}
     for (x, y, z0, z1) in stacks:
         e = int(c.eid[x, y, z0])
@@ -930,9 +953,14 @@ def _extract_columns(c, m, held):
             x0, y0 = part[0]
             xy = np.array(part, np.int64)
             nzl = z1 - z0 + 1
-            fills = np.stack([c.f[x, y, z0:z1 + 1] for x, y in part])
-            T = np.max([c.T[x, y, z0:z1 + 1] for x, y in part], axis=0)
-            D = np.max([c.dmg[x, y, z0:z1 + 1] for x, y in part], axis=0)
+            if len(part) == 1:                  # one column: the stack and the max of one are the slice itself
+                fills = c.f[x0, y0, z0:z1 + 1][None].copy()
+                T = c.T[x0, y0, z0:z1 + 1].copy()
+                D = c.dmg[x0, y0, z0:z1 + 1].copy()
+            else:
+                fills = np.stack([c.f[x, y, z0:z1 + 1] for x, y in part])
+                T = np.max([c.T[x, y, z0:z1 + 1] for x, y in part], axis=0)
+                D = np.max([c.dmg[x, y, z0:z1 + 1] for x, y in part], axis=0)
             inset = set(part)
             braced = np.zeros((nzl, 2), bool)
             for q, (x, y) in enumerate(part):

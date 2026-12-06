@@ -4,6 +4,8 @@ import weakref
 import numpy as np
 from .events import Mind
 from .materials import (FLESH)
+from . import bricks as _BR
+from . import lazyaudit as _LA
 
 
 # WHAT EACH CLAIM FOUND, kept beside the World and not in it (like senses.py's
@@ -176,6 +178,44 @@ class PersonsMixin:
         for q in self.persons:
             self._eid_of(q)
         aloft = self._aloft()
+        b = _BR.state(self)
+        sig = self._claim_sig(b, aloft)
+        got = b.claim
+        if got is not None and got[0] == sig:
+            self._claim_replay(got[1])               # nothing a claim reads has moved (slice 6)
+            if _LA.enabled():
+                _LA.COUNTS["claim_bodies"] = _LA.COUNTS.get("claim_bodies", 0) + 1
+                self._claim_audit(got[1], aloft)
+            return
+        pay = self._claim_full(aloft)
+        b.claim = (self._claim_sig(b, aloft), pay)
+
+    def _claim_sig(self, b, aloft):
+        """Everything `_claim_bodies` is a function of: the matter epoch (every writer of `mat` reports),
+        the body generation (every writer of an eid, and of `moving`), the arrays themselves, who is in
+        the air, and each person (which eid, and whether they are on the lattice at all)."""
+        return (_BR.claim_key(self), frozenset(aloft),
+                tuple((id(q), q["eid"], q["safe"], q["alive"]) for q in self.persons))
+
+    def _claim_replay(self, pay):
+        """Hand each person the claim the last full pass made (the very same objects)."""
+        for q, mask, sl, own, ent in pay:
+            q["_claim_mask"], q["_claim_sl"], q["_claim_tick"] = mask, sl, self.tick
+            q["_own"] = own
+            if ent is not None:
+                _CLAIMED.setdefault(self, {})[id(q)] = ent
+
+    def _claim_audit(self, pay, aloft):
+        """AUDIT MODE: the full claim beside the cached one, the answer of the definition kept."""
+        full = self._claim_full(aloft)
+        for (q, mask, sl, own, _e), (_q, m2, sl2, own2, _e2) in zip(pay, full):
+            if not (own == own2 and sl == sl2 and ((mask is None) == (m2 is None))
+                    and (mask is None or mask.tobytes() == m2.tobytes())):
+                raise _LA.LazyMismatch("the cached body claim of %s is stale" % q["name"])
+        self._claim_replay(pay)                      # (and the cached objects stay the ones in use)
+
+    def _claim_full(self, aloft):
+        """The claim itself, from the lattice. Returns what `_claim_replay` needs, per person."""
         flesh = (self.mat == FLESH) & ~self.moving
         lab = np.where(flesh, self.eid, 0)
         live = [q for q in self.persons
@@ -184,13 +224,17 @@ class PersonsMixin:
             self._adopt_flesh(live, flesh, lab)
         here = {id(q) for q in live}
         nx, ny, _nz = self.shape
+        pay = []
         for q in self.persons:
             gone = q["safe"] or not q["alive"]
             mine = None if gone else self.body_by_eid(q["eid"], lab)
             if id(q) in here and mine.any():     # a whole-lattice mask, but the
-                self._own_claim(q, mine,         # slice still starts at 0 so
-                                (slice(0, nx), slice(0, ny), slice(None)))
-                continue                         # every caller's offset maths
+                mine.flags.writeable = False     # the claim is shared between ticks: read only
+                sl = (slice(0, nx), slice(0, ny), slice(None))
+                self._own_claim(q, mine, sl)     # slice still starts at 0 so
+                pay.append((q, mine, sl, q["_own"],
+                            _CLAIMED[self][id(q)]))   # every caller's offset maths
+                continue
             q["_claim_mask"], q["_claim_sl"] = None, None
             q["_claim_tick"] = self.tick
             if id(q) in here or gone:
@@ -198,6 +242,8 @@ class PersonsMixin:
             else:                                # in the air: what he has
                 got = np.argwhere(mine)          # put down so far
                 q["_own"] = frozenset(zip(got[:, 0], got[:, 1], got[:, 2]))
+            pay.append((q, None, None, q["_own"], None))
+        return pay
 
     def _adopt_flesh(self, live, flesh, lab):
         """FLESH NOBODY STAMPED IS ADOPTED by the body that reaches it first.

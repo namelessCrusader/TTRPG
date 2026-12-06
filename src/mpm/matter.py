@@ -506,6 +506,7 @@ class Matter:
         _BR.touch_index(w, "E", idx)                     # bricks: the heat left with the cells
         if weid is not None:
             weid[idx] = 0
+        _BR.touch_body(w)
         for lf, _ in _opt_live(w):
             getattr(w, lf)[idx] = 0
         self.promoted += 1
@@ -569,6 +570,7 @@ class Matter:
         _BR.touch_index(w, "E", idx)                     # bricks: the heat left with the cells
         if weid is not None:
             weid[idx] = 0
+        _BR.touch_body(w)
         for lf, _ in _opt_live(w):
             getattr(w, lf)[idx] = 0
         self.promoted += 1
@@ -1497,12 +1499,14 @@ class Matter:
         weid = getattr(w, "eid", None)
         if weid is not None:
             weid[d] = 0
+        _BR.touch_body(w)
         df = self.drawn_fluid
         for arr in (w.fl, w.fvol, w.fpot):
             arr[df] = 0
         _BR.touch_index(w, ("matter", "E"), d)           # bricks: the solid and fluid cells taken off
         _BR.touch_index(w, ("matter", "E"), df)
         w.moving[d] = False
+        _BR.touch_body(w)
         self.drawn[:] = False
         self.drawn_fluid[:] = False
         self.drawn_at = np.zeros(0, np.int64)
@@ -1639,6 +1643,7 @@ class Matter:
             _BR.touch_cells(w, "matter", cells)          # bricks: the cells handed back
             w.fpot.ravel()[cells] = plan["hand_fpot"]
             w.moving.ravel()[cells] = False
+            _BR.touch_body(w)
             self.drawn.ravel()[cells] = False
             self.drawn_fluid.ravel()[cells] = False
             weid = getattr(w, "eid", None)
@@ -1662,6 +1667,7 @@ class Matter:
             _BR.touch_cells(w, "matter", cells)          # bricks: the cells handed back
             w.fpot.ravel()[cells] = plan["hand_fpot"]
             w.moving.ravel()[cells] = False
+            _BR.touch_body(w)
             self.drawn.ravel()[cells] = False
             self.drawn_fluid.ravel()[cells] = False
             weid = getattr(w, "eid", None)
@@ -1789,6 +1795,7 @@ class Matter:
         weid = getattr(w, "eid", None)
         if weid is not None:
             weid.ravel()[cells] = eid[hit]
+            _BR.touch_body(w)
         # FLUID THE LATTICE ALREADY HOLDS IS NOT OURS TO OVERWRITE. A vat is
         # glass cells around AIR cells holding acid; the glass is promoted,
         # the acid stays on the lattice (as it did under `_topple`), and the
@@ -1863,6 +1870,7 @@ class Matter:
         rub = np.bincount(flat, m.dmg[free].astype(float), n) > 0
         w.rubble.ravel()[cells] = rub[hit]
         w.moving.ravel()[cells] = True
+        _BR.touch_body(w)
         self.drawn.ravel()[cells] = True
         # WHAT THE LATTICE WAS GIVEN, so that `_written` can tell what the
         # laws did with it: each field they may change, as the lattice holds

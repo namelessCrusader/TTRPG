@@ -184,6 +184,7 @@ class ThingsMixin(RecordsMixin):
             idx = tuple(c.T)
         self._things_moved(self.eid[idx])
         self.eid[idx] = eid
+        _BR.touch_body(self)                  # the body claim reads eids (perf-seams slice 6)
         self._things_moved(self.eid[idx])
         if self._is_thing([eid])[0]:
             # what reach remembers as "the world, not a thing" was worked out
@@ -758,6 +759,7 @@ class ThingsMixin(RecordsMixin):
                 self._id_losses.append((int(k), cause))
         self._things_moved(e)
         self.eid[mask] = 0
+        _BR.touch_body(self)
 
     def _unmake_at_rest(self, mask, rest):
         """The climate world's way of emptying cells: the matter goes at a fixed E and `_rest_post` moves
@@ -822,6 +824,7 @@ class ThingsMixin(RecordsMixin):
                                                     # `_unmake`)
                 self._things_moved(self.eid.ravel()[gone])
                 self.eid.ravel()[gone] = 0
+                _BR.touch_body(self)
             np.copyto(prev, self.mat)
         if self._id_dirty or self._id_losses:
             self._identity()
@@ -998,6 +1001,7 @@ class ThingsMixin(RecordsMixin):
             return
         if where == 0:
             self.eid.ravel()[members] = c
+            _BR.touch_body(self)
             self._thing_gen += 1
             self._bulk = None                 # new keys: see `stamp`
             self._torque_solid = None

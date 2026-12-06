@@ -34,7 +34,7 @@ class Bricks:
     __slots__ = ("shape", "grid", "ver", "epoch", "occ_ver", "occ_has", "occ_lo", "occ_hi",
                  "occ_src", "occ_rest", "occ_epoch", "occ_box",
                  "fv_ver", "fv_has", "fv_src", "fv_epoch", "o2_ver", "o2_lo", "o2_hi", "o2_nan", "o2_src",
-                 "o2_epoch", "o2_all")
+                 "o2_epoch", "o2_all", "body_gen", "claim")
 
     def __init__(self, shape):
         self.shape = tuple(int(s) for s in shape)
@@ -67,6 +67,10 @@ class Bricks:
         self.o2_src = None
         self.o2_epoch = 0
         self.o2_all = None           # (lo, hi) of the whole array, kept until the next refresh
+        # the body claim (perf-seams slice 6): `body_gen` moves when a writer stamps an eid or moves the particle
+        # solver's `moving` mask (what `mat` alone does not say); `claim` is (key, payload) of the last claim
+        self.body_gen = 0
+        self.claim = None
 
     @property
     def n(self):
@@ -129,9 +133,25 @@ def touch_cells(w, fam, flat_idx):
 def touch_all(w, fam=None):
     """Bump every brick (a family, or all): __init__, snapshot restore, a rebind of an array."""
     b = state(w)
-    for f in (FAMILIES if fam is None else _fams(fam)):
+    fams = FAMILIES if fam is None else _fams(fam)
+    for f in fams:
         b.ver[f] += np.uint32(1)
         b.epoch[f] += 1
+    if "matter" in fams:
+        b.body_gen += 1          # a raw scene write may have stamped an eid or set `moving` too
+
+
+def touch_body(w):
+    """An eid was stamped or unstamped, or the `moving` mask changed, somewhere: the body claim
+    (`persons._claim_bodies`) reads both and the matter families do not carry them."""
+    state(w).body_gen += 1
+
+
+def claim_key(w):
+    """What a body claim is a function of, besides the people: (matter epoch, body generation, the
+    identity of the three arrays it reads). Equal keys and equal people: the same claim."""
+    b = state(w)
+    return (b.epoch["matter"], b.body_gen, id(w.mat), id(w.eid), id(w.moving))
 
 
 def box_version(w, fam, box):
@@ -190,6 +210,48 @@ def _occ_nb(E, rest, bidx, has, lo, hi):
             hi[n, :] = -1
 
 
+@njit(cache=True)
+def _occ_arr_nb(E, rest, bidx, has, lo, hi):
+    """`_occ_nb` for a rest that is an array shaped like E (a world with a climate: every cell has its own
+    rest). The same `!=` (numpy's: a NaN is not at rest), one pass over just the listed bricks."""
+    nx, ny, nz = E.shape
+    for n in range(bidx.shape[0]):
+        x0 = bidx[n, 0] * 16
+        y0 = bidx[n, 1] * 16
+        z0 = bidx[n, 2] * 16
+        h = False
+        lx = ly = lz = 1 << 30
+        hx = hy = hz = -1
+        for x in range(x0, min(x0 + 16, nx)):
+            for y in range(y0, min(y0 + 16, ny)):
+                for z in range(z0, min(z0 + 16, nz)):
+                    if E[x, y, z] != rest[x, y, z]:
+                        h = True
+                        if x < lx:
+                            lx = x
+                        if x > hx:
+                            hx = x
+                        if y < ly:
+                            ly = y
+                        if y > hy:
+                            hy = y
+                        if z < lz:
+                            lz = z
+                        if z > hz:
+                            hz = z
+        has[n] = h
+        if h:
+            lo[n, 0] = lx
+            lo[n, 1] = ly
+            lo[n, 2] = lz
+            hi[n, 0] = hx
+            hi[n, 1] = hy
+            hi[n, 2] = hz
+        else:
+            lo[n, :] = 0
+            hi[n, :] = -1
+
+
 def _ident(a):
     """Who an array is: a weak reference (an address alone can be handed to a new array once the old one
     is freed, the allocator hazard fixed in outside_world._env_refresh), its shape and its dtype."""
@@ -202,6 +264,8 @@ def _same_ident(src, a):
 
 def _rest_key(rest):
     if isinstance(rest, np.ndarray) and rest.ndim == 3:
+        if not rest.flags.writeable:                       # a rest nobody can write to is who it is, not what it holds:
+            return ("r", _ident(rest))                     # (the climate's rest energy, made once and kept)
         return ("a", rest.copy())
     return ("s", np.float64(rest).tobytes())
 
@@ -210,6 +274,8 @@ def _same_rest(old, rest):
     if old is None:
         return False
     if isinstance(rest, np.ndarray) and rest.ndim == 3:
+        if not rest.flags.writeable:
+            return old[0] == "r" and _same_ident(old[1], rest)
         return old[0] == "a" and old[1].shape == rest.shape and bool(np.array_equal(old[1], rest, equal_nan=True))
     return old == ("s", np.float64(rest).tobytes())
 
@@ -232,7 +298,17 @@ def refresh_occ_E(w, rest=0.0):
         return 0
     todo = np.argwhere(b.occ_ver != b.ver["E"])
     if len(todo):
-        if isinstance(rest, np.ndarray) and rest.ndim == 3:       # a per-cell rest: the plain path
+        if isinstance(rest, np.ndarray) and rest.ndim == 3 and rest.shape == E.shape:   # a per-cell rest: its own kernel
+            bidx = np.ascontiguousarray(todo, np.int64)
+            has = np.zeros(len(bidx), bool)
+            lo = np.zeros((len(bidx), 3), np.int32)
+            hi = np.zeros((len(bidx), 3), np.int32)
+            _occ_arr_nb(E, rest, bidx, has, lo, hi)
+            t = (bidx[:, 0], bidx[:, 1], bidx[:, 2])
+            b.occ_has[t] = has
+            b.occ_lo[t] = lo
+            b.occ_hi[t] = hi
+        elif isinstance(rest, np.ndarray) and rest.ndim == 3:     # (a rest of another shape: the plain path)
             for bx, by, bz in todo:
                 lo = (bx * BRICK, by * BRICK, bz * BRICK)
                 sl = tuple(slice(lo[a], min(lo[a] + BRICK, b.shape[a])) for a in range(3))
@@ -261,6 +337,12 @@ def refresh_occ_E(w, rest=0.0):
         b.occ_box = None
     b.occ_epoch = b.epoch["E"]
     return len(todo)
+
+
+def occupied(w, rest=0.0):
+    """The bricks (an n x 3 int array of brick indices) that hold a cell of E that is not `rest`."""
+    refresh_occ_E(w, rest)
+    return np.argwhere(state(w).occ_has)
 
 
 def any_E(w, rest=0.0):

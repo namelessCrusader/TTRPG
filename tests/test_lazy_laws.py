@@ -335,13 +335,124 @@ def test_cold_quiet_scan_is_the_full_scan_and_sees_an_outside_write_on_the_next_
 
 
 def test_MUTATION_a_quiet_scan_that_misses_a_cell_is_caught_by_the_audit(monkeypatch):
+    """The quiet answer of a climate world is read from the bricks (perf-seams slice 5): a gate that
+    never sees a brick must be caught by the audit against the full scan. (Slice 5 moved the mutation from
+    `all_settled`, which the gate no longer calls, to the occupancy it calls now; the property is the same.)"""
     from src.voxel import climate as K
-    from src.voxel import outside_world as OW
     monkeypatch.setenv("MARK1_AUDIT_LAZY", "1")
     w = _cold_room(True, K.Climate.reference(t_c=-5.0))
     w.step()
     w.E[20, 15, 5] += np.float32(1e-3) * w.heat_capacity()[20, 15, 5] * 50      # one cell off its rest
     _BR.touch_all(w, "E")          # (a raw write says where it wrote)
-    monkeypatch.setattr(OW.LK, "all_settled", lambda *a: True)                  # a scan that never looks
+    from src.voxel import outside_world as OW
+
+    class _Blind:                      # the bricks module as outside_world reads it, with an occupancy that sees nothing
+        def __getattr__(self, name):
+            return getattr(_BR, name)
+
+        @staticmethod
+        def occupied(*a, **k):
+            return np.zeros((0, 3), np.int64)
+    monkeypatch.setattr(OW, "_BR", _Blind())                                     # (the module that READS it)
     with pytest.raises(lazyaudit.LazyMismatch):
         w.step()
+
+
+# ------------------------------------------------------------------ a climate (perf-seams slice 5)
+def _climate_room(lazy, climate, people=0, fire=False, shape=(48, 36, 24)):
+    nx, ny, nz = shape
+    w = BodyWorld(nx, ny, nz, voxel_cm=5)
+    w.lazy_exact = lazy
+    w.fill(0, nx, 0, ny, 0, 1, STONE)
+    w.fill(6, nx - 6, 6, ny - 6, 1, 12, STONE)                  # a hut with a wood roof and an open door
+    w.fill(8, nx - 8, 8, ny - 8, 1, 12, AIR)
+    w.fill(6, nx - 6, 6, ny - 6, 12, 14, WOOD)
+    w.fill(nx // 2 - 3, nx // 2 + 3, 6, 8, 1, 9, AIR)
+    for i in range(people):
+        scenes._person(w, 12 + 6 * i, 14)
+    if fire:
+        w.fill(24, 28, 16, 20, 1, 4, WOOD)
+    w.set_climate(climate, soak=True)                           # soak LAST
+    if fire:
+        w.E[24:28, 16:20, 1:4] += (600.0 - 20.0) * w.heat_capacity()[24:28, 16:20, 1:4]
+        _BR.touch_all(w, "E")
+    w.policy = scenes._Wants()
+    return w
+
+
+@pytest.mark.parametrize("kind", ("quiet", "day", "body", "fire"))
+def test_a_climate_world_is_lazy_and_the_full_world_bit_for_bit_for_200_ticks_with_the_audit_on(monkeypatch, kind):
+    """THE CLIMATE TWIN: a world with a rest temperature field (a cold quiet day; a day cycle that drives it; a warm
+    body in it; a fire in it) runs 200 ticks with the lazy laws and with the full code, the audit on. The lazy
+    world must really be lazy (the audited answers are counted), and every array must agree to the bit."""
+    from src.voxel import climate as K
+    monkeypatch.setenv("MARK1_AUDIT_LAZY", "1")
+    if kind != "day":        # (a settled cold day: nothing drives it; the warm things are the only ones off their rest)
+        c = K.Climate.reference(t_c=-5.0)
+    else:                    # (a day cycle drives every exposed face)
+        c = K.Climate(lat_deg=45.0, day_s=600.0, a_day_k=6.0, cloud=0.2, start_hour=0.0, rest_c=8.0, t_ann_c=8.0)
+    lazyaudit.COUNTS.clear()
+    lazy = _climate_room(True, c, people=1 if kind == "body" else 0, fire=kind == "fire")
+    full = _climate_room(False, c, people=1 if kind == "body" else 0, fire=kind == "fire")
+    assert lazy._lz_on() and not full._lz_on()
+    for i in range(200):
+        lazy.step()
+        full.step()
+        if i % 10 == 9 or i < 3:
+            assert _differs(_state(lazy), _state(full)) is None, "%s tick %d" % (kind, i)
+    assert _differs(_state(lazy), _state(full)) is None
+    assert lazy.E.tobytes() == full.E.tobytes()
+    # the lazy answers were really given, and checked against the long way
+    got = lazyaudit.COUNTS
+    if kind == "quiet":      # (a quiet world runs no heat law at all: the gate in front of them is shut)
+        assert got.get("cold_settled", 0) > 0, dict(got)
+    else:
+        assert got.get("o2_asleep", 0) > 0, dict(got)
+    if kind != "day":
+        assert got.get("cold_settled", 0) + got.get("cold_unsettled", 0) > 0, dict(got)
+
+
+def test_a_climate_too_warm_for_the_proofs_keeps_the_full_code():
+    from src.voxel import climate as K
+    hot = _climate_room(True, K.Climate.reference(t_c=44.0))
+    assert not hot._lz_on()
+    mild = _climate_room(True, K.Climate.reference(t_c=30.0))
+    assert mild._lz_on()
+
+
+def test_the_view_of_the_temperature_in_a_climate_world_is_the_whole_field_cell_for_cell():
+    from src.voxel import climate as K
+    w = _climate_room(True, K.Climate.reference(t_c=-5.0), people=1, fire=True)
+    for _ in range(10):
+        w.step()
+    w._tick_start()
+    try:
+        view = w._life_T()
+        whole = w.T()
+        assert type(view).__name__ == "_TViewRest"
+        rng = np.random.default_rng(1)
+        idx = tuple(rng.integers(0, n, 400) for n in w.shape)
+        assert np.asarray(view[idx]).tobytes() == whole[idx].tobytes()
+        assert np.asarray(view[10:30, 8:20, 1:6]).tobytes() == whole[10:30, 8:20, 1:6].tobytes()
+        assert view[24, 16, 2] == whole[24, 16, 2]
+    finally:
+        w._tick_end()
+
+
+def test_the_coarse_warmth_of_a_climate_world_is_the_full_one_and_is_audited(monkeypatch):
+    """`_warm_cells` of a climate world reads a gas against its own rest; the lazy form works out the box
+    of the unsettled and is zero (exactly) outside it. The audit holds it to the definition."""
+    from src.voxel import climate as K
+    monkeypatch.setenv("MARK1_AUDIT_LAZY", "1")
+    lazyaudit.COUNTS.clear()
+    lazy = _climate_room(True, K.Climate.reference(t_c=-5.0), people=1, fire=True)
+    full = _climate_room(False, K.Climate.reference(t_c=-5.0), people=1, fire=True)
+    for _ in range(5):
+        lazy.step()
+        full.step()
+    n = lazyaudit.COUNTS.get("warm_cells", 0)
+    assert n > 0                             # (the steps asked, the lazy answer was given and held to the definition)
+    got = lazy._warm_cells()
+    assert lazyaudit.COUNTS.get("warm_cells", 0) == n + 1
+    assert got.tobytes() == full._warm_cells().tobytes()
+    assert float(got.max()) > 0.0           # (the fire is warming the air: this is not the empty case)

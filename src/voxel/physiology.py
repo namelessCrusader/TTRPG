@@ -38,6 +38,39 @@ class _TView:
         return self._t(AMBIENT + self.E[idx] / self.cap[idx])
 
 
+class _TViewRest(_TView):
+    """`_TView` for a world with a climate: `World.T()` there is E / capacity inside the box of the
+    unsettled and the cell's REST (`T_out` outdoors, `T_rest` else) everywhere else
+    (`OutsideMixin._T_in`). Read only where it is asked, the same elementwise sums, so every value
+    has the same bits as the whole field."""
+    __slots__ = ("cls", "th", "rk", "box", "shape")
+
+    def __init__(self, E, cap, dtype, cls, th, rk, box):
+        _TView.__init__(self, E, cap, dtype)
+        self.cls, self.th, self.rk, self.box, self.shape = cls, th, rk, box, E.shape
+
+    def __getitem__(self, i):
+        t_e = AMBIENT + self.E[i] / self.cap[i]
+        t_e = t_e if t_e.dtype == self.dtype else t_e.astype(self.dtype)
+        rest = np.where((self.cls[i] & 1) != 0, np.float32(self.th), np.float32(self.rk)).astype(np.float32)
+        t_r = np.asarray(AMBIENT + rest).astype(self.dtype)
+        if self.box is None:
+            return t_r[()]
+        inb = True
+        for ax, sl in enumerate(self.box):
+            n = self.shape[ax]
+            shp = [1, 1, 1]
+            shp[ax] = n
+            coord = np.broadcast_to(np.arange(n).reshape(shp), self.shape)[i]
+            inb = inb & (coord >= sl.start) & (coord < sl.stop)
+        return np.where(inb, t_e, t_r)[()]
+
+    def at(self, sl, cells):
+        c = np.asarray(cells)
+        idx = (c[:, 0] + (sl[0].start or 0), c[:, 1] + (sl[1].start or 0), c[:, 2] + (sl[2].start or 0))
+        return self[idx]
+
+
 # The Mind's harm slot each faint names as its cause (V3, `_law_life`).
 _HARM = {"the foul air": "air", "no air": "air", "blood loss": "wounds",
          "the burns": "burns", "the wounds": "wounds",
@@ -653,8 +686,11 @@ class PhysiologyMixin:
         The ask order of `T()` is kept: the heat capacity first (it is what notices matter
         has moved), then the box of the heat."""
         clim = getattr(self, "_clim", None)
-        if not self._windows_on() or (clim is not None and clim() is not None):
-            return self.T()                    # (a climate world has its own rest, cell by cell)
+        if not self._windows_on():
+            return self.T()
+        if clim is not None and clim() is not None:
+            v = self._t_view_rest()            # (a climate world has its own rest, cell by cell)
+            return self.T() if v is None else v
         cap = self.heat_capacity()
         self._unsettled(0)
         return _TView(self.E, cap, self._T_dtype())

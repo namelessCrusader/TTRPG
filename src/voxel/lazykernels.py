@@ -68,6 +68,43 @@ def all_settled(E, C, cls, rest, eout, tol):
 
 
 @njit(cache=True)
+def box_in_bricks(E, C, cls, rest, eout, tol, bidx):
+    """`outside._box_nb` (no exposed list) read over ONLY the listed 16-cell bricks: the lo / hi corner
+    of the cells with |E - target * C| > tol * C and how many they are. The same arithmetic in the same
+    types per cell; a brick that is not listed holds only cells that are exactly at rest (d == 0, which
+    is within the tolerance), so it has none of them and the answer is the whole lattice's."""
+    nx, ny, nz = E.shape
+    lo = np.array([nx, ny, nz])
+    hi = np.array([-1, -1, -1])
+    nun = 0
+    for n in range(bidx.shape[0]):
+        x0 = bidx[n, 0] * 16
+        y0 = bidx[n, 1] * 16
+        z0 = bidx[n, 2] * 16
+        for i in range(x0, min(x0 + 16, nx)):
+            for j in range(y0, min(y0 + 16, ny)):
+                for k in range(z0, min(z0 + 16, nz)):
+                    c = C[i, j, k]
+                    tgt = eout if (cls[i, j, k] & 1) else rest
+                    d = E[i, j, k] - tgt * c
+                    if not (abs(d) <= tol * c):
+                        nun += 1
+                        if i < lo[0]:
+                            lo[0] = i
+                        if i > hi[0]:
+                            hi[0] = i
+                        if j < lo[1]:
+                            lo[1] = j
+                        if j > hi[1]:
+                            hi[1] = j
+                        if k < lo[2]:
+                            lo[2] = k
+                        if k > hi[2]:
+                            hi[2] = k
+    return lo, hi, nun
+
+
+@njit(cache=True)
 def same4(a0, b0, a1, b1, a2, b2, a3, b3):
     """True when a0 == b0, a1 == b1, a2 == b2 and a3 == b3 on every cell (flat
     arrays of one length each pair): `np.array_equal` four times, in ONE pass

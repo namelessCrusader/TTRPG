@@ -489,6 +489,7 @@ class FieldsMixin:
         self.edge[sl] = edge
         self._things_moved(self.eid[sl])
         self.eid[sl] = self._stamping if material != AIR else 0
+        _BR.touch_body(self)
         self._things_moved(self.eid[sl])
 
     def pour(self, x, y, z, fluid, ml, pot=1.0, mix=None):

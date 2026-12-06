@@ -196,6 +196,7 @@ def _deposit(w, b, i, struck, n, holder):
         w.edge[c] = 0.0
         if eid:
             w.eid[c] = eid
+            _BR.touch_body(w)
         w._rub_gen += 1
         done += 1
     return done

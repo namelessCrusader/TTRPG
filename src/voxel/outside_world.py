@@ -203,6 +203,11 @@ class OutsideMixin:
         continuity R1 measured 4 percent on torch_pillar), so the old mean is kept."""
         if self._clim() is None:
             return super()._warm_cells()
+        win = getattr(self, "_warm_cells_win", None)        # the lazy form (lazylaws.py), where it applies
+        if win is not None:
+            got = win()
+            if got is not None:
+                return got
         gas = self.mat == AIR
         warm = np.where(gas, np.clip(self.T() - (AMBIENT + self._rest_cell()), 0.0, 500.0), 0.0)
         return self._cells(warm.astype(np.float32))
@@ -226,6 +231,20 @@ class OutsideMixin:
         if box is not None:
             t[box] = AMBIENT + self.E[box] / cap[box]
         return t, box
+
+    def _t_view_rest(self):
+        """`T()` of a climate world as a view that works out only the cells read (what a person's few
+        hundred cells need), asking in the order `_T_in` asks; None where `_T_in` would hand back the
+        whole field of E / capacity (no windows, a box that is most of the world, no outdoor class yet)."""
+        from .physiology import _TViewRest
+        cache = _OUT.get(self)
+        cap = self.heat_capacity()
+        if not self._windows_on() or cache is None or "cls" not in cache:
+            return None
+        box = self._unsettled(0)[0]
+        if box is not None and box_volume(box) * 2 > self.E.size:
+            return None
+        return _TViewRest(self.E, cap, self._T_dtype(), cache["cls"], self._th_out(), self._rest_k(), box)
 
     # ------------------------------------------------------------ the caches
     def _static_heights(self):
@@ -444,20 +463,28 @@ class OutsideMixin:
         cache = self._env_refresh()
         why = O.driven_reasons(K.rest_temp(c), self.t_out, self.t_sky)
         C = self.heat_capacity()
-        if not why and self.lazy_exact and HAVE_NUMBA:
-            # THE QUIET SCAN (S4-3a): a world nothing drives and nothing has moved in needs
-            # no box, only "is every cell at its rest?": one pass with no bounding box to
-            # keep (lazykernels.all_settled; the same arithmetic as `O._box_nb`).
-            quiet = bool(LK.all_settled(np.ascontiguousarray(self.E), np.ascontiguousarray(C),
-                                        np.ascontiguousarray(cache["cls"]), np.float32(self._rest_k()),
-                                        np.float32(self._th_out()), np.float32(O.SETTLE_K)))
-            audit.check("cold_settled", quiet, lambda: O.unsettled_box(
-                self.E, C, cache["cls"], self._rest_k(), self._th_out(), O.SETTLE_K,
-                exposed=cache["exposed"], driven=why, pad=pad)[0] is None)
-            if quiet:
-                if self._in_step:
-                    self._uns_quiet = (self.tick, ())
-                return None, []
+        if not why and self.lazy_exact and HAVE_NUMBA and C.shape == self.E.shape:
+            # THE BRICKS (perf-seams slice 5): a brick holds a cell that is not EXACTLY at rest only
+            # if a writer reported it (the occupancy of E, read against the rest energy), and a cell
+            # exactly at rest is inside the tolerance, so the scan is made over those bricks alone:
+            # none of them is the quiet answer, and the box of the cells past the tolerance lies
+            # inside them. Audited against the full scan below.
+            rest_e = self._rest_energy(C, cache)
+            bricks = np.ascontiguousarray(_BR.occupied(self, rest_e), np.int64)
+            if len(bricks):
+                lo, hi, nun = LK.box_in_bricks(np.ascontiguousarray(self.E), np.ascontiguousarray(C),
+                                               np.ascontiguousarray(cache["cls"]), np.float32(self._rest_k()),
+                                               np.float32(self._th_out()), np.float32(O.SETTLE_K), bricks)
+                box = None if hi[0] < 0 else tuple(
+                    slice(max(int(lo[a]) - pad, 0), min(int(hi[a]) + 1 + pad, self.E.shape[a])) for a in range(3))
+                reasons = ["off_rest"] if nun else []
+            else:
+                box, reasons = None, []
+            audit.check("cold_settled" if box is None else "cold_unsettled", (box, tuple(reasons)),
+                        lambda: _full_unsettled(self, C, cache, pad, why))
+            if box is None and self._in_step:
+                self._uns_quiet = (self.tick, tuple(reasons))
+            return box, reasons
         box, reasons = O.unsettled_box(self.E, C, cache["cls"], self._rest_k(),
                                        self._th_out(), O.SETTLE_K, exposed=cache["exposed"],
                                        driven=why, pad=pad)
@@ -471,12 +498,51 @@ class OutsideMixin:
         return self._unsettled(0)[0] is not None
 
     def _rest_cell(self):
-        """The per-cell rest of E in K above 20 C: T_out outdoors, T_rest else."""
+        """The per-cell rest of E in K above 20 C: T_out outdoors, T_rest else.
+
+        Made once and kept (read-only) while the outdoor class (`cls`, one array until the structure
+        changes) and the two numbers it is made from are the same: the same bits as made afresh, and a
+        slab of 1.6 M cells at 2 ms a time was paid every tick (perf-seams slice 5)."""
         cache = _OUT.get(self)
         if self._clim() is None or cache is None or "cls" not in cache:
             return np.float32(0.0)
-        return np.where((cache["cls"] & 1) != 0, np.float32(self._th_out()),
+        th, rk = self._th_out(), self._rest_k()
+        hit = cache.get("rest_cell")
+        if hit is not None and hit[0] is cache["cls"] and hit[1] == th and hit[2] == rk:
+            return hit[3]
+        r = np.where((cache["cls"] & 1) != 0, np.float32(th), np.float32(rk)).astype(np.float32)
+        r.flags.writeable = False
+        cache["rest_cell"] = (cache["cls"], th, rk, r)
+        return r
+
+    def _rest_box(self, box):
+        """`_rest_cell()[box]` worked out for the box alone (the same bits, no slab)."""
+        cache = _OUT.get(self)
+        if self._clim() is None or cache is None or "cls" not in cache:
+            return np.float32(0.0)
+        return np.where((cache["cls"][box] & 1) != 0, np.float32(self._th_out()),
                         np.float32(self._rest_k())).astype(np.float32)
+
+    def _rest_max_k(self):
+        """The warmest a cell outside the unsettled box can be, in K above 20 C (the rest of an
+        outdoor cell and of an enclosed one; no climate: 0). The lazy laws' proofs ask whether
+        this is under every threshold they read."""
+        if self._clim() is None:
+            return 0.0
+        return max(float(self._th_out()), float(self._rest_k()))
+
+    def _rest_energy(self, C, cache):
+        """The E a settled cell holds, joule by joule: f32(target) * C, the product the quiet scan
+        forms. Made once and kept (read-only) while `cls`, `C` (one array until matter moves) and the
+        two numbers are the same; the bricks read it as the rest of E."""
+        th, rk = self._th_out(), self._rest_k()
+        hit = cache.get("rest_e")
+        if hit is not None and hit[0] is cache["cls"] and hit[1] is C and hit[2] == th and hit[3] == rk:
+            return hit[4]
+        r = np.where((cache["cls"] & 1) != 0, np.float32(th), np.float32(rk)) * C
+        r.flags.writeable = False
+        cache["rest_e"] = (cache["cls"], C, th, rk, r)
+        return r
 
     # ------------------------------------------------------------ scenes
     def soak(self):
@@ -495,6 +561,13 @@ class OutsideMixin:
         """The books, and whether they add up to the part of shed T8 wrote."""
         b = dict(getattr(self, "outside_booked", {}))
         return dict(b, total=float(sum(b.values())))
+
+
+def _full_unsettled(w, C, cache, pad, why):
+    """The long way, for the audit: the box and reasons of `O.unsettled_box` over the whole lattice."""
+    box, reasons = O.unsettled_box(w.E, C, cache["cls"], w._rest_k(), w._th_out(), O.SETTLE_K,
+                                   exposed=cache["exposed"], driven=why, pad=pad)
+    return box, tuple(reasons)
 
 
 # The laws that can write E between the first look at "what is not at rest" and the gates after

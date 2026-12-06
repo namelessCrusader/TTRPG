@@ -8,6 +8,7 @@ failure names the cause and not a scene. Every body here is `scenes._person`,
 which is 396 voxels at 5 cm."""
 import numpy as np
 
+from src.voxel import bricks as _BR
 from src.voxel import harvest
 from src.voxel.materials import BODY, CHEST0, TICK_S
 from src.voxel.scenes import _person, _room_for, _Wants
@@ -864,6 +865,7 @@ def test_a_body_IN_PIECES_is_still_ONE_PERSON():
         v = arr[tuple(head.T)].copy()
         arr[tuple(head.T)] = 0
         arr[tuple(to.T)] = v
+    _BR.touch_all(w, "matter")   # a raw test write is reported, as scenes do (the body claim is keyed on the reports)
     _next_tick(w)
     got = _cells(w, p)
     assert len(got) == whole and _lumps(got) == 2

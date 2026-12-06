@@ -37,10 +37,17 @@ long way, by the unchanged code, and a difference raises
 `lazyaudit.LazyMismatch` (lazyaudit.py). The golden check, the fuzzer and the
 suite are run once with it on.
 
-What is NOT lazy: a world with a climate keeps its own gates (`_burn_cells`,
-`_law_o2` and `_warm_cells` fall through to the full code there, because the
-rest of a cell outside the box is not 20 C); a world with a gas flow keeps its
-own law; a world with mixes never uses the matter memo.
+A WORLD WITH A CLIMATE (perf-seams slice 5) is lazy too. Its cells outside the
+box of the unsettled are at THEIR rest, not at 20 C, and `T()` says so
+(`OutsideMixin._T_in`). The summary of the heat is made over the same box and
+fills the rest of the box's cells with the rest, as `T()` does, so the answers
+are the full code's; and a proof that "the cells outside are under every
+threshold" is made from the one thing that is true of them: they are at a
+rest no warmer than `_rest_max_k()` (the warmest of the outdoor and the enclosed
+rest), and every threshold read (the lowest catch, the boil, the lowest melt, 45 C)
+is an upper bound, so a rest a degree under the lowest of them proves them all
+(`_lz_rest_inert`). A climate that warm keeps the full code, as does a world
+with a gas flow (its own law) and a world with mixes (no matter memo).
 """
 import functools
 import types
@@ -63,6 +70,10 @@ _CATCH_MIN = min(float(np.min(_IGN_ARR)), float(FLUID[OIL][3]))
 # A cell at ambient (20 C) neither melts nor boils: it is under the lowest melting point and
 # under the boiling point. (False for some other table, and the proofs then never fire.)
 _AMBIENT_INERT = AMBIENT < min(mt for mt, _f, _l in MELT.values()) and AMBIENT < BOIL
+# The lowest of every temperature a quiet proof reads (catch, melt, boil, the warm air of the oxygen
+# law, 45 C): a cell at a REST under it by `_REST_MARGIN_K` is under all of them.
+_REST_CEIL = min(_CATCH_MIN, _BURN_FLOOR, min(mt for mt, _f, _l in MELT.values()), BOIL, 45.0)
+_REST_MARGIN_K = 1.0
 
 # THE LAWS THAT CANNOT WRITE MATTER (mat, smass, fl, fvol, scomp, fcomp). Every other
 # `_law_*` is treated as a writer: the memo is off while it runs and ends when it does.
@@ -202,10 +213,16 @@ class LazyLawsMixin:
     # ------------------------------------------------------------ helpers
     def _lz_on(self):
         """Is the windowed answer allowed here? A lazy world, laws worked from
-        windows, and no climate (a climate world's cells outside the box are at
-        their own rest, not at 20 C: those keep the full code)."""
-        return (self.lazy_exact and self._windows_on()
-                and getattr(self, "climate", None) is None)
+        windows, and a rest (the climate's, if it has one) under every threshold the proofs read."""
+        return self.lazy_exact and self._windows_on() and self._lz_rest_inert()
+
+    def _lz_rest_inert(self):
+        """Are the cells outside the box of the unsettled too cool to catch, melt, boil or warm the
+        air? With no climate they are at 20 C. With one they are at the rest of their class
+        (`_rest_max_k`, K above 20 C), and the thresholds are all upper bounds."""
+        if getattr(self, "climate", None) is None:
+            return True
+        return AMBIENT + self._rest_max_k() + _REST_MARGIN_K < _REST_CEIL
 
     def _lz_verified(self):
         """May a law be left out because a proof says it has nothing to do? Only when every
@@ -266,6 +283,19 @@ class LazyLawsMixin:
         h.burn_asleep, h.skin_quiet, h.hot45 = True, True, False
         if box is not None:
             T = self._T_of(self.E[box], cap[box])        # the same rounding as World.T() (EA6: E is float64)
+            if (getattr(self, "climate", None) is not None
+                    and not (h.ebox is not None and box_volume(h.ebox) * 2 > self.E.size)):
+                # `T()` of a climate world: the E of a cell inside the box of the unsettled, its REST
+                # elsewhere (a cell inside the tolerance is at rest, whatever its E says). (Where that box
+                # is most of the world `T()` is E / capacity everywhere, which is what T is here.)
+                inside = h.ebox
+                if inside is None:
+                    T = (AMBIENT + self._rest_box(box)).astype(T.dtype)
+                else:
+                    rel = tuple(slice(i.start - b.start, i.stop - b.start) for i, b in zip(inside, box))
+                    t2 = (AMBIENT + self._rest_box(box)).astype(T.dtype)
+                    t2[rel] = T[rel]
+                    T = t2
             h.T = T
             sk = skin[box] if skin is not None else 0.0     # (no skin field yet: no skin)
             hi = T + (np.abs(sk) if skin is not None else 0.0)
@@ -344,12 +374,15 @@ class LazyLawsMixin:
         """`burning()` read from the summary of the heat: the box round the heat and the
         skin, and the temperatures in it, which the quiet laws have just made (the cells
         outside it burn nothing, as the law's own comment says). None where the old code
-        must run: a climate, a world with no skin field yet, a box that is most of the world."""
+        must run: a world with no skin field yet, a box that is most of the world, and, in a climate
+        world, a skin outside the box of the unsettled (the full code reads a cell there at 20 C)."""
         s = getattr(self, "skin", None)
         if (not self._lz_on() or s is None or s.shape != self.shape or _BURN_FLOOR <= AMBIENT):
             return None
         h = self._hot()
         if h.ebox is not None and box_volume(h.ebox) * 2 > self.E.size:
+            return None
+        if getattr(self, "climate", None) is not None and h.box != h.ebox:
             return None
         out = np.zeros(self.shape, bool)
         box = h.box
@@ -431,27 +464,48 @@ class LazyLawsMixin:
 
     # ------------------------------------------------------------ the pneumatic law
     def _warm_cells(self):
+        got = self._warm_cells_win()
+        return super()._warm_cells() if got is None else got
+
+    def _warm_cells_win(self):
+        """The coarse warmth over the box round the heat, or None where the full law must run. (A climate
+        world's own `_warm_cells`, which stands in front of this class in the MRO, asks it too.)"""
         if not self._lz_on() or not self._cells_fast(self.E):
-            return super()._warm_cells()
+            return None
         cs = self._CS
         cap = self.heat_capacity()
         cshape = tuple((s + cs - 1) // cs for s in self.shape)
         out = np.zeros(cshape, np.float32)
         box = self._hot().ebox
+        if box is not None and getattr(self, "climate", None) is not None and box_volume(box) * 2 > self.E.size:
+            return None                                  # (`T()` is E / capacity all over: the full law)
         if box is not None:
             lo = [(b.start // cs) * cs for b in box]
             sub = tuple(slice(l, min(-(-b.stop // cs) * cs, n))
                         for l, b, n in zip(lo, box, self.shape))
-            T = self._T_of(self.E[sub], cap[sub])          # as World.T() (EA6: E is float64)
-            gas = self.mat[sub] == AIR
-            warm = np.where(gas, np.clip(T - AMBIENT, 0.0, 500.0), 0.0).astype(np.float32)
+            if getattr(self, "climate", None) is None:
+                T = self._T_of(self.E[sub], cap[sub])          # as World.T() (EA6: E is float64)
+                gas = self.mat[sub] == AIR
+                warm = np.where(gas, np.clip(T - AMBIENT, 0.0, 500.0), 0.0).astype(np.float32)
+            else:
+                # a climate world: warmth is read against the cell's own rest, and a cell outside the box of
+                # the unsettled is AT it (0.0 exactly), so only the box is worked out and the rest of `sub` is 0
+                T = self._T_of(self.E[box], cap[box])
+                gas = self.mat[box] == AIR
+                wb = np.where(gas, np.clip(T - (AMBIENT + self._rest_box(box)), 0.0, 500.0), 0.0).astype(np.float32)
+                warm = np.zeros(tuple(s_.stop - s_.start for s_ in sub), np.float32)
+                warm[tuple(slice(b.start - s_.start, b.stop - s_.start) for b, s_ in zip(box, sub))] = wb
             c = _cells_sum(warm, _NO_MASK, False, False, cs, True)
             out[tuple(slice(l // cs, l // cs + n) for l, n in zip(lo, c.shape))] = c
         return audit.check("warm_cells", out, lambda: self._warm_cells_full())
 
     def _warm_cells_full(self):
-        """The definition (`AirMixin._warm_cells`), over the whole lattice."""
+        """The definition (`AirMixin._warm_cells`, or `OutsideMixin._warm_cells` in a climate world), over
+        the whole lattice."""
         gas = self.mat == AIR
+        if getattr(self, "climate", None) is not None:
+            return self._cells(np.where(gas, np.clip(self.T() - (AMBIENT + self._rest_cell()), 0.0, 500.0),
+                                        0.0).astype(np.float32))
         return self._cells(np.where(gas, np.clip(self.T() - AMBIENT, 0.0, 500.0), 0.0).astype(np.float32))
 
     def _cells(self, arr, how="mean"):
