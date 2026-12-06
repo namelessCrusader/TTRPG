@@ -39,6 +39,16 @@ THRESHOLD = 0.6            # the catalog's "above" for hunger and thirst (src/mi
 FEELS = {"hungry": "energy", "thirsty": "thirst"}
 
 
+def use_family_cast():
+    """Point the lab reader at the family inn's cast (lab.world2.world.FAMILY_CAST), the cast every B3U childhood blob was made under
+    (childhood.run_childhood calls reader.use_cast(FAMILY_CAST)): its target axis has 10 columns, the default cast's 8. The reader is module state, so
+    this is called ONCE per process before any Learner is made, for every arm alike (the carried and the fresh and the rules arm), never between
+    learners. A carried blob made under it does not load under the default cast (`load_blob` refuses on the shape of ac.U, never misaligns the columns)."""
+    from lab.world2.world import FAMILY_CAST
+    reader.use_cast(FAMILY_CAST)
+    return reader.NT
+
+
 def lab_option(o):
     """One typed Option as the lab's option row, or None when its verb is unmapped. Also returns the dropped feature keys."""
     verb = o.verb.replace("_", " ")
@@ -58,13 +68,41 @@ def lab_option(o):
 class Learner:
     """One body's learner: the lab Mind (its world model, actor and drive), read only."""
 
-    def __init__(self, name, kind="peasant", seed=0, blob=None, **cfg):
+    def __init__(self, name, kind=None, seed=0, blob=None, **cfg):
+        import pickle
+        if kind is None:       # the kind the carried mind grew up with, else the default
+            kind = pickle.loads(blob)["kind"] if blob is not None else "peasant"
         self.name, self.kind, self.seed = name, kind, seed
         self.mind = Mind(name, kind, seed, **{**ADULT, **B3U_CFG, **cfg})
+        self.carried_from = None
         if blob is not None:
-            self.mind.load(blob)
+            self.carried_from = self.load_blob(blob)
         self.D = self.mind.D
         self.unknown, self.unmapped, self.coarse = {}, {}, 0
+
+    def load_blob(self, blob):
+        """Load a carried blob (lab Mind.dump, e.g. B3U's concerns="cn2" childhood) into THIS body. Mind.load asserts the blob's person name and kind are
+        the learner's own, which holds in the inn (the blob of Jon goes into Jon) and fails in the room, where the three bodies are named by the room
+        (A, B, C). So the blob is the carried MIND of the household: its weights go in whole, the body keeps its own name, and the kind (which sets the
+        drive function D.D(kind)) is the kind the mind grew up with unless the caller named another. Nothing in the blob is dropped (every one of
+        Mind.PARTS is set, the concerns object included: this slice reads the actor and the world model only, so the concerns part is carried and unused);
+        the shapes are checked, and a blob whose matrices do not match this learner's raises, never silently misaligns. Returns (blob's name, blob's kind)."""
+        import pickle
+        d = pickle.loads(blob)
+        src = (d["name"], d["kind"])
+        parts = d["parts"]
+        missing = set(self.mind.PARTS) - set(parts)
+        if missing:
+            raise ValueError(f"the carried blob lacks parts {sorted(missing)}")
+        for key in ("wm", "ac"):                                     # every matrix of the world model and the actor-critic
+            theirs, mine = parts[key], getattr(self.mind, key)
+            for attr, a in vars(theirs).items():
+                b = getattr(mine, attr, None)
+                if isinstance(a, np.ndarray) and isinstance(b, np.ndarray) and a.shape != b.shape:
+                    raise ValueError(f"carried {key}.{attr} has shape {a.shape}, this learner's is {b.shape}: not loaded (a B3U blob needs seam_adapter.use_family_cast() before the learner is made)")
+        d["name"], d["kind"] = self.name, self.kind
+        self.mind.load(pickle.dumps(d))
+        return src
 
     def needs(self, seen):
         """The drive vector of the lab from the body's numbers (or the coarse words)."""
@@ -133,7 +171,7 @@ class Household:
 
     def agent(self, who):
         if who not in self.agents:
-            self.agents[who] = Learner(who, self.kinds.get(who, "peasant"), self.seed, self.blobs.get(who), **self.cfg)
+            self.agents[who] = Learner(who, self.kinds.get(who), self.seed, self.blobs.get(who), **self.cfg)
         return self.agents[who]
 
     def decide(self, req, seen):

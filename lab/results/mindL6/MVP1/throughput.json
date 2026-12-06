@@ -1,0 +1,43 @@
+{
+ "engine_commit": "ff4d60a23b5a6c8bd4ed24b4486efe779efa6c05",
+ "rule": "PASS_RULE_MVP1 plus addendum 1, 2026-12-06",
+ "room": "lab/mindL/mvp1_room.py, 86x98x54 cells at 5 cm, 3 bodies",
+ "conditions": "CPU shared (load ~3.4), 86-88 C, nice 19, cap.sh 1500M; unprofiled, 600 ticks after 200 warm-up",
+ "ms_per_tick": {
+  "on_idle": 31.26,
+  "off_idle": 11.18,
+  "on_linked": 28.19,
+  "off_linked": 8.23
+ },
+ "ticks_per_room_day": 3456000.0,
+ "room_day_wall_hours": {
+  "all_ticked_body_heat_on": 27.1,
+  "all_ticked_body_heat_off": 7.9,
+  "night_folded_8h_plus_16h_ticked_on": 18.2
+ },
+ "fold": {
+  "asleep_3_bodies_3600s_wall_s": 82.5,
+  "asleep_300s_wall_s": 65.2,
+  "tick_300s_wall_s": 1341.3,
+  "awake_bodies": "not foldable: blocker 'awake person' (4000 fine ticks, 0 jumped, 463 s)"
+ },
+ "plan_room_days": {
+  "upper_34x15x3": 1530,
+  "lower_rules_test_only": 1080
+ },
+ "plan_wall_days": {
+  "on_mixed": [
+   820,
+   1162
+  ],
+  "on_all_ticked": [
+   1218,
+   1725
+  ],
+  "off_all_ticked": [
+   356,
+   504
+  ]
+ },
+ "verdict": "NOT FEASIBLE as written; E12 necessary but not sufficient"
+}
