@@ -1,6 +1,6 @@
-# M-Lab 2 report: the Level 1 GENERIC toy (sheet v1.5.2), fix round 1, the v1.5.1 round and the v1.5.2 round
+# M-Lab 2 report: the Level 1 GENERIC toy (sheet v1.5.3), fix round 1, the v1.5.1 round, the v1.5.2 round and the v1.5.3 round
 
-Run 2026-12-05 14:29, 27 s, numpy 2.5.3.  Core `lab/magicL/l1_toy.py`, drivers `lab/magicL/l1_toy_checks.py`, tests `lab/magicL/test_l1_toy.py`, pass rule `lab/magicL/PASS_RULE_M2.txt` (not edited), `PASS_RULE_M2_addendum_2026-12-02.txt` and `PASS_RULE_M2_addendum2_2026-12-02.txt` (C9, written before C9 was coded) and `PASS_RULE_M2_addendum3_2026-12-05.txt` (C10 and the C7 hand close, written before both were coded).
+Run 2026-12-06 08:35, 24 s, numpy 2.5.3.  Core `lab/magicL/l1_toy.py`, drivers `lab/magicL/l1_toy_checks.py`, tests `lab/magicL/test_l1_toy.py`, pass rule `lab/magicL/PASS_RULE_M2.txt` (not edited), `PASS_RULE_M2_addendum_2026-12-02.txt` and `PASS_RULE_M2_addendum2_2026-12-02.txt` (C9, written before C9 was coded) and `PASS_RULE_M2_addendum3_2026-12-05.txt` (C10 and the C7 hand close, written before both were coded) and `PASS_RULE_M2_addendum4_2026-12-06.txt` (the Lorentzian denominator omega_store and the line-to-resonance conversion, written before the change was coded).
 
 **Verdict: SUPPORTS the closures that were built (see "What a pass can and cannot show"); UNCLEAR for the items listed there**
 
@@ -30,7 +30,7 @@ SUPPORTS here means only that the listed closures, signs and refusals hold; it d
 | C9 Paid charging of a store (W_d, errata 1) | PASS | 2.74e-16 | 1e-12 | 20000 | 301 | 19699 | draws_failing_closure_with_undetuned_Q_ch 17978 |
 | C10 Two-leg reversal of a store (errata v1.5.2 item 2) | PASS | 2.16e-16 | 1e-12 | 20000 | 904 | 19096 | draws_failing_when_leg1_returns_its_energy 20000; draws_failing_when_leg1_returns_and_books_heat 20000 |
 
-Size: l1_toy.py (core laws) 225 code lines, l1_toy_checks.py (drivers, report) 1333 code lines; comments, blanks and docstrings excluded, one statement per line.  The rule aimed at 150-300 for the whole simulator and said to split above 300: the core laws are within it, the drivers hold the draws, ledgers, controls and scope checks.
+Size: l1_toy.py (core laws) 227 code lines, l1_toy_checks.py (drivers, report) 1334 code lines; comments, blanks and docstrings excluded, one statement per line.  The rule aimed at 150-300 for the whole simulator and said to split above 300: the core laws are within it, the drivers hold the draws, ledgers, controls and scope checks.
 
 ## C1  M-1 pulse in a wire with an N gradient  -  PASS
 
@@ -87,7 +87,7 @@ Size: l1_toy.py (core laws) 225 code lines, l1_toy_checks.py (drivers, report) 1
 
 ## C6  Store write, erase, overcharge cycles (T5, IR5, IR6)  -  PASS
 
-- max residual 7.694e-17 against tolerance 1e-12; draws 20000; refused 825730; paid 374270; 0.7 s
+- max residual 7.694e-17 against tolerance 1e-12; draws 20000; refused 825730; paid 374270; 0.6 s
 - worst draw: passive limiter engaged 825730 times of 1200000; printed T5 digits off by 1.2e-04 and 2.3e-04
 - sub-results: passive PASS, write_erase PASS, reversal PASS, overcharge PASS, t5_law PASS, t5_printed_digits PASS
 - passive: max |s| 0.999991237256781 (<= 1), min Q/S -9.65e-16 (>= -1e-12), limiter active 825730 times, sign reversals 9611
@@ -123,7 +123,7 @@ Size: l1_toy.py (core laws) 225 code lines, l1_toy_checks.py (drivers, report) 1
 
 ## G2a  Waterfall (height toll)  -  PASS
 
-- max residual 9.430e-14 against tolerance 1e-09; draws 20000; refused 14031; paid 5969; 1.8 s
+- max residual 9.430e-14 against tolerance 1e-09; draws 20000; refused 14031; paid 5969; 1.5 s
 - worst draw: draw 16338: m=44.8, h=2200, eta=1, gain/S -1.11e-04
 - control (breaks the law on purpose): {'min_gain_over_S': 1.0, 'needed': '> 1e-9', 'max_resid': 500.00000000001387}
 - 1000 cycles per draw, whole-run closure 9.43e-14 of S_max; net gain (turbine out - E_pair spent) max/S -1.11e-04 (<= 1e-9); per-cycle turbine out <= E_pair drop: True
@@ -142,7 +142,7 @@ Size: l1_toy.py (core laws) 225 code lines, l1_toy_checks.py (drivers, report) 1
 
 ## G2c  Granite loop (A2 quietness)  -  PASS
 
-- max residual 0.000e+00 against tolerance 1e-09; draws 20000; refused 20000; paid 0; 4.3 s
+- max residual 0.000e+00 against tolerance 1e-09; draws 20000; refused 20000; paid 0; 3.9 s
 - worst draw: max |s| 1.721e-08 (T->0 slope 65 uT: 1.354e-08)
 - control (breaks the law on purpose): {'max_s_ctrl': 0.0006203177156476928, 'needed': '> 1e3 x the ambient maximum (a loose e_1 = 1e-2 J/kg)'}
 - 200 relaxation steps at ambient 25-65 uT, 200-330 K: max |s| 1.721e-08 <= ambient target s*(T) on every draw: True; energy books close to 0.00e+00 of S_max
@@ -162,7 +162,7 @@ Size: l1_toy.py (core laws) 225 code lines, l1_toy_checks.py (drivers, report) 1
 
 ## G2e  Crack release and chain of gems  -  PASS
 
-- max residual 2.730e-16 against tolerance 1e-12; draws 20000; refused 0; paid 20000; 1.6 s
+- max residual 2.730e-16 against tolerance 1e-12; draws 20000; refused 0; paid 20000; 1.4 s
 - worst draw: chain heat/pumped max 0.2206
 - control (breaks the law on purpose): {'min_heat_over_pumped': 29.862709481572075, 'needed': '> 1'}
 - single crack: stored energy = sum of 8 paid write steps (L.drive); heat = L.crack deposit in 4 store cells; heat = stored to 1e-12, heat <= energy pumped in W_d, store gone: True; no crack just below the cap: True
@@ -172,7 +172,7 @@ Size: l1_toy.py (core laws) 225 code lines, l1_toy_checks.py (drivers, report) 1
 
 ## G2f  Cooling lava through T_c in 65 uT  -  PASS
 
-- max residual 5.050e-04 against tolerance 0.00051; draws 20000; refused 0; paid 20000; 8.4 s
+- max residual 5.050e-04 against tolerance 0.00051; draws 20000; refused 0; paid 20000; 7.4 s
 - worst draw: max |s| 0.000505 (limiter 2u = 0.000505); max stored energy 0.7574 J of 1e6 kg
 - control (breaks the law on purpose): {'draws_with_stored_energy_over_1J': 20000, 'max_s_ctrl': 0.02585558779210474, 'needed': '>= 1% of draws'}
 - cooling 1000 K to 290 K in 1 K steps, step time 1 s to 1e12 s; magnetite e_1 2.6 J/kg, B_c0 0.056 T; |s| <= B m_1 n_c/(e_s rho) at every T; doorways: ring at W = 0 opens nothing
@@ -181,7 +181,7 @@ Size: l1_toy.py (core laws) 225 code lines, l1_toy_checks.py (drivers, report) 1
 
 ## G2g  Gem through a coil (C30)  -  PASS
 
-- max residual 5.478e-15 against tolerance 1e-12; draws 20000; refused 0; paid 20000; 7.4 s
+- max residual 5.478e-15 against tolerance 1e-12; draws 20000; refused 0; paid 20000; 6.4 s
 - worst draw: draw 15480: mu B0=-5.2 J, M_c=343, v=5.84
 - control (breaks the law on purpose): {'draws_with_energy_gain': 18991, 'needed': '>= 1% of draws (residual > 1e-6 of S)', 'momentum_resid_max': 2.0000000000000036}
 - free gem and coil, 400 steps: per-step energy (K_gem + K_coil + E_X, kinetic terms from L.kin1) 5.48e-15 (tol 1e-12 S), whole run 1.68e-15 (1e-9); total momentum drift max 4.96e-15 (tol 1e-9)
@@ -191,7 +191,7 @@ Size: l1_toy.py (core laws) 225 code lines, l1_toy_checks.py (drivers, report) 1
 
 ## R1  Ray-marched dispersive pulse on a body (lens force, L1)  -  PASS
 
-- max residual 2.297e-12 against tolerance 1e-09; draws 2000; refused 713; paid 1287; 1.5 s
+- max residual 2.297e-12 against tolerance 1e-09; draws 2000; refused 713; paid 1287; 1.3 s
 - worst draw: draw 1348: omega/omega_0 1.07, g 1.95, V -4.89, J 1.5e+05
 - control (breaks the law on purpose): {'draws_failing_closure_with_a_2x_lens_force': 710, 'needed': '>= 1% of draws (residual > 1e-9 of S)'}
 - 3000 RK4 steps per draw; J + K_body closes to 2.30e-12 of S = J0 + K0 + J1 + K1 (run tolerance 1e-9); sum of L.kin1 steps vs the explicit change of P^2/2M: 2.40e-16
@@ -213,7 +213,7 @@ Size: l1_toy.py (core laws) 225 code lines, l1_toy_checks.py (drivers, report) 1
 
 ## C9  Paid charging of a store (W_d, errata 1)  -  PASS
 
-- max residual 2.740e-16 against tolerance 1e-12; draws 20000; refused 301; paid 19699; 0.9 s
+- max residual 2.740e-16 against tolerance 1e-12; draws 20000; refused 301; paid 19699; 0.8 s
 - worst draw: draw 9856: omega_r 2.02e+10, Q_ch 95.3, delta_s/halfwidth -8.74, eta_w 0.497, s0 -2
 - sub-results: C9a PASS, C9b PASS, C9c PASS
 - control (breaks the law on purpose): {'draws_failing_closure_with_undetuned_Q_ch': 17978, 'needed': '>= 1% of draws (residual > 1e-9 of S)'}
@@ -223,6 +223,7 @@ Size: l1_toy.py (core laws) 225 code lines, l1_toy_checks.py (drivers, report) 1
 - [C9a] independent: store share, loss heat and pulses by 64-point quadrature of rate x E_r(t), Lorentzian written out in the check: 2.42e-15 of the fuel (tol 1e-9)
 - [C9a] Q_write >= 0 on all; P_in <= P_drive; remainder left in E_r >= 0; e_1 s^2 = e_cap exactly on the 301 cut ticks and IR6 empties the store (heat in 4 cells, L.crack); s' vs the sheet's closed form s^2 + eta dW_d/(m e_1) (the e_dm term is the only difference): worst relative 4.4e-05 on 15536 draws
 - [C9a] branches: detuned (Gamma_ch < half resonant) 17047, overcharge |s'| > 1 without crack 4167, cut at e_cap 301; refused column = cut ticks
+- [C9a] addendum 4: gamma_ch reads the detuning against omega_store (ws, default omega_r) and takes a peak multiplier strength (default 1.0); every draw here is self-resonant, so the numbers are the same as before the change, and the omega_r != omega_store case is the LineConversion test (test_l1_toy.py), not a C9 draw
 - [C9a] CONTROL: the loaded Q built from the undetuned omega_r/Q_ch (reply 13 as written) while the store receives Gamma_ch(delta_s): E_r drains faster than the exits receive, the difference has no owner
 - [C9b] continuous prediction eta_w P_to_store = P_leak(s) (target charge s*) vs the converged charge: 2.51e-02 relative; it differs only by the step size (tolerance 3 Gamma dt = 0.15; the exact discrete fixed point has the factor 1 - exp(-2 Gamma dt) in place of 2 Gamma dt)
 - [C9b] leak time at E_b0/kT = 40 and 300 K is 2.35e+08 s: only a leak-active store saturates below the crack; refused column = overcharge targets (|s| > 1, 509 draws)
@@ -255,6 +256,10 @@ Size: l1_toy.py (core laws) 225 code lines, l1_toy_checks.py (drivers, report) 1
 - **C10 two-leg reversal (errata item 2): PASS.**  Closure per reversal (-W_d + returned + dE_S + Q_1 + Q_2 + crack heat, E_S from the check's own closed form) **2.16e-16** of S (event tolerance 1e-12) on 20000 draws; sub-results {'closure': True, 'values': True, 'signs': True, 'cycle': True, 'controls': True}.  Controls: leg 1 returning its energy fails in 20000 draws, returning it and also booking it as heat in 20000 of 20000.  Three mutations (skip leg 1, an efficiency on the erasure, leg 1 returns its energy) fail C10 in test_l1_toy.py.
 - **C7 drain then break (errata item 3): PASS** ({'quench': True, 'hand_close': True}).  hand close (errata v1.5.2 item 3): drain W_0 to W_m (work D = k (W_0^2 - W_m^2) to a load) then break (E_pair(W_m) + E_surg to heat): k W_0^2 + E_surg = D + heat to 2.68e-16 of S; heat >= k W_th^2 + E_surg on every draw, equal on the 6555 full-drain draws; a drain below W_th or above W_0 refused on 40000 of 40000 extra targets; control (the break returns E_pair(W_m) as work) fails closure in 20000 of 20000 draws
 - Item 1 (the store's resonance in `magic_lines`) and item 4 (the e_cap cut leaves the remainder in E_r, already in C9) are sheet and column changes; the toy keeps omega_store and Q_ch as arguments of store_tick, so no new check.
+
+## v1.5.3 (errata 2026-12-06: reply 15 catch 4 and answer 7)
+
+- **gamma_ch, the Lorentzian's denominator (addendum 4): C9 PASS, closure 2.74e-16 of S (event tolerance 1e-12), sub-checks {'C9a': True, 'C9b': True, 'C9c': True}.**  The detuning is now read against omega_store, so f_lo and f_hi stay the half-maximum edges when an external cavity has omega_r != omega_store; strength is a dimensionless multiplier on the peak rate, 1.0 for every M1 line.  C9's draws are self-resonant, so its numbers are those of the v1.5.2 round; the new test class LineConversion (test_l1_toy.py) checks omega_store = pi (f_lo + f_hi), Q_ch = (f_lo + f_hi)/(2 (f_hi - f_lo)), the two edge rates at half of the peak (self-resonant and omega_r/omega_store from 0.05 to 20), the strength scaling, the ledger with omega_r != omega_store, a control (the old form fails only off resonance) and three mutations.
 
 ## Level 1 findings (problems in the sheet, not patched in the toy)
 

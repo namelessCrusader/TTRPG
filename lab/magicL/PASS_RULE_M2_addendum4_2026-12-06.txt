@@ -1,0 +1,44 @@
+PASS RULE M2 ADDENDUM 4 (2026-12-06, written BEFORE the gamma_ch change and its test were coded; PASS_RULE_M2.txt and addenda 1, 2, 3 are not edited)
+Why: reviewer reply 15, section 1 catch 4 (record section 21) and section 2 answer 7. The toy's gamma_ch puts omega_r in the Lorentzian's denominator,
+(omega_r/Q_ch)/(1 + (2 Q_ch delta_s/omega_r)^2). A store-coupled line of `magic_lines` is read at its half-maximum edges (errata v1.5.2 item 1), so its two edges
+are the points omega_store +- omega_store/(2 Q_ch). That holds only if the detuning is measured against omega_store in the denominator. When an external cavity has
+omega_r != omega_store (the cavity pitch c/(2 n L) is not the store's resonance), the old form puts the half-maximum edges at omega_store +- omega_r/(2 Q_ch), which
+are not f_lo and f_hi. When omega_r == omega_store (a self-resonant gem, which every C9 draw is) the two forms are the same number. No new dial.
+No threshold of PASS_RULE_M2.txt or addenda 1 to 3 is changed: this file uses its tolerance section unchanged (event 1e-12 S, run or cycle 1e-9 S, a branch must be
+seen in 1% of draws, S = the sum of absolute values of every term). Nothing is tuned after a result; a failure is a finding against the sheet, never patched in the toy.
+
+THE LAW (fixed here, so a test can replace it). L.gamma_ch(wr, Qch, dels, ws=None, strength=1.0) = strength x (wr/Qch) / (1 + (2 Qch dels/ws)^2), with
+ws = omega_store (None means a self-resonant store, ws = wr), dels = omega_drive - omega_store, and strength a dimensionless multiplier on the PEAK channel rate
+(reply 15 answer 7), 1.0 for every M1 store line (no new dial). On resonance the rate is strength x omega_r/Q_ch. L.ring_rates and L.store_tick pass ws and strength
+through; their defaults (ws = wr, strength = 1) reproduce every existing call bit for bit, so no existing draw, seed or closure changes. The exits' split, the exact
+ring_E, the one detuned rate in Q_L and in the transfer (errata 1) are untouched: only the Lorentzian's argument changes.
+New oracle function (two lines): L.line_to_resonance(f_lo, f_hi) -> (omega_store, Q_ch) = (pi (f_lo + f_hi), (f_lo + f_hi)/(2 (f_hi - f_lo))), the reading of 12.8. The
+M1.0 engine conversion must equal it; the toy has had the formulas only in the notes until now.
+
+NEW TEST (test_l1_toy.py, class LineConversion; seeded, 2,000 draws per case, tolerance 1e-12 relative, no check of l1_toy_checks.py changes):
+(a) CONVERSION. For f_lo < f_hi drawn log-uniform f_0 in 1e9 to 1e11 Hz and fractional width (f_hi - f_lo)/f_0 log-uniform in 1e-5 to 0.5: omega_store from
+  line_to_resonance equals pi (f_lo + f_hi) and equals 2 pi (f_lo + f_hi)/2; Q_ch equals (f_lo + f_hi)/(2 (f_hi - f_lo)) and equals f_0/(f_hi - f_lo) with f_0 the
+  midpoint. Each is written out in the test from the formula, not by calling the function twice.
+(b) HALF-MAXIMUM EDGES, SELF-RESONANT. omega_r = omega_store: gamma_ch(omega_r, Q_ch, 2 pi f_lo - omega_store, ws = omega_store) and the same at 2 pi f_hi both
+  equal 0.5 x gamma_ch(omega_r, Q_ch, 0, ws = omega_store), and the latter equals omega_r/Q_ch.
+(c) HALF-MAXIMUM EDGES, EXTERNAL CAVITY. omega_r != omega_store: omega_r = omega_store x u, u log-uniform in 0.05 to 20 (at least 30% of the draws with u outside
+  0.5 to 2). The same two equalities hold; the peak equals omega_r/Q_ch (not omega_store/Q_ch).
+(d) CONTROL. The old form (denominator omega_r) must FAIL (b)'s edge equalities by more than 1e-6 in at least 1% of the (c) draws, and none of the (b) draws (it is
+  the same number there). The count is printed in the test message.
+(e) STRENGTH. gamma_ch with strength g equals g x gamma_ch with strength 1 (relative 1e-14) at detunings from 0 to 20 half-widths; the default call equals the
+  explicit ws = wr, strength = 1 call bit for bit and equals the old expression (wr/Qch)/(1 + (2 Qch dels/wr)^2) bit for bit.
+(f) LEDGER WITH omega_r != omega_store. store_tick at ws != wr (draws as C9's, ws = wr/u): loss + radiation + store share = E0 + P_in T - E_r(T) to 1e-12 of S and
+  the written energy eta dW_w is the store's rate share, so each joule that leaves E_r still has one owner when the cavity is not the store's resonance.
+MUTATIONS in the tests: (i) denominator back to wr in gamma_ch must fail (c); (ii) strength dropped (ignored) must fail (e); (iii) a Q_ch conversion of
+  (f_hi + f_lo)/(f_hi - f_lo) (a factor 2) must fail (a).
+PRE-RUN NOTE (written before the test was first run, 2026-12-06): in (b) and (c) the edge detuning is 2 pi f - omega_store, a subtraction of two numbers 1/frac times
+larger than their difference (frac = (f_hi - f_lo)/f_0), so for frac < 1e-3 the test's own input carries a rounding noise above 1e-12 (about 1e-16/frac, squared into the half
+maximum). The 1e-12 tolerance therefore applies to lines with frac >= 1e-3 (about 83% of the log-uniform draws), and lines narrower than that are tested at the run tolerance 1e-9.
+This is a statement about the test's arithmetic, not about the law, and it is fixed here before any result.
+C9 STAYS: C9a, C9b, C9c are not edited and their draws are unchanged (they are self-resonant); the run must show the same closure numbers as the v1.5.2 report to the digits
+printed. The C9 report notes gain one line: the denominator uses omega_store, a self-resonant store reproduces the previous numbers, and the off-resonant-cavity case is the
+LineConversion test, not a C9 draw.
+Not tested (stated): a real cavity's Q_rad or the coupling between omega_r and the line when omega_r is inside the line (the resonator's own width is OQ-M1-2's Q).
+
+SIZE. gamma_ch grows by two arguments, ring_rates and store_tick by two pass-through arguments, line_to_resonance is two lines. Tests separate and uncounted.
+REPORT: lab/results/magicL/M2/report.md is regenerated; its C9 section keeps its closure numbers and names this addendum.

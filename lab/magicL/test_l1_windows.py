@@ -531,17 +531,18 @@ class A5(unittest.TestCase):
 
 
 class A6(unittest.TestCase):
-    def test_window_is_one_sided_and_old_bounds_are_gone(self):
-        win = w.solve("A6")
-        self.assertEqual(win.verdict, "ONE-SIDED")
-        self.assertIsNone(win.lo)
+    def test_window_is_closed_by_the_adopted_kappa_and_old_bounds_are_gone(self):
+        win = w.solve("A6")                                                      # run 11: kappa = 2.0 adopted (reply 15), lambda_L = dx
+        self.assertEqual(win.verdict, "OK")
+        self.assertEqual(win.lo_id, "A6.L1")
+        self.assertAlmostEqual(win.lo, 1.698, delta=0.001)                       # W_nat at kappa 2, L_ring/xi_0 = 25.1 (below the box's 64 to 256: extrapolated)
         self.assertAlmostEqual(win.hi, 1.34e13, delta=2e11)                      # sheet: 1.3e13
         ids = {b.id for b in w.BOUNDS}
         self.assertNotIn("A6.L2", ids)      # n_kT k_B T energy test dropped by the sheet
         self.assertNotIn("A6.L3", ids)      # the missing organisation test is now the gate
         by = {e.bound.id: e for e in win.evaluated}
-        self.assertEqual(by["A6.L1"].status, "OPEN")                             # W_nat (CR12)
-        self.assertEqual(by["A6.U2"].status, "OPEN")                             # E_surg (CR8)
+        self.assertEqual(by["A6.L1"].status, w.U)                                # W_nat (CR12): written; R_ring is U, the weakest input
+        self.assertEqual(by["A6.U2"].status, w.U)                                # E_surg (CR8): written
         self.assertEqual(by["A6.U3"].status, "OPEN")                             # W_max (B9)
 
     def test_lab_status_ranks_between_src_and_asm(self):
@@ -550,14 +551,43 @@ class A6(unittest.TestCase):
             if i.status == w.LAB:
                 self.assertIn("3b_report.md", i.source, n)
 
-    def test_lab_edges_are_open_by_default_and_never_move_the_window(self):
-        by = {e.bound.id: e for e in w.solve("A6").evaluated}
-        for b in ("A6.L1", "A6.U2"):
-            self.assertEqual(by[b].status, "OPEN")
-        self.assertAlmostEqual(w.solve("A6").hi, 1.34e13, delta=2e11)
-        self.assertEqual(w.solve("A10L").hi, 0.05)
-        self.assertEqual(w.solve("A10L").hi_id, "A10L.U1")
-        self.assertEqual({e.bound.id: e for e in w.solve("A10L").evaluated}["A10L.U2"].status, "OPEN")
+    def test_adopted_kappa_is_an_asm_input_from_reply_15(self):
+        k = w.INPUTS["kappa_adopt"]
+        self.assertEqual((k.value, k.status), (2.0, w.ASM))
+        self.assertIn("owner with reviewer reply 15", k.source)
+        self.assertEqual(w.INPUTS["lambda_L_cells_adopt"].value, 1.0)
+        self.assertEqual(w.INPUTS["lambda_L_cells_adopt"].status, w.ASM)
+
+    def test_default_equals_the_run_10_scenario_at_kappa_2_exactly(self):
+        # run 11 reads the three edges with no new number: the default window is the run 10 scenario row (kappa 2, lambda_L = dx), nothing interpolated
+        ov = w.scenario(2.0, 1.0)
+        for d in ("A6", "A10L"):
+            a, b = w.solve(d), w.solve(d, ov)
+            self.assertEqual((a.lo, a.hi, a.lo_id, a.hi_id, a.verdict), (b.lo, b.hi, b.lo_id, b.hi_id, b.verdict))
+        by = {e.bound.id: e.value for e in w.solve("A6").evaluated}
+        self.assertEqual(by["A6.L1"], w.w_nat_kz(2 * math.pi * 0.1 * 2.0 / 0.05, 0.1096, 3.3, 10.4))
+
+    def test_a6_default_pick_and_margins(self):
+        win = w.solve("A6")
+        self.assertAlmostEqual(win.geomid, math.sqrt(win.lo * win.hi), delta=1e-6 * win.geomid)
+        self.assertGreater(win.geomid / win.lo, 1e6)
+        self.assertGreater(win.hi / win.geomid, 1e6)
+
+    def test_surgery_edge_is_written_and_is_negligible_by_default(self):
+        by = {e.bound.id: e.value for e in w.solve("A6").evaluated}
+        self.assertLess(by["A6.U2"], by["A6.U1"])                                # the surgery only lowers the upper edge ...
+        self.assertAlmostEqual(by["A6.U2"] / by["A6.U1"], 1.0, delta=1e-11)       # ... by 7e-13 of it at lambda_L = dx
+        self.assertEqual(w.solve("A6").hi_id, "A6.U2")                           # so it is the numerically binding id, to 7e-13
+
+    def test_kappa_window_and_pick_margins(self):
+        kw = w.check_kappa_window()
+        self.assertTrue(kw["inside"])
+        self.assertAlmostEqual(kw["lo"], 1 / math.sqrt(2), places=15)
+        self.assertEqual(kw["hi"], 5.0)
+        self.assertAlmostEqual(kw["margin_lo"], 2.0 * math.sqrt(2), places=12)       # 2.83
+        self.assertAlmostEqual(kw["margin_hi"], 2.5, places=12)
+        self.assertIn(w.INPUTS["kappa_adopt"].value, w.KAPPAS)                        # a scanned kappa: nothing is interpolated
+        self.assertEqual(w.INPUTS["kappa_II_lo"].status, w.LAB)
 
     def test_scenario_must_be_a_scanned_kappa(self):
         with self.assertRaises(ValueError):
@@ -694,11 +724,16 @@ class Others(unittest.TestCase):
         self.assertEqual(w.solve("A9").verdict, "UNBOUNDED")
 
     def test_a10(self):
-        self.assertEqual(w.solve("A10L").hi, 0.05)
-        self.assertEqual(w.solve("A10L").hi_id, "A10L.U1")
+        win = w.solve("A10L")
+        self.assertAlmostEqual(win.hi, 0.05 / 1.0005, places=12)               # run 11: CR7 at kappa 2 (0.05% tighter than the sheet's dx)
+        self.assertEqual(win.hi_id, "A10L.U2")
+        self.assertIsNone(win.lo)                                              # W10b: the lower edge stays OPEN, no pick
+        self.assertEqual(win.verdict, "ONE-SIDED")
         self.assertEqual(w.solve("A10T").hi, 275.0)
-        by = {e.bound.id: e for e in w.solve("A10L").evaluated}
+        by = {e.bound.id: e for e in win.evaluated}
         self.assertEqual(by["A10L.U1"].status, w.ASM)
+        self.assertEqual(by["A10L.U1"].value, 0.05)
+        self.assertEqual(by["A10L.L1"].status, "OPEN")
 
     def test_a11_lower_is_assumed_cadence(self):
         win = w.solve("A11")
@@ -780,7 +815,7 @@ class Report(unittest.TestCase):
             self.assertIn(b.id, text)
         for s in ("Run 1 to run 2", "Run 2 to run 3", "Run 3 to run 4", "Run 4 to run 5", "Run 5 to run 6", "natural-accumulation check", "Owner items",
                   "Strict windows", "Open questions", "v1.4", "A2 ONE-SIDED", "Run 6 to run 7", "Run 7 to run 8",
-                  "Run 8 to run 9", "Run 9 to run 10", "O3 re-settled (reply 13 Q1)", "Library 2026-12-02 (window inputs)",
+                  "Run 8 to run 9", "Run 9 to run 10", "Run 10 to run 11", "0.10 Run 10 to run 11", "10.7 The kappa dial", "O3 re-settled (reply 13 Q1)", "Library 2026-12-02 (window inputs)",
                   "M-Lab 3b inputs (status LAB)", "F10.", "F11.", "F12.", "F13."):
             self.assertIn(s, text)
         self.assertNotIn("f_cast_ref |", text)         # the dead input is not listed

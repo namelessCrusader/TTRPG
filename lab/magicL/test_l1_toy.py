@@ -303,8 +303,8 @@ def _drain_below_floor(W, Wm, kp):
     return np.where(ok, Wm, W), np.where(ok, L.epair(W, kp) - L.epair(Wm, kp), 0.0), ok
 
 
-def _undetuned_rates(wr, Qloss, Qrad, Qch, dels):       # reply 13 as written: the loaded Q uses omega_r/Q_ch while the store receives the detuned rate
-    kl, kr, G = wr / Qloss, wr / Qrad, L.gamma_ch(wr, Qch, dels)
+def _undetuned_rates(wr, Qloss, Qrad, Qch, dels, ws=None, strength=1.0):       # reply 13 as written: the loaded Q uses omega_r/Q_ch while the store receives the detuned rate
+    kl, kr, G = wr / Qloss, wr / Qrad, L.gamma_ch(wr, Qch, dels, ws, strength)
     return kl, kr, G, kl + kr + wr / Qch
 
 
@@ -391,6 +391,127 @@ class Mutations(Base):
 
     def test_wrong_lens_force_fails_r1(self):
         self.fails_under('r1_ray', dict(omega_ray=_bad_lens), N=300, nsteps=1500)
+
+
+# ---- addendum 4 (2026-12-06, reviewer reply 15 catch 4): the line-to-resonance conversion and the Lorentzian's omega_store denominator ------
+def _gamma_old_form(wr, Qch, dels, ws=None, strength=1.0):
+    """The form before addendum 4: omega_r in the denominator (the mutant of the catch)."""
+    return strength * (wr / Qch) / (1 + (2 * Qch * dels / wr) ** 2)
+
+
+def _gamma_no_strength(wr, Qch, dels, ws=None, strength=1.0):
+    return (wr / Qch) / (1 + (2 * Qch * dels / (wr if ws is None else ws)) ** 2)
+
+
+def _conv_factor_two(f_lo, f_hi):
+    return np.pi * (f_lo + f_hi), (f_lo + f_hi) / (f_hi - f_lo)
+
+
+def _line_draws(n=2000, seed=44):
+    r = np.random.default_rng(seed)
+    f0 = 10 ** r.uniform(9, 11, n)
+    frac = 10 ** r.uniform(-5, np.log10(0.5), n)
+    return f0 * (1 - frac / 2), f0 * (1 + frac / 2)
+
+
+def _tol(f_lo, f_hi):
+    """1e-12 (the rule) where the detuning 2 pi f - omega_store, a difference of two numbers 1/frac times larger than it, is exact to that; 1e-9 for lines narrower than 1e-3 of f_0."""
+    return np.where((f_hi - f_lo) / ((f_hi + f_lo) / 2) >= 1e-3, 1e-12, 1e-9)
+
+
+def _edge_errors(gamma, conv, f_lo, f_hi, wr_over_ws):
+    """Relative errors of gamma at 2 pi f_lo, 2 pi f_hi against half of gamma at omega_store, and of the peak against strength x omega_r/Q_ch."""
+    ws, Q = conv(f_lo, f_hi)
+    wr = ws * wr_over_ws
+    peak = gamma(wr, Q, 0.0 * ws, ws)
+    lo = gamma(wr, Q, 2 * np.pi * f_lo - ws, ws)
+    hi = gamma(wr, Q, 2 * np.pi * f_hi - ws, ws)
+    return np.maximum.reduce([np.abs(lo / (0.5 * peak) - 1), np.abs(hi / (0.5 * peak) - 1), np.abs(peak / (wr / Q) - 1)])
+
+
+class LineConversion(unittest.TestCase):
+    """PASS_RULE_M2_addendum4_2026-12-06.txt (a) to (f) and its mutations."""
+    TOL = 1e-12
+
+    def test_a_conversion_formulas(self):
+        f_lo, f_hi = _line_draws()
+        ws, Q = L.line_to_resonance(f_lo, f_hi)
+        f0 = (f_lo + f_hi) / 2
+        np.testing.assert_allclose(ws, np.pi * (f_lo + f_hi), rtol=self.TOL, atol=0)
+        np.testing.assert_allclose(ws, 2 * np.pi * f0, rtol=self.TOL, atol=0)
+        np.testing.assert_allclose(Q, (f_lo + f_hi) / (2 * (f_hi - f_lo)), rtol=self.TOL, atol=0)
+        np.testing.assert_allclose(Q, f0 / (f_hi - f_lo), rtol=self.TOL, atol=0)
+
+    def test_b_edges_are_half_maximum_when_self_resonant(self):
+        f_lo, f_hi = _line_draws()
+        e = _edge_errors(L.gamma_ch, L.line_to_resonance, f_lo, f_hi, 1.0)
+        self.assertTrue(bool((e <= _tol(f_lo, f_hi)).all()), float((e / _tol(f_lo, f_hi)).max()))
+
+    def test_c_edges_are_half_maximum_with_an_external_cavity(self):
+        f_lo, f_hi = _line_draws()
+        r = np.random.default_rng(45)
+        u = 10 ** r.uniform(np.log10(0.05), np.log10(20), f_lo.size)
+        self.assertGreaterEqual(float(((u < 0.5) | (u > 2)).mean()), 0.30)
+        e = _edge_errors(L.gamma_ch, L.line_to_resonance, f_lo, f_hi, u)
+        self.assertTrue(bool((e <= _tol(f_lo, f_hi)).all()), float((e / _tol(f_lo, f_hi)).max()))
+
+    def test_d_control_the_old_form_fails_off_resonance_only(self):
+        f_lo, f_hi = _line_draws()
+        r = np.random.default_rng(45)
+        u = 10 ** r.uniform(np.log10(0.05), np.log10(20), f_lo.size)
+        same = _edge_errors(_gamma_old_form, L.line_to_resonance, f_lo, f_hi, 1.0)
+        off = _edge_errors(_gamma_old_form, L.line_to_resonance, f_lo, f_hi, u)
+        n_off = int((off > 1e-6).sum())
+        self.assertTrue(bool((same <= _tol(f_lo, f_hi)).all()), 'self-resonant: the two forms are the same number')
+        self.assertGreaterEqual(n_off, 0.01 * f_lo.size, f'old form failed {n_off} of {f_lo.size} off-resonant draws')
+
+    def test_e_strength_scales_the_peak_and_the_default_is_the_old_expression(self):
+        r = np.random.default_rng(46)
+        n = 2000
+        wr, Q = 2 * np.pi * 10 ** r.uniform(9, 11, n), 10 ** r.uniform(1, 5, n)
+        ws, g = wr * 10 ** r.uniform(-1, 1, n), r.uniform(0.01, 3.0, n)
+        dels = r.uniform(-20, 20, n) * ws / (2 * Q)
+        np.testing.assert_allclose(L.gamma_ch(wr, Q, dels, ws, g), g * L.gamma_ch(wr, Q, dels, ws, 1.0), rtol=1e-14, atol=0)
+        np.testing.assert_array_equal(L.gamma_ch(wr, Q, dels), L.gamma_ch(wr, Q, dels, wr, 1.0))
+        np.testing.assert_array_equal(L.gamma_ch(wr, Q, dels), (wr / Q) / (1 + (2 * Q * dels / wr) ** 2))
+
+    def test_f_ledger_closes_with_an_external_cavity(self):
+        r = np.random.default_rng(47)
+        n = 2000
+        wr = 2 * np.pi * 10 ** r.uniform(9, 11, n)
+        Qloss, Qrad, Qch = 10 ** r.uniform(1, 6, n), 10 ** r.uniform(1, 6, n), 10 ** r.uniform(1, 5, n)
+        ws = wr * 10 ** r.uniform(np.log10(0.05), np.log10(20), n)
+        dels = r.uniform(-20, 20, n) * ws / (2 * Qch)
+        kl, kr, G, kt = L.ring_rates(wr, Qloss, Qrad, Qch, dels, ws)
+        Pin = 10 ** r.uniform(-3, 6, n)
+        E0 = r.uniform(0, 2, n) * Pin / kt
+        T = 10 ** r.uniform(-2, 1.3, n) / kt
+        m, eta, s0 = 10 ** r.uniform(-2, 0, n), r.uniform(0.05, 1.0, n), np.zeros(n)
+        d = L.store_tick(E0, Pin, wr, Qloss, Qrad, Qch, dels, T, s0, m, eta, ws=ws)
+        out = E0 + Pin * T - d['Er2'] + d['dWw'] - d['dWu']             # the energy that left E_r, the undrawn remainder having stayed in it
+        S = np.abs(E0) + np.abs(Pin * T) + np.abs(d['Er2']) + np.abs(d['loss']) + np.abs(d['rad']) + np.abs(d['dWw'])
+        res = np.abs(out - (d['loss'] + d['rad'] + d['dWw'])) / S
+        self.assertLessEqual(float(res.max()), 1e-12)
+        np.testing.assert_allclose(d['dWw'] / (d['loss'] + d['rad'] + d['dWw']), G / kt, rtol=1e-12, atol=0)     # the store's share is its rate share at the detuned omega_store
+
+    def test_mutation_old_denominator_fails_c(self):
+        f_lo, f_hi = _line_draws()
+        r = np.random.default_rng(45)
+        u = 10 ** r.uniform(np.log10(0.05), np.log10(20), f_lo.size)
+        with mock.patch.object(L, 'gamma_ch', _gamma_old_form):
+            self.assertGreater(float(_edge_errors(L.gamma_ch, L.line_to_resonance, f_lo, f_hi, u).max()), 1e-6)
+
+    def test_mutation_strength_ignored_fails_e(self):
+        r = np.random.default_rng(46)
+        wr = np.array([1e10]); Q = np.array([100.0]); d = np.array([0.0])
+        with mock.patch.object(L, 'gamma_ch', _gamma_no_strength):
+            self.assertGreater(abs(float((L.gamma_ch(wr, Q, d, wr, 0.5) / (0.5 * L.gamma_ch(wr, Q, d, wr, 1.0)))[0]) - 1), 0.5)
+
+    def test_mutation_factor_two_in_q_fails_a(self):
+        f_lo, f_hi = _line_draws(200)
+        with mock.patch.object(L, 'line_to_resonance', _conv_factor_two):
+            _, Q = L.line_to_resonance(f_lo, f_hi)
+        self.assertGreater(float(np.abs(Q / ((f_lo + f_hi) / (2 * (f_hi - f_lo))) - 1).max()), 0.5)
 
 
 if __name__ == '__main__':

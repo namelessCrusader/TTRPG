@@ -304,14 +304,21 @@ def q_loss(wr, alpha, vg):
 
 
 # ---- W_d: paid charging of a store through a resonant load channel (errata 1, notes 12.1, closure row C37) ------------------------
-def gamma_ch(wr, Qch, dels):
-    """The store channel's rate (1/s): Lorentzian in dels = omega_drive - omega_store; omega_r/Q_ch on resonance."""
-    return (wr / Qch) / (1 + (2 * Qch * dels / wr) ** 2)
+def gamma_ch(wr, Qch, dels, ws=None, strength=1.0):
+    """The store channel's rate (1/s): strength x (omega_r/Q_ch) / (1 + (2 Q_ch dels/omega_store)^2), dels = omega_drive - omega_store.  The detuning is read
+    against omega_store (ws; None = a self-resonant store, ws = wr), so f_lo and f_hi stay the half-maximum edges when omega_r != omega_store (addendum 4).
+    strength is a dimensionless multiplier on the peak rate, 1.0 for every M1 store line."""
+    return strength * (wr / Qch) / (1 + (2 * Qch * dels / (wr if ws is None else ws)) ** 2)
 
 
-def ring_rates(wr, Qloss, Qrad, Qch, dels):
+def line_to_resonance(f_lo, f_hi):
+    """A store-coupled line (f_lo, f_hi), read at its half-maximum edges (notes 12.8): (omega_store, Q_ch) = (pi (f_lo + f_hi), (f_lo + f_hi)/(2 (f_hi - f_lo)))."""
+    return np.pi * (f_lo + f_hi), (f_lo + f_hi) / (2 * (f_hi - f_lo))
+
+
+def ring_rates(wr, Qloss, Qrad, Qch, dels, ws=None, strength=1.0):
     """Exit rates of E_r (1/s): loss, radiation, store.  kt = their sum = omega_r/Q_L: ONE detuned rate in the loaded Q and in the transfer."""
-    kl, kr, G = wr / Qloss, wr / Qrad, gamma_ch(wr, Qch, dels)
+    kl, kr, G = wr / Qloss, wr / Qrad, gamma_ch(wr, Qch, dels, ws, strength)
     return kl, kr, G, kl + kr + G
 
 
@@ -320,11 +327,11 @@ def f_inv(Ft, p):
     return np.where(Ft <= p['e1'] + p['edm'], np.sqrt(Ft / (p['e1'] + p['edm'])), np.sqrt(np.maximum(Ft - p['edm'], 0.0) / p['e1']))
 
 
-def store_tick(E0, Pin, wr, Qloss, Qrad, Qch, dels, T, s, m, eta, p=GEM):
+def store_tick(E0, Pin, wr, Qloss, Qrad, Qch, dels, T, s, m, eta, p=GEM, ws=None, strength=1.0):
     """One tick of a driven resonator coupled to a store.  The energy that left E_r, E0 + P_in T - E_r(T), is split by the exit rates loss : radiation :
     store.  dW_d = the store's share; eta dW_d is written (m [F(s') - F(s)] = eta dW_d on the driven side), (1 - eta) dW_d is write heat.  A step that
     would pass e_cap is cut at e_cap (cracked = True) and the undrawn remainder stays in E_r.  Returns a dict; IR6 is applied by the caller (crack)."""
-    kl, kr, G, kt = ring_rates(wr, Qloss, Qrad, Qch, dels)
+    kl, kr, G, kt = ring_rates(wr, Qloss, Qrad, Qch, dels, ws, strength)
     ET = ring_E(E0, Pin, wr, wr / kt, T)
     out = E0 + Pin * T - ET
     dWw, loss, rad = out * G / kt, out * kl / kt, out * kr / kt
