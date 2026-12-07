@@ -1027,3 +1027,27 @@ Source: references/mark_1_reply_15.md, answering docs/review-context-6.md (b0914
 - Two digestion.py corrections: PROTEIN_SHARE_FAST 0.06 is the obese value (Dulloo: P = 1/(1 + 25.4 FAT0/FFM0), about 0.19 lean); glycogen splits into a liver pool of 100-110 g that feeds glucose (empty by 36-54 h) and local muscle glycogen. Obligatory urine becomes solute-driven (about 0.5 L/day fasting, 0.2 L/day on 100 g glucose); stores free tissue water as they burn (3 g per g glycogen, 3.7 per g protein). Hypoglycaemia thresholds on glucose plus ketones. The death fits combine as min(water, starvation); water sets the clock (median about 7 days when both stop).
 - Acceptance tests: death at 2/3/5/7 days at 49/43/38/32 C resting without water (Adolph); a lean 70 kg man without food dies at about day 55-65.
 - The E38 step of the running engine round was re-instructed with these numbers before it started.
+
+## 22. Reviewer reply 16: audit of packet 7, catches, answers, the MVP-1 unblocking plan (2026-12-06)
+
+Source: references/mark_1_reply_16.md, answering docs/review-context-7.md (c1f1611). Every major claim verified, including the untuned E38 acceptance ("a gold-standard validation").
+
+**Catches (each confirmed in the code by the main session).**
+1. The hunger spike is a digestion.py bug: E38 lowered LIVER_OUT_G_MIN to 0.05 g/min (Rothman), but resting carbohydrate demand is about 0.11 g/min, so the raw glucose tank st["gluc_g"] empties in about 85 minutes while the liver still holds about 100 g; hunger() reads the raw tank, not plasma_glucose_mM(st), so hunger passes 0.3 in 1.2 h even asleep. Fix: hunger reads plasma_glucose_mM (fed resting hunger stays under 0.3 for about 5-6 h).
+2. Slow time's fixed cost: a 300 s fold took 65.2 s of wall time and a 3,600 s fold 82.5 s, so about 60 s of each fold is probe overhead (603 slow ticks before the jump); cut it.
+3. Resident bodies never saw the door because it was not in what they know; with E40, bodies that know their world start knowing the room's stores and door.
+
+**Answers, adopted as decisions.**
+1. MVP-1 throughput: combine all three routes. (a) Awake-wait folding in slowtime.py (E41), strictly gated and twin-verified: fold when every live body is asleep or awake on an idle wait job (no walk or act job, no fire, nothing moving, no pending percept, reflex or threat), up to the next decision boundary or watchpoint (thirst, hunger, faint); hand back to exact 25 ms ticks the moment a mind acts or a watchpoint fires; sub-second re-entry. (b) While a body waits in a quiet room, re-ask its mind every 300 s, or at once on a percept or watchpoint. (c) Drop the 30-day voxel childhood (88 percent of the cost): carried (B3U inn blobs, learning on), fresh (empty, learning on) and rules run directly in the room for 6 room-days over 10-15 seeds; T-GAIN days 1-3, T-DEAD and T-WASTE days 1-6, fixed in a dated pre-run Addendum 2. Target about 2-5 wall-minutes a room-day.
+2. E40 approved: walk rows to known stores, doors and objects; resident bodies know the room's stores and door at start.
+3. E12 (body-heat zone masks) now, with E40 and E41.
+4. skip_quiet is the reference for "exact"; the legacy non-skip_quiet flat-field blur (one float32 ulp in o2) is documented, not rewritten.
+5. E38's desert-day reading of Adolph accepted.
+6. Fix the hunger bug now; carding ghrelin and meal timing waits until after MVP-1.
+7. A6's closure accepted as is; kappa's upper edge 5.0 stays ASM.
+8. stores.py's limits are sufficient for MVP-1.
+9. Addendum 4's file-time order: no concern.
+
+**Main-session notes for the plan (not yet acted on).** (i) The 300 s waiting grain changes when minds act, not the physics; all arms share it, but the carried weights were learned at the inn's own decision cadence, so the voxel grain should be set against the inn's step length (checked and stated in Addendum 2) for the transfer test to be fair. (ii) Awake-wait folding is the riskiest piece: it must be twin-verified so a folded wait gives the same body state as ticked waiting to the engine's tolerance, and every watchpoint must break the fold. (iii) The hunger fix changes a signal minds read, so golden cases with minds may move; each declared with its reason.
+
+**Next (reply 16 section 3):** the hunger fix, E40, E12 and E41 with a re-benchmark (one room-day of three awake bodies walking, drinking and eating in about 2-5 wall-minutes); Addendum 2 and the seed-10 power smoke check; then the MVP-1 run. After MVP-1: the dynamic E and gas per-writer check, the magic ports, slice M1.
