@@ -428,8 +428,11 @@ def test_INTENT_and_JOB_were_not_already_person_keys():
             users.setdefault(m.group(1), set()).add(f.name)
     # quiet.py (wave 13, T5) is a second, read-only reader: horizon() reads
     # p["intent"]["wake_at"] so that a night skip stops before a sleeper wakes.
-    assert users.get("intent", set()) <= {"will.py", "mindlink.py", "quiet.py"}, users
-    assert users.get("job", set()) <= {"mindlink.py"}, users
+    # slowtwins.py (wave 16, E41) is a third: idle_wait() reads both to know a body is on an idle wait, and the
+    # attend twin moves the link's own `checked` stamp of that wait across a fold (what the link would have
+    # written at each decision the fold covered)
+    assert users.get("intent", set()) <= {"will.py", "mindlink.py", "quiet.py", "slowtwins.py"}, users
+    assert users.get("job", set()) <= {"mindlink.py", "slowtwins.py"}, users
 
 
 def test_a_SNAPSHOT_of_a_linked_world_copies_the_intent_and_the_job_pickles():

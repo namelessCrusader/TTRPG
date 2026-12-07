@@ -182,6 +182,31 @@ class FaceEnv:
         if not self.overlay:
             return u.Gsb
         f32 = np.float32
+        nrows = self.ov.shape[0]
+        if self.ov[0, OV_RSC] > 0:                   # row 0 is the default row (rsc 0); a table that says otherwise takes the whole-window road
+            return self._gsb_whole(u, dx)
+        # E12: only the cells that carry an overlay id (a body's flesh, a few thousand of a quarter million) can have
+        # rsc > 0, so the id is read, the area worked out and the answer written at those cells alone. Every number is
+        # the same element-wise float32 expression as the whole-window one (no reduction), so the bits are the same.
+        # The cell list is scanned from `bz` each call (one uint16 compare): nothing is kept that a moved body could leave stale.
+        nz = np.flatnonzero(self.bz)
+        if nz.size == 0:
+            return u.Gsb
+        rsc = self.ov[ids_np(self.bz.ravel()[nz], nrows), OV_RSC]
+        use = u.has.ravel()[nz] & (rsc > 0)
+        if not use.any():
+            return u.Gsb
+        sel = nz[use]
+        solid, wet = u.solid.ravel()[sel], u.wet.ravel()[sel]
+        n_open = np.where(solid, u.n_out.ravel()[sel], np.where(wet, u.n_gas.ravel()[sel], 0))
+        area = n_open.astype(f32) * (f32(dx) * f32(dx)) * u.af.ravel()[sel]
+        out = np.array(u.Gsb, dtype=f32, order="C")
+        out.reshape(-1)[sel] = area / rsc[use]
+        return out
+
+    def _gsb_whole(self, u, dx):
+        """The whole-window form of `gsb` (the definition; the road above must give its bits)."""
+        f32 = np.float32
         rsc = self.ov[ids_np(self.bz, self.ov.shape[0]), OV_RSC]
         use = u.has & (rsc > 0)
         if not use.any():

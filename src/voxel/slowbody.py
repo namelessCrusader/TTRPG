@@ -31,8 +31,11 @@ ticks. It never ticks silently: the report says why.
 APPROXIMATE IN WHERE, EXACT IN HOW MUCH. Not in golden or harvest: advance()
 only reaches this with approx=True.
 """
+import copy
+
 import numpy as np
 
+from . import digestion as DG
 from . import slownet
 from .airsink_world import RegionSink
 from .materials import AIR, TICK_S
@@ -40,6 +43,13 @@ from .slowtwins import Twin, register_twin
 
 CHUNK_S = 300.0                      # sim-seconds per coupling step (spec 7.3: 30 to 300 s)
 CORE_BAND = (30.0, 40.0)             # C: the compact model's good range for a jump
+# THE WATCHPOINTS OF A FOLDED BODY (E41, reply 16 1a): the stores' signals a mind or a faint reads. A fold of a
+# body goes no further than a projection of its own stores (digestion.step on a copy, 60 s at a time, the water the
+# body law last measured it losing) says one of them is about to cross, less WATCH_MARGIN; the tick laws then play it.
+FIT_WATCH = 0.75                     # a share of consciousness the stores leave: the faint line is about 0.57
+WATCH_STEP_S = 60.0                  # the projection's step
+WATCH_LOOK_S = 6 * 3600.0            # how far ahead it looks
+WATCH_MARGIN = 0.8                   # the fold stops at this share of the projected time to a crossing
 O2_L_MIN_DEFAULT = 0.25              # L/min for a sleeper, when the body law has not measured it yet
 
 
@@ -92,7 +102,9 @@ class BodyHeatTwin(Twin):
         return {"active": active(w, p)}
 
     def horizon(self, w, p, ctx):
-        return []
+        if not ctx.get("active"):
+            return []
+        return watch_horizon(w, p)
 
     def power_w(self, w, p, ctx):
         return 0.0                   # the coupled jump hands the room's heat over chunk by chunk
@@ -110,6 +122,46 @@ class BodyHeatTwin(Twin):
             return {}
         w.bh_skip(p, n * TICK_S)
         return {}
+
+
+def need_levels(w, p):
+    """{need: level} the mind reads this body's needs at, for the needs that are BELOW their level now. Empty
+    for a body asleep or without a mind link (nobody reads a sleeper's thirst), or one that already feels it."""
+    if p.get("asleep") or not p["awake"]:
+        return {}
+    be = getattr(getattr(w, "policy", None), "backend", None)
+    f = getattr(be, "watch_levels", None)
+    if f is None:
+        return {}
+    st = p["heat"]["stores"]
+    sig = DG.signals(st, p["heat"]["sheet"]["mass_kg"])
+    return {n: lv for n, lv in f(p["pid"]).items() if sig.get(n, 1.0) < lv}
+
+
+def watch_horizon(w, p):
+    """[(ticks, tag)]: when the stores' own signals would cross a watchpoint (a need the mind reads, the faint
+    line of a fit), by a projection on a copy of the stores. The projection uses the water the body law last
+    lost, with the evaporated water counted again (latent heat of the evaporation and of the breath), so it
+    loses a little more than the body does and the fold stops early, never late."""
+    h = p["heat"]
+    st = copy.deepcopy(h["stores"])
+    mass = h["sheet"]["mass_kg"]
+    last = h.get("last") or {}
+    dt0 = float(last.get("dt") or 1.0)
+    P = float(last.get("P_total_w", h.get("p_total_w", 100.0)))
+    loss_s = (last.get("sweat_g", 0.0) + (last.get("latent_J", 0.0) + last.get("breath_lat_J", 0.0)) / 2430.0) / dt0
+    levels = need_levels(w, p)
+    t = 0.0
+    while t < WATCH_LOOK_S:
+        DG.step(st, WATCH_STEP_S, P, mass_kg=mass, water_loss_ml=loss_s * WATCH_STEP_S)
+        t += WATCH_STEP_S
+        sig = DG.signals(st, mass)
+        tag = next((f"need:{n}" for n, lv in levels.items() if sig[n] >= lv), None)
+        if tag is None and min(DG.fits(st).values()) < FIT_WATCH:
+            tag = "fit"
+        if tag is not None:
+            return [(max(1, int(WATCH_MARGIN * (t - WATCH_STEP_S) / TICK_S)), tag)]
+    return []
 
 
 register_twin("body_heat", BodyHeatTwin())

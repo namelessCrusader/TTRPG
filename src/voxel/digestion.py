@@ -687,7 +687,9 @@ def hunger(st):
     since the gut was last busy (all numbers (u))."""
     share = st["liver_g"] / max(st["liver_cap_g"], 1e-9) if "liver_g" in st else st["glyc_g"] / max(st["glyc_cap_g"], 1e-9)
     low = min(max((0.8 - share) / 0.7, 0.0), 1.0)           # the LIVER's glycogen is what the blood sugar (and the gut-brain) reads
-    glu = min(max((GLUC_TARGET_G - st["gluc_g"]) / GLUC_TARGET_G, 0.0), 1.0)
+    # BLOOD glucose, not the raw tank: a resting body's tank empties in about 85 min (the liver pays
+    # 0.05 g/min against about 0.11 g/min of resting carbohydrate demand) while the blood is held (reply 16).
+    glu = min(max((GLUC_MM_FED - plasma_glucose_mM(st)) / GLUC_MM_FED, 0.0), 1.0)
     idle = min(st["t_empty_s"] / (5.0 * 3600.0), 1.0)
     return min(max(0.55 * low + 0.25 * glu + 0.2 * idle * low + 0.1 * idle, 0.0), 1.0)
 

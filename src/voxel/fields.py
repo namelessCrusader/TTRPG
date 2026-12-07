@@ -477,6 +477,8 @@ class FieldsMixin:
             self.set_solid(sl, row)
         else:
             rho = SOLID[material][0] if material in SOLID else float(_DENS_ARR[material])   # ids past the old twelve (ICE, ground) read the padded table
+            if material == AIR:
+                rho = 0.0                            # air is the open lattice, not matter packed in the cell: a carved room's air weighs what the open air does (nothing in smass), so a body can walk in it (E40)
             if self.mixes_live:
                 self.set_mat(sl, material)           # the grams a mix held there are booked to `recast`
                 material_to = None

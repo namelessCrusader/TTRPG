@@ -261,8 +261,11 @@ def gate_persons(w, tier=0, plan=None):
             continue
         who = p["pid"]
         if p["awake"] and not p.get("asleep"):
-            out.append(Blocker("persons", who, "awake person"))
-            continue
+            # E41 (reply 16, 1a): an awake body on an idle wait is carried by its twins like a sleeper.
+            # Anything else awake is as it always was: never quiet.
+            if not slowtwins.idle_wait(w, p)[0]:
+                out.append(Blocker("persons", who, "awake person"))
+                continue
         if p.get("_react"):
             out.append(Blocker("persons", who, "a percept is pending"))
         rf = p.get("_reflex")
@@ -331,6 +334,18 @@ EXCLUDE = (
     # ledgers; the sealed-room sink carries what the room was given. Both are advanced by the jump in chunks
     # and ticked by the body law otherwise, so they are not a fixed point.
     Exclude("persons[*].heat", "twin", "the body's compact model, advanced by the body_heat twin"),
+    # E41: what the tick laws write every tick for an awake body on an idle wait (will.py), advanced exactly by the
+    # attend twin (slowtwins.AttendTwin); a sleeper writes none of them
+    Exclude("persons[*].gaze_i", "twin", "the gaze sweep's step, advanced by the attend twin"),
+    Exclude("persons[*].gaze", "twin", "the gaze direction, set by the attend twin from gaze_i"),
+    Exclude("persons[*]._trail", "twin", "where the body was the last ticks, set by the attend twin"),
+    Exclude("persons[*]._decided", "twin", "the tick of the last decision, advanced by the attend twin"),
+    Exclude("persons[*].job.state.checked", "twin", "the tick the mind link last looked for news (it looks at each "
+            "decision), set by the attend twin to the last decision it covered"),
+    Exclude("persons[*]._watch", "twin", "since when each body has been in view without a break: a function of the "
+            "gaze sweep, replayed at the end of a jump (slowtwins.replay_attention)"),
+    Exclude("persons[*]._door_beyond", "ignore", "a stamp of the legs' menu the mind link read this tick (what lies "
+            "beyond each door); read only inside the tick that wrote it (`t` is compared with the tick)"),
     Exclude("persons[*].skin", "set", "max flesh temperature, written by _law_life each tick from the lattice; "
             "the first tick after a jump rewrites it"),
     Exclude("airsink", "twin", "the sealed-room sink's books; the jump applies a chunk's heat and gases"),
@@ -484,6 +499,16 @@ def digest(w, tier=0, region=None, extra_exclude=()):
                 for pk, pv in p.items():
                     put(f"persons[{i}].{pk}", pv)
             put("persons.n", len(v))
+        elif k == "minds":
+            # what a mind believes, without WHEN it last looked and without the order that follows the gaze: a
+            # belief stamped at each look (beliefs._believe moves it to the end) is a fixed point in its content
+            # only; the stamps are replayed at the end of a jump (slowtwins.replay_attention)
+            for i, m in enumerate(v):
+                for sk in m.__slots__:
+                    sv = getattr(m, sk)
+                    if sk == "bel":
+                        sv = sorted((repr(bk), bv[:3]) for bk, bv in sv.items())
+                    put(f"minds[{i}].{sk}", sv)
         elif k == "matter":
             for mk, mv in vars(v).items():
                 if mk == "w":
@@ -566,7 +591,7 @@ def inside_point(n):
     return m
 
 
-def probe(w, tier=0, region=None, sched=None):
+def probe(w, tier=0, region=None, sched=None, extra_exclude=()):
     """Run ONE REAL PERIOD with a digest before, INSIDE and after. Returns
     (ok, changed_keys, clock_rates). One warm-up tick runs first so lazily
     built caches exist before the first digest. Steps the world.
@@ -576,31 +601,112 @@ def probe(w, tier=0, region=None, sched=None):
     (a cycle of exactly the period, or something done at one phase and undone
     at another). The look INSIDE the period (`inside_point`) must agree with
     the start too, and it catches what leaves and returns between the two
-    ends. It costs one more digest, not one more tick."""
+    ends. It costs one more digest, not one more tick.
+
+    `probe` keeps the digest it ended on in `probe.last` (the state a PROOF is about, see `quiet`)."""
     w.step()
-    d0 = digest(w, tier, region)
+    d0 = digest(w, tier, region, extra_exclude)
     c0 = read_clocks(w)
     n = period()
     mid = inside_point(n)
     for _ in range(mid):
         w.step()
-    dm = digest(w, tier, region) if mid else d0
+    dm = digest(w, tier, region, extra_exclude) if mid else d0
     for _ in range(n - mid):
         w.step()
-    d1 = digest(w, tier, region)
+    d1 = digest(w, tier, region, extra_exclude)
+    probe.last = d1
     c1 = read_clocks(w)
     changed = sorted(set(diff(d0, dm)) | set(diff(d0, d1)))
     rates = {k: (c1[k] - c0[k]) / n for k in c0}
     return (not changed), changed, rates
 
 
-def quiet(w, tier=0, probe_=False, sched=None):
+probe.last = None
+
+
+def _idle_extra(w):
+    """What the digest leaves out for a person on an idle wait: its job and its intent. They hold ticks (when the
+    wait ends, when the job began) and the gate holds the wait idle and the horizon ends the fold before it is over,
+    so the same wait, begun a little later, is the same state (E41)."""
+    return tuple(f"persons[{i}].{k}" for i, p in enumerate(w.persons)
+                 if p["awake"] and not p.get("asleep") and p["alive"] and not p["safe"]
+                 and slowtwins.idle_wait(w, p)[0] for k in ("job", "intent"))
+
+
+def _proof_names(w):
+    """The fields the net owns inside its region: THERMAL_DRIVEN, and the oxygen when the sink mixes it (the same
+    rule `digest` zeroes them by)."""
+    names = THERMAL_DRIVEN + (("o2",) if hasattr(getattr(w, "airsink", None), "mixing") else ())
+    return [k for k in names if isinstance(getattr(w, k, None), np.ndarray) and getattr(w, k).shape[:3] == w.shape]
+
+
+def _thermal_fields(w):
+    """Copies of the fields a tier-1 jump owns inside its region (`THERMAL_DRIVEN` and the mixed oxygen): what a
+    proof must compare OUTSIDE the region of the day, which may be larger than the region it was made with."""
+    return {k: getattr(w, k).copy() for k in _proof_names(w)}
+
+
+def _proof_holds(w, tier, region, extra, proof):
+    """Is the world, now, the state the last probe ended on, as far as the probe could tell? (a) the net's region
+    holds the proof's (every cell the proof's digest left out is the net's now); (b) the digest agrees on every key
+    but the net's own fields; (c) those fields agree with the proof's copies in every cell OUTSIDE the region the
+    jump will own. A cell the net owns need not agree: that is what the net advances."""
+    if not _holds(region, proof["region"]):
+        return False
+    skip = set(_proof_names(w))
+    d = digest(w, tier, proof["region"], extra)
+    d0 = proof["digest"]
+    if [k for k in diff(d, d0) if k not in skip]:
+        return False
+    fields = proof["fields"]
+    if skip != set(fields):
+        return False
+    for k, old in fields.items():
+        cur = getattr(w, k)
+        if cur.dtype != old.dtype:
+            return False
+        if region is None:
+            if not np.array_equal(cur, old):
+                return False
+            continue
+        m = np.ones(cur.shape[:3], bool)
+        m[region] = False                                    # outside the region
+        if not np.array_equal(cur[m], old[m]):
+            return False
+    return True
+
+
+def _holds(region, inner):
+    """Does the net's region now (`region`) hold the region the proof was made with (`inner`)? Both are None or a
+    tuple of slices. The cells the proof's digest left out are the cells the net owns now; every other cell was
+    hashed, and equal."""
+    if inner is None:
+        return True
+    if region is None:
+        return False
+    return all(r.start <= i.start and r.stop >= i.stop for r, i in zip(region, inner))
+
+
+def quiet(w, tier=0, probe_=False, sched=None, pre=None):
     """quiet(w, tier) -> Quiet. Without the probe it answers only 'the cheap
     gates are closed' (ok False when any is open, with the reasons). With the
     probe (probe_=True) it also steps one real period and proves the state is
-    a fixed point."""
+    a fixed point.
+
+    `pre` is the answer of a call without the probe made a moment ago on the same world, with nothing stepped or
+    changed since (the driver's own two questions in a row): its plan and regions are used as they are, and the
+    cheap gates and the thermal net are not asked again (the net's check is about a second in a room)."""
     if not w.skip_quiet:
         return Quiet(False, w.tick, [Blocker("skip", "world", "skipping is off")], tier=tier)
+    if pre is not None and pre.ok and pre.tier == tier:
+        plan, owned, bl = list(pre.plan), pre.owned, []
+    else:
+        plan, owned, bl = _cheap_answer(w, tier, sched)
+    return _quiet_rest(w, tier, probe_, sched, plan, owned, bl)
+
+
+def _cheap_answer(w, tier, sched):
     plan = []
     bl = cheap_blockers(w, tier, plan)
     owned = ()
@@ -616,6 +722,10 @@ def quiet(w, tier=0, probe_=False, sched=None):
             bl += bl2
         except ImportError:
             pass
+    return plan, owned, bl
+
+
+def _quiet_rest(w, tier, probe_, sched, plan, owned, bl):
     if bl:
         return Quiet(False, w.tick, bl, tier=tier, owned=owned)
     hz = horizon(w, plan, sched)
@@ -623,7 +733,21 @@ def quiet(w, tier=0, probe_=False, sched=None):
     if not probe_:
         return Quiet(True, until, (), hz, owned, tier, plan)
     region = owned[0] if owned else None
-    ok, changed, rates = probe(w, tier, region, sched)
+    extra = _idle_extra(w)
+    # A PROOF IS REUSED when the state is the one the last probe ended on (a fixed point, as far as the digest
+    # sees): same tier, a net region that holds the proof's, same digest outside it. Re-entering a fold after a
+    # decision costs one digest, not PERIOD ticks of stepping (reply 16 catch 2). Any difference at all, and the
+    # probe runs as it always did.
+    key = (tier, period(), extra)
+    proof = getattr(sched, "proof", None) if sched is not None else None
+    if proof is not None and proof["key"] == key and _proof_holds(w, tier, region, extra, proof):
+        ok, changed, rates = True, [], proof["rates"]
+        sched.proof_hits = getattr(sched, "proof_hits", 0) + 1
+    else:
+        ok, changed, rates = probe(w, tier, region, sched, extra)
+        if sched is not None:
+            sched.proof = ({"key": key, "region": region, "digest": probe.last, "rates": rates,
+                            "fields": _thermal_fields(w)} if ok else None)
     plan2 = []
     bl = cheap_blockers(w, tier, plan2)              # every gate closed at BOTH ends
     if not ok:

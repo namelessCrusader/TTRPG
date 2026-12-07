@@ -355,9 +355,12 @@ class MotionMixin(PathingMixin, FlatRoutesMixin, ReflexMixin, BodyContactMixin):
         nx, ny = fit.shape
         vx, vy = ax_ - tx, ay_ - ty
         sx, sy = (1 if vx >= 0 else -1, 0) if abs(vx) >= abs(vy) else (0, 1 if vy >= 0 else -1)
+        # A THING (a store: `around`) is not a man to walk up to: its arm's length can be had from any
+        # side of it, and one side may be a wall, so every side is a candidate, and the nearest wins
+        sides = ((1, 0), (-1, 0), (0, 1), (0, -1)) if sk.get("around") else ((sx, sy),)
         best = None
         for k in range(int(np.ceil(lo - 1e-6)), int(np.floor(hi + 1e-6)) + 1):
-            for x, y in ((tx + sx * k, ty + sy * k),):
+            for x, y in ((tx + sx * k, ty + sy * k) for sx, sy in sides):
                 if not (0 <= x < nx and 0 <= y < ny) or not fit[x, y] \
                         or not p["known"][x, y] \
                         or max(abs(x - ax_), abs(y - ay_)) < 1.0:

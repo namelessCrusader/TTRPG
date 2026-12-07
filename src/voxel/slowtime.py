@@ -317,6 +317,8 @@ class ProcDrive:
 # ──────────────────────────────────────────────────────── Scheduler ──
 class Scheduler:
     """One per World, installed as `w.slow` (None = off)."""
+    proof = None                            # the last probe's proof of a fixed point (quiet.quiet); not copied
+    proof_hits = 0                          # how many times a fold re-entered on it without stepping a period
 
     def __init__(self, clock=None):
         self.heap = []                      # (due, seq, pid, ver, mark_index)
@@ -893,7 +895,7 @@ def advance(w, ticks=None, *, seconds=None, until=None, who=None, approx=False,
                 hop = min(until_ - 2, target)
                 if hop - w.tick >= 2 * Q.PERIOD:
                     before = w.tick
-                    q = Q.quiet(w, tier, probe_=True, sched=sched)
+                    q = Q.quiet(w, tier, probe_=True, sched=sched, pre=q)
                     rep.stepped += w.tick - before
                     if q.ok:
                         until_ = q.until if q.until is not None else target
@@ -964,6 +966,7 @@ def _jump(w, n, q, tier, sched):
         if n_done < 1:
             return False, info.get("why") or "the coupled jump could not start"
         slowbody.sync_clocks(w)
+        TW.replay_attention(w, n_done, TW.attend_persons(plan))
         _apply_resets(w, n_done, q.rates)
         if hasattr(w, "_rad_last") and bool(w.E.any()):
             from .heat import RAD_EVERY
@@ -990,6 +993,7 @@ def _jump(w, n, q, tier, sched):
         if last >= now:
             w._rad_last = last
     w.tick = now + n
+    TW.replay_attention(w, n, TW.attend_persons(plan))
     return True, {}
 
 

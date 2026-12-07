@@ -185,7 +185,9 @@ class BreathTwin(Twin):
         if any(x.get("open") for x in (p.get("wounds") or ())):
             return False, "bleeding"
         if p["awake"] and not p.get("asleep"):
-            return False, "awake"
+            ok, why = idle_wait(w, p)               # E41: an awake body on an idle wait breathes as a still one
+            if not ok:
+                return False, "awake: " + why
         if p.get("skin", 0.0) > BODY["hurt_T"] or p["burn"] >= 1.0:
             return False, "burn integral rising"
         if any(f.get("warm") for f in ((p.get("body") or {}).get("skin") or {}).values()):
@@ -295,6 +297,96 @@ class ConstSourceTwin(Twin):
                 ("mass", "co2", "room"): self.co2_l_min / 60.0 * s * 1.977}
 
 
+# ------------------------------------------------------------ E41: the awake wait --
+# AN IDLE WAIT (reply 16, answer 1a). A body that is awake and whose running job is the null act's step (no
+# limb asked, a wake time ahead), standing where it stood, with nothing pending (checked by quiet.gate_persons:
+# no percept, no reflex, no chosen-act stamp), does nothing a closed form cannot do: the tick laws breathe it,
+# turn its gaze round the sweep, put its place in the trail and stamp its decision every `decide_every` ticks.
+# Those are the keys the AttendTwin writes. Everything it perceives is the world, which the gates hold still.
+WAIT_STILL_TICKS = 13        # will.WILL_TRAIL + 1: the trail must show the body in one place this long
+
+
+def idle_wait(w, p):
+    """(ok, why not): is this awake person on an idle wait, a body the fold may carry as it carries a sleeper?
+    Read only. A walk, an act in hand, a goal, a flight, a fall, a carried body or a trail that shows it moved
+    all say no."""
+    if not p["alive"] or p["safe"] or not p["awake"] or p.get("asleep"):
+        return False, "not awake"
+    job = p.get("job")
+    if job is None or getattr(job, "status", None) != "running":
+        return False, "no job running"
+    st = job.state
+    try:
+        step = st["steps"][st["i"]]
+    except (KeyError, IndexError, TypeError):
+        return False, "no step"
+    if step.get("limb") is not None or step.get("until") != "wake":
+        return False, "the job's step asks a limb"
+    if step.get("ends") is None or step["ends"] <= w.tick:
+        return False, "the wait is over"
+    if p.get("goal") is not None or p.get("_path") is not None:
+        return False, "walking"
+    if p.get("emergency") or p.get("fleeing") or p.get("falling") or p.get("dragging") or p.get("held"):
+        return False, "an emergency, a fall or a hold"
+    if (p.get("intent") or {}).get("flee"):
+        return False, "fleeing"
+    eye, last = p.get("_eye"), p.get("_met_at")
+    if eye is None or last is None or (float(eye[0]), float(eye[1])) != tuple(last):
+        return False, "moving"
+    trail = p.get("_trail") or ()
+    if len(trail) < WAIT_STILL_TICKS or trail[-1][0] < w.tick - 1:
+        return False, "the trail is not long enough"
+    if any(t[1] != trail[-1][1] or t[2] != trail[-1][2] for t in trail[-WAIT_STILL_TICKS:]):
+        return False, "the trail shows it moved"
+    return True, ""
+
+
+class AttendTwin(Twin):
+    """The bookkeeping an idle awake body's tick laws write every tick (will.py): the gaze sweep (`gaze_i`,
+    `gaze`), the trail, and the decision stamp. EXACT: the counters are the tick laws' own arithmetic
+    (`tick % scan_every`, `tick - _decided >= decide_every`). A person who is not awake, or whose wait is not
+    idle, has no effect from this twin. After a jump of n ticks from T the tick laws would have run at
+    T .. T+n-1 (World.step adds 1 at its end)."""
+    name = "attend"
+    keys = ("gaze_i", "gaze", "_trail", "_decided")
+    grade = EXACT
+
+    def applicable(self, w, p):
+        if not p["alive"] or p["safe"] or not p["awake"] or p.get("asleep"):
+            return True, ""
+        ok, why = idle_wait(w, p)
+        return (True, "") if ok else (False, why)
+
+    def enter(self, w, p):
+        return {"active": bool(p["alive"] and not p["safe"] and p["awake"] and not p.get("asleep"))}
+
+    def advance(self, w, p, ctx, n):
+        if n <= 0 or not ctx.get("active"):
+            return {}
+        from .policy import GAZE_SWEEP, WILL
+        t0, t1 = int(w.tick), int(w.tick) + n - 1               # the ticks the laws did not run
+        se = int(WILL["scan_every"])
+        scans = t1 // se - (t0 - 1) // se
+        p["gaze_i"] = (p.get("gaze_i", 0) + scans) % len(GAZE_SWEEP)
+        off = GAZE_SWEEP[p["gaze_i"]]
+        fx, fy = p["facing"]
+        cg, sg = np.cos(off), np.sin(off)
+        p["gaze"] = (fx * cg - fy * sg, fx * sg + fy * cg)
+        last = p["_trail"][-1]
+        new = tuple((t, last[1], last[2]) for t in range(max(t0, t1 - WAIT_STILL_TICKS + 1), t1 + 1))
+        p["_trail"] = (tuple(p["_trail"]) + new)[-WAIT_STILL_TICKS:]
+        de = int(WILL["decide_every"])
+        d0 = p.get("_decided")
+        if d0 is not None and t1 >= d0 + de:
+            p["_decided"] = d0 + de * ((t1 - d0) // de)
+            st = p["job"].state
+            if st.get("checked") is not None and st["checked"] >= d0:
+                st["checked"] = p["_decided"]            # the link looks for news at each decision
+        return {}
+
+
+
+
 # Twins registered by a file that is not this one are graded here until they carry the attributes themselves.
 # body_heat (slowbody.BodyHeatTwin, with the thermal net and the shut room's star): APPROXIMATE in WHERE the heat
 # goes and how fast a body cools against the room, to these budgets (measured in tests/test_twin_star.py):
@@ -342,3 +434,78 @@ def person_twins(w, p):
             return None, f"{name}: {why}"
         out.append((name, tw, tw.enter(w, p)))
     return out, ""
+
+
+register_twin("attend", AttendTwin())
+
+
+# THE REPLAY OF WHAT AN IDLE BODY PERCEIVES. Besides the gaze, an awake body's tick laws stamp what its eyes found:
+# the beliefs it holds of the others it looked at (`minds[].bel`, each stamped with the tick it was last looked
+# at and moved to the end of the dict) and `_watch` (since when each body has been in view without a break).
+# Both depend on WHERE THE GAZE WAS at each tick, so they follow the sweep (8 directions, `scan_every` ticks each).
+# A fold does not run the eyes. At its end the world RUNS THE PERCEIVING LAWS ONLY (`_law_perceive`, `_law_will`,
+# between the usual tick open and close) over the last two sweeps, from the state a sweep ago, the real laws on
+# the real world: whatever they stamp is what ticking would have stamped (every stamp in a quiet world is
+# refreshed once a sweep; a run of seeing is at most seven steps long, so the second sweep is the exact one). The
+# world's other laws are proven idle by the fold's gates, and the body's physiology was advanced by its twins over
+# the whole jump, so these ticks do not run `_law_life`.
+def replay_ticks():
+    from .policy import GAZE_SWEEP, WILL
+    return 2 * len(GAZE_SWEEP) * int(WILL["scan_every"])
+
+
+def attend_persons(plan):
+    """The persons of a jump plan that an attend twin carried."""
+    return [p for p, twins in plan
+            for name, _tw, ctx in twins if name == "attend" and ctx.get("active")]
+
+
+def replay_attention(w, n, persons):
+    """Run the perceiving laws over the last min(n, replay_ticks()) ticks of a jump that ended at w.tick, for the
+    idle awake `persons` (see above). Leaves w.tick where it was."""
+    if not persons or n <= 0:
+        return 0
+    from .policy import GAZE_SWEEP, WILL
+    se, de = int(WILL["scan_every"]), int(WILL["decide_every"])
+    t_end = int(w.tick)
+    k = min(replay_ticks(), int(n))
+    t_s = t_end - k
+    old = {}
+    for p in persons:                                       # rewind each to the state a sweep or two ago
+        scans = (t_end - 1) // se - (t_s - 1) // se
+        p["gaze_i"] = (p.get("gaze_i", 0) - scans) % len(GAZE_SWEEP)
+        d = p.get("_decided")
+        if d is not None and d > t_s - 1:
+            d -= de * (-(-(d - (t_s - 1)) // de))
+            p["_decided"] = d
+            st = p["job"].state
+            if st.get("checked") is not None:
+                st["checked"] = d
+        last = p["_trail"][-1]
+        p["_trail"] = tuple((t, last[1], last[2]) for t in range(t_s - WAIT_STILL_TICKS, t_s))
+        old[p["pid"]] = p.get("_watch")
+        p.pop("_watch", None)
+    slow, w.slow = w.slow, None                             # the scheduler is not asked at these ticks
+    try:
+        for t in range(t_s, t_end):
+            w.tick = t
+            w._tick_start()
+            w._law_perceive()
+            w._law_will()
+            w._tick_end()
+    finally:
+        w.tick = t_end
+        w.slow = slow
+    for p in persons:                                       # a run of seeing that filled the whole replay is older
+        was = old[p["pid"]]
+        now = p.get("_watch")
+        if now is None:
+            if was:
+                p["_watch"] = {}
+            elif was is not None:
+                p["_watch"] = was
+            continue
+        for q, t0 in list(now.items()):
+            if t0 == t_s and was and q in was:
+                now[q] = was[q]
+    return k

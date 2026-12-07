@@ -299,7 +299,8 @@ def test_registry_has_the_breath_twin_and_the_body_heat_twin_in_its_slot():
         p = _person_in(w, cohb=0.3)
         _warm(w, 5)
         twins, _ = TW.person_twins(w, p)
-        assert [n for n, _t, _c in twins] == ["breath", "body_heat", "const_source"]
+        # (wave 16, E41: the attend twin, the awake wait's bookkeeping, is registered too; inactive for this sleeper)
+        assert [n for n, _t, _c in twins] == ["breath", "attend", "body_heat", "const_source"]
         ctx = tw.enter(w, p)
         assert tw.power_w(w, p, ctx) == 80.0
         fl = tw.advance(w, p, ctx, 144000)

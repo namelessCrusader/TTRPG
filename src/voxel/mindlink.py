@@ -134,6 +134,14 @@ SQUARE_COS = math.sqrt(0.5)
 # "Motive in voxel"). A drop is not in the table: nothing makes a body want
 # to let go of what it holds, so it scores nothing.
 SCORE = {"walk_to": 0.1, "wait": 0.2, "drop": 0.0}
+# THE WAITING GRAIN (wave 16, E41, reply 16 answer 1b). A body that waits, with nothing to answer, asks its
+# mind again after this long, not every second: a waiting body in a quiet room has nothing new to decide, and
+# the world is folded across the wait (slowtime.py). News ends the wait at once (`advance`: a percept the wait's
+# `interrupt_on` lists, or a need that has crossed the level the catalog feels it at). 300 s is about one turn
+# of the inn the carried weights were learned in (lab/world2: 300 turns a day, a turn 288 s); it changes when a
+# mind acts, not what the body does.
+WAIT_GRAIN_S = 300.0
+WAIT_GRAIN_TICKS = max(1, int(round(WAIT_GRAIN_S / TICK_S)))
 # AN ACT WITH NO REASON (step M12). Every option is offered, whatever the
 # body wants: a way out, a warning, a walk over to strike someone (the
 # gates of M8 and M10 that hid them are gone: the engine does not choose for
@@ -583,13 +591,23 @@ class VoxelBackend:
                 s = self._seek(p, cells, q)
                 if s is not None:
                     seeks.append(s)
+            # WHERE IT COULD GET A MOUTHFUL, from a store it knows and cannot yet reach (E40):
+            # the same walk-to-a-spot-in-reach the strike's approach uses, one per store
+            at_store = {}
+            if w.__dict__.get("stores"):
+                seeks += self._store_seeks(p, cells)
+                at_store = {s["who"]: s["sid"] for s in seeks if "sid" in s}
             legs = self._rows(p, cells, "legs", seek=seeks) if doors or seeks else ()
-            whose = {s["who"]: s["pid"] for s in seeks}
+            whose = {s["who"]: s.get("pid") for s in seeks}
+            walks = {}
             for r in legs:
                 if r["verb"] != "go":
                     continue
                 if r["tag"] == "go:seek":
-                    near.setdefault(whose[r["who"]], len(r["route"]))
+                    if r["who"] in at_store:
+                        walks[at_store[r["who"]]] = r
+                    else:
+                        near.setdefault(whose[r["who"]], len(r["route"]))
                     continue
                 xy = tuple(int(c) for c in r.get("goal") or ())
                 if xy not in doors:
@@ -599,6 +617,11 @@ class VoxelBackend:
                     ticks = max(1, int(math.ceil(len(r["route"]) * vox_m / (mps * TICK_S))))
                     add(verb, {"place": place}, {"goal": xy, "danger": float(r.get("danger", 0.0))},
                         duration=ticks)
+            for sid, r in sorted(walks.items()):
+                st = w.stores[sid]
+                ticks = max(1, int(math.ceil(len(r["route"]) * vox_m / (WILL["walk_mps"] * TICK_S))))
+                add("walk_to", {"place": Ref("place", f"s{sid}", st["name"])},
+                    {"goal": tuple(int(c) for c in r["goal"]), "danger": 0.0, "store": sid}, duration=ticks)
             if w.mech_menu and w.__dict__.get("mechs"):
                 self._door_options(p, cells, add)
             if w.aid_menu:
@@ -645,7 +668,7 @@ class VoxelBackend:
             # fear it scores NO_REASON
             if (p.get("lines", LINES) or {}).get("fire"):
                 add("shout_fire", {}, {})
-        add("wait", {}, {})
+        add("wait", {}, {}, duration=WAIT_GRAIN_TICKS if self._quiet_room(p) else None)
         self._bound[who] = (w.tick, tuple(opts), pay)
         return tuple(opts)
 
@@ -715,6 +738,26 @@ class VoxelBackend:
                                         "goal": None},
                 duration=self.cat.verbs[verb].duration(NAME))
 
+    def _store_seeks(self, p, cells):
+        """The spots to stand at to reach each store the body knows of and has not in reach: who
+        (the store), where it is, and the band to stand in from it, centre to centre in cells (the
+        arm's reach plus the body's own half-width, less a cell). Only facts filter (a store with
+        nothing to take is not worth the walk; one in reach is drunk from, not walked to); what
+        it wants is its rule scores."""
+        w = self.w
+        vox_m = 0.1 * w.scale
+        R = max(int(round(w._reach_of(p) / max(vox_m, 1e-9))), 1)
+        half = min(float(np.ptp(cells[:, 0])), float(np.ptp(cells[:, 1]))) / 2.0 + 0.5
+        hi = max(int(math.floor(R + half)) - 1, 1)
+        out = []
+        for sid, st in sorted(w.stores.items()):
+            x, y, _z = st["cell"]
+            if not w.store_has(st) or not p["known"][x, y] or w._store_reach(p, st, cells):
+                continue
+            out.append({"who": f"s{sid}:{st['name']}", "sid": sid, "at": [x, y], "around": True,
+                        "band": [max(1, hi - 2), hi]})
+        return out
+
     def _store_options(self, p, cells, add):
         """A drink or a helping for each store in reach that has something to take, by the rows
         the mouth would be offered (`stores.store_rows`: the same rows whether the body is
@@ -730,6 +773,28 @@ class VoxelBackend:
         """The body's own number for a need (0 to 1), or 0.0 for a body with no heat record."""
         h = p.get("heat")
         return 0.0 if h is None else float(DG.signals(h["stores"])[name])
+
+    def _quiet_room(self, p):
+        """Is the room quiet for `p`: every other body that is alive and awake is itself waiting (a running job of
+        the null act)? Only then does a wait last WAIT_GRAIN_S; with anyone about who is doing something, a wait is
+        the catalog's second (the duel's defender asks again as it always did)."""
+        null = self.cat.null_act.id
+        for q in self.w.persons:
+            if q is p or not q["alive"] or q["safe"] or not q["awake"] or q.get("asleep"):
+                continue
+            j = q.get("job")
+            if j is None or j.status != "running" or j.option.verb != null:
+                return False
+        return True
+
+    def watch_levels(self, who=None):
+        """{need: level} the catalog feels each of the body's needs at: the watchpoints a folded wait must
+        not cross (slowtwins.NeedWatch)."""
+        return {n: self._above(n) for n in BODY_SIGNALS}
+
+    def _felt_needs(self, p):
+        """The needs that are above their feeling level now (a sorted tuple of names)."""
+        return tuple(n for n in BODY_SIGNALS if self._need(p, n) >= self._above(n))
 
     def body(self, who):
         """The body's own measures for a chooser that reads numbers (Seen.body, seam.py): the
@@ -773,6 +838,8 @@ class VoxelBackend:
             if v == "strike":
                 want = float(harm.get(o.role("target").name, 0.0))
                 s = want * (1.5 if o.role("instrument") else 0.5) if want > 0 or safety else NO_REASON
+            elif v == "walk_to" and "store" in pay:
+                s = self._need_score(p, "drink" if w.stores[pay["store"]]["kind"] == "water" else "eat")
             elif v in LEAVE and not safety:
                 s = NO_REASON
             elif v == "shout_fire" and not safety:
@@ -858,11 +925,13 @@ class VoxelBackend:
         prog = list(self.cat.program(option.verb, NAME))
         if pay.get("near") and prog and prog[0].get("match") == "goal":
             prog = prog[1:]           # a door in reach needs no walk to it
-        steps = [self._step(p, option, pay, st, dur) for st in prog]
+        steps = [self._store_approach(pay["store"]) if "store" in pay and option.verb == "walk_to"
+                 else self._step(p, option, pay, st, dur) for st in prog]
         if pay.get("approach"):
             steps.insert(0, self._approach(w.persons[pay["pid"]]))
         state = {"steps": steps, "i": 0, "checked": w.tick, "starts": len(self.starts),
-                 "known": [self._noticed(p)] if self._noticed(p) else []}
+                 "known": [self._noticed(p)] if self._noticed(p) else [],
+                 "needs": self._felt_needs(p)}
         # AN ANSWER TAKES A REACTION TIME (rows P12-P16), counted from the
         # news. The will layer waits it out for its own percepts (`_react`);
         # news it did not wait on -- a blow felt, a start seen -- stopped the
@@ -933,6 +1002,14 @@ class VoxelBackend:
                 "dur": None, "ends": None, "asked": None, "last": None, "from": None,
                 "acted": False}
 
+    def _store_approach(self, sid):
+        """The step that walks to where a store is in reach (`in_store_reach`): the legs asked for the
+        spot to stand at (`go:seek`, from `_store_seeks`), matched by which store it is for."""
+        return {"limb": "legs", "until": "in_store_reach", "want": {"tag": "go:seek", "who": f"s{sid}:{self.w.stores[sid]['name']}"},
+                "take": None, "act": ACT["go:seek"], "aim": None, "store": sid, "flee": False,
+                "dur": None, "ends": None, "asked": None, "last": None, "from": None,
+                "acted": False}
+
     def _step(self, p, option, pay, st, dur):
         """One step of a program, as plain data the job keeps."""
         m, limb = st.get("match"), st["limb"]
@@ -996,6 +1073,10 @@ class VoxelBackend:
             news = self._news(p, job, percept, phase)
             if news is not None:
                 self._end(p, job, "stopped", f"interrupt:{news}")
+            elif self.cat.verbs[job.option.verb].null_act and \
+                    any(n not in job.state["needs"] for n in self._felt_needs(p)):
+                # A WAIT ENDS WHEN A NEED IS FELT that was not when it began (the waiting grain is long)
+                self._end(p, job, "stopped", "interrupt:need")
         return None if job.status == "running" else self._reason(job)
 
     def _test(self, p, job):
@@ -1037,6 +1118,19 @@ class VoxelBackend:
                 return False, "gone"
             if p.get("goal") is None and self._in_band(p, q):
                 return True, ""
+            if step["from"] is None:
+                return False, ""
+            mine = [ev for ev in w.events.since(step["from"]) if ev.actor == me]
+            step["acted"] = step["acted"] or any(ev.verb == step["act"] for ev in mine)
+            return False, "gave up" if any(ev.verb == "gives_up" for ev in mine) else ""
+        if until == "in_store_reach":
+            # like IN REACH of a person: done the moment a mouthful is in reach and the legs are still
+            st = w.stores[step["store"]]
+            cells = self._cells(p)
+            if cells is not None and p.get("goal") is None and w._store_reach(p, st, cells):
+                return True, ""
+            if not w.store_has(st):
+                return False, "gone"
             if step["from"] is None:
                 return False, ""
             mine = [ev for ev in w.events.since(step["from"]) if ev.actor == me]
@@ -1153,15 +1247,20 @@ class VoxelBackend:
             else:
                 want = st["want"]
                 due = st["last"] is None or tick - st["last"] >= WILL["decide_every"]
-                if st["until"] == "in_reach":
-                    q = w.persons[st["aim"]]
-                    there = self._in_band(p, q)
+                if st["until"] in ("in_reach", "in_store_reach"):
+                    if st["until"] == "in_reach":
+                        q = w.persons[st["aim"]]
+                        there = self._in_band(p, q)
+                        s = None if there else self._seek(p, self._cells(p), q)
+                    else:
+                        cells = self._cells(p)
+                        there = cells is not None and w._store_reach(p, w.stores[st["store"]], cells)
+                        s = None if there or cells is None else next(
+                            (x for x in self._store_seeks(p, cells) if x["sid"] == st["store"]), None)
                     if there:
                         want = "stay"                 # in it: the legs stop
-                    else:
-                        s = self._seek(p, self._cells(p), q)
-                        if s is not None:
-                            intent["seek"] = [s]
+                    elif s is not None:
+                        intent["seek"] = [s]
                     # asked first, and again only when the legs are still
                     # short of it, or still going in it
                     due = due and (st["asked"] is None or (p.get("goal") is None) != there)
@@ -1185,7 +1284,7 @@ class VoxelBackend:
                 elif due:
                     ask.add(st["limb"])
                     st["last"] = tick
-                    if st["asked"] is None or st["until"] == "in_reach":
+                    if st["asked"] is None or st["until"] in ("in_reach", "in_store_reach"):
                         st["asked"], st["from"] = tick, w.events.next_id - 1
                         st["acted"] = False
                         if st["until"] == "wake":

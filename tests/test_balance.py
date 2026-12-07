@@ -301,13 +301,24 @@ def test_with_NO_STEP_to_take_he_GRABS_a_hold_within_reach():
     assert w._overbalanced(p, _cells(w, p)) is None
 
 
+def _no_post_no_step(w):
+    """Take the post away AND the pillar it stood on: nothing to take hold of and nothing to step to.
+    (This used to be `w.fill(.. AIR)` over the post only, and the step was still blocked: fill(AIR) put the
+    air's own mass in smass, a packed cell to the walkable test, so the empty post column read as an
+    obstacle. fill(AIR) now leaves the open air the open air is (wave 16 he40), so the pillar goes too.)"""
+    w.fill(21, 23, 14, 16, FLOOR, FLOOR + 19, AIR)
+    w.mat[20:25, 12:18, 1:FLOOR] = AIR
+    w.smass[20:25, 12:18, 1:FLOOR] = 0.0
+    w._torque_solid = None
+
+
 def test_with_nothing_to_step_to_and_nothing_to_hold_he_goes_over_at_once():
     """Waiting out a delay that buys nothing would be a lie: he falls on the
     tick he is found over."""
     w = _room()
     p = _stands(w)
     _ledge_and_pillar(w)
-    w.fill(21, 23, 14, 16, FLOOR, FLOOR + 19, AIR)     # no post
+    _no_post_no_step(w)
     w.step()
     assert w.bodies and _events(w, "falls")
     assert not _reflex_events(w)
@@ -323,7 +334,7 @@ def test_being_PROPPED_holds_a_man_only_the_way_that_stopped_his_fall():
         w = _room()
         p = _stands(w)
         _ledge_and_pillar(w)
-        w.fill(21, 23, 14, 16, FLOOR, FLOOR + 19, AIR)     # no post, no step
+        _no_post_no_step(w)
         cells = _cells(w, p)
         over = w._overbalanced(p, cells)
         axis = 0 if abs(over[0]) >= abs(over[1]) else 1
