@@ -217,16 +217,18 @@ def test_the_claim_key_is_the_same_while_the_arrays_are_the_same():
 
 
 @pytest.mark.parametrize("name", ["mat", "eid", "moving"])
-def test_the_body_claim_key_tells_a_new_array_from_the_old_one_even_at_the_same_address(name, monkeypatch):
+def test_the_body_claim_key_names_arrays_by_lifetime_never_by_address(name):
     """Reply 15, catch 1, made deterministic (the sceptic found the allocator test below passes with the old key):
-    pretend every array lives at one address, as a freed array's address is handed to a new one. A key built from
-    `id` then sees no change; the weak-reference key still tells the new array from the old one."""
-    monkeypatch.setattr(bricks, "id", lambda a: 12345, raising=False)
+    the key must not hold the array's address (an address is handed to a new array once the old one is freed), and
+    the identity it holds must die with the array, so a new array is never taken for the old one."""
+    import gc
     w = _BodyW((20, 20, 20))
-    k = bricks.claim_key(w)
     old = getattr(w, name)
+    k = bricks.claim_key(w)
+    assert id(old) not in k                                  # the old key held id(w.mat), id(w.eid), id(w.moving)
     setattr(w, name, np.zeros(old.shape, old.dtype))
     old = None
+    gc.collect()
     assert bricks.claim_key(w) != k
 
 

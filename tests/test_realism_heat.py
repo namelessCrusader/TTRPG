@@ -19,6 +19,7 @@ import pytest
 
 from src.voxel.materials import (AIR, AMBIENT, CHAR, IRON, LEAD, MLEAD,
                                  O2_PER_L, STONE, TICK_S, WOOD)
+from src.voxel import bricks as _BR
 from src.voxel.sim import World
 
 S = 1.0 / TICK_S                 # ticks in a second
@@ -49,6 +50,7 @@ def _heat_only(w, ticks, each=None):
             C = w.heat_capacity()
             for (tx, ty, tz, tT) in w.thermostats:
                 w.E[tx, ty, tz] = (tT - AMBIENT) * C[tx, ty, tz]
+                _BR.touch_index(w, "E", (tx, ty, tz))      # a writer reports its cell (E10c), as `step` does
         w._tick_end()
         w.tick += 1
         if each is not None and each(w):

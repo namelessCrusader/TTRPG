@@ -16,6 +16,7 @@ import pytest
 from src.bonds.materials import PETIOLE_R
 from src.bonds.store import claims
 from src.mpm.core import GRAVITY
+from src.voxel import bricks as _BR
 from src.voxel.materials import ROPE
 from src.voxel.sim import World, AIR, STONE, WOOD, GLASS, IRON, LEAF, WATER
 
@@ -164,7 +165,7 @@ def test_a_FELLED_CROWN_SHEDS_SPRAYS_THAT_DRIFT_not_one_block():
     assert pet(g).sum() <= 0.1 * pet(b).sum(), (pet(g).sum(), pet(b).sum())
 
 
-def _hinge(sap):
+def _hinge(sap, steps=120):
     """tree_hinge's tree and axe (src/voxel/scenes.py), under bonds: the
     big voxel crown, 2,877 leaf cells on a trunk that runs up into it.
     Which leaf pieces came off (no wood in their fragment) and when, the
@@ -178,14 +179,16 @@ def _hinge(sap):
         lm = w.mat == LEAF
         w.fl[lm] = 0
         w.fvol[lm] = 0.0
+        _BR.touch_all(w, "matter")                       # a test that writes the arrays reports as a writer does (E10c)
     b = w.matter.bonds
     off_at = {}
     first = None
-    for t in range(120):
+    for t in range(steps):
         if t in (15, 30, 45):
             k = (t // 15) - 1
             w.mat[21 - k, 18:22, 6:9] = AIR
             w.smass[21 - k, 18:22, 6:9] = 0.0
+            _BR.touch(w, "matter", (21 - k, 22 - k, 18, 22, 6, 9))     # the axe's cut, reported (E10c)
         w.step()
         if len(b.pm):
             if first is None:
