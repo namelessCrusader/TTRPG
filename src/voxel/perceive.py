@@ -301,8 +301,10 @@ class PerceiveMixin(BeliefsMixin):
         for i, q in enumerate(self.persons):
             own = q.get("_own")
             if own:
-                c = np.fromiter((v for cell in own for v in cell), np.int64,
-                                count=3 * len(own)).reshape(-1, 3)
+                c = self._own_array(q)       # (the cells in the order the claim found them: the sort below is by cell,
+                if c is None:                #  and one person's cells are all different, so the order is not read)
+                    c = np.fromiter((v for cell in own for v in cell), np.int64,
+                                    count=3 * len(own)).reshape(-1, 3)
                 keys.append(np.ravel_multi_index(c.T, self.shape))
                 who.append(np.full(len(own), i, np.int64))
         if not keys:

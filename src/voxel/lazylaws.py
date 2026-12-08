@@ -67,6 +67,12 @@ from .materials import (AIR, AMBIENT, BOIL, boil_shift, FLUID, FREEZE, MELT, OIL
 # The lowest temperature at which anything catches (a solid's skin or an oil). A cell at
 # ambient is under it: the reason a quiet cell can be left unread by `_burn_asleep`.
 _CATCH_MIN = min(float(np.min(_IGN_ARR)), float(FLUID[OIL][3]))
+# The "nothing is that hot" shortcuts below compare the hottest cell with a threshold in float64; the per-cell tests
+# compare in the temperature's dtype (float32), where a threshold rounds. The two agree when every threshold is
+# exact in float32 (they are: whole degrees); with any other table the shortcuts are off and the tests run.
+_EXACT32 = all(float(np.float32(v)) == float(v) for v in
+               [*np.unique(_IGN_ARR[np.isfinite(_IGN_ARR)]), FLUID[OIL][3], BOIL, 45.0,
+                *[sp[3] for sp in SOLID.values() if sp[3] is not None]])
 # A cell at ambient (20 C) neither melts nor boils: it is under the lowest melting point and
 # under the boiling point. (False for some other table, and the proofs then never fire.)
 _AMBIENT_INERT = AMBIENT < min(mt for mt, _f, _l in MELT.values()) and AMBIENT < BOIL
@@ -300,11 +306,18 @@ class LazyLawsMixin:
             sk = skin[box] if skin is not None else 0.0     # (no skin field yet: no skin)
             hi = T + (np.abs(sk) if skin is not None else 0.0)
             mat = self.mat[box]
-            warm = (hi >= _IGN_ARR[mat]) & (self.smass[box] > 0)
-            oil = (self.fl[box] == OIL) & (self.fvol[box] > 0) & (hi >= FLUID[OIL][3])
-            h.burn_asleep = not (warm.any() or oil.any())
-            h.skin_quiet = not ((T + sk) > BOIL).any()
-            h.hot45 = bool(((T > 45.0) & (mat == AIR)).any())
+            # A cell that catches is at or above the lowest catching point (`_CATCH_MIN`), so when the
+            # hottest cell is under it nothing catches, and the per-cell tests are not needed; the same
+            # for the boil and 45 C questions below. (A NaN makes the comparison False: the full tests run.)
+            if _EXACT32 and float(hi.max()) < _CATCH_MIN:
+                h.burn_asleep = True
+            else:
+                warm = (hi >= _IGN_ARR[mat]) & (self.smass[box] > 0)
+                oil = (self.fl[box] == OIL) & (self.fvol[box] > 0) & (hi >= FLUID[OIL][3])
+                h.burn_asleep = not (warm.any() or oil.any())
+            tsk = T + sk
+            h.skin_quiet = True if _EXACT32 and float(tsk.max()) <= BOIL else not (tsk > BOIL).any()
+            h.hot45 = False if _EXACT32 and float(T.max()) <= 45.0 else bool(((T > 45.0) & (mat == AIR)).any())
         return h
 
     # ------------------------------------------------------------ proofs of "nothing to do"
@@ -388,12 +401,15 @@ class LazyLawsMixin:
         box = h.box
         if box is not None:
             T = h.T + s[box]
-            fl, mat, sm = self.fl[box], self.mat[box], self.smass[box]
-            here = (fl == OIL) & (self.fvol[box] > 0) & (T >= FLUID[OIL][3])
-            for m, spec in SOLID.items():
-                if spec[3] is not None:
-                    here |= (mat == m) & (sm > 0) & (T >= spec[3])
-            out[box] = here
+            # (every threshold below is at or above `_BURN_FLOOR` and the oil's: a box whose hottest cell is
+            # under both has nothing that burns, and `out` stays all False, which is what the tests would give)
+            if not (_EXACT32 and float(T.max()) < _BURN_FLOOR):
+                fl, mat, sm = self.fl[box], self.mat[box], self.smass[box]
+                here = (fl == OIL) & (self.fvol[box] > 0) & (T >= FLUID[OIL][3])
+                for m, spec in SOLID.items():
+                    if spec[3] is not None:
+                        here |= (mat == m) & (sm > 0) & (T >= spec[3])
+                out[box] = here
         return audit.check("burning", out, self._burning_scan)
 
     # ------------------------------------------------------------ burning

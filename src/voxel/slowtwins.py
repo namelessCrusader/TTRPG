@@ -324,7 +324,10 @@ def idle_wait(w, p):
         return False, "the job's step asks a limb"
     if step.get("ends") is None or step["ends"] <= w.tick:
         return False, "the wait is over"
-    if p.get("goal") is not None or p.get("_path") is not None:
+    # `_path` is read only by the legs (`_stride`, called under a goal): a route left behind by a walk that
+    # ended (the job's walk to a store leaves one) is inert while there is no goal, and it kept the room ticking
+    # for the whole of the wait that followed a meal (w16/folds)
+    if p.get("goal") is not None:
         return False, "walking"
     if p.get("emergency") or p.get("fleeing") or p.get("falling") or p.get("dragging") or p.get("held"):
         return False, "an emergency, a fall or a hold"
@@ -460,9 +463,11 @@ def attend_persons(plan):
             for name, _tw, ctx in twins if name == "attend" and ctx.get("active")]
 
 
-def replay_attention(w, n, persons):
+def replay_attention_full(w, n, persons):
     """Run the perceiving laws over the last min(n, replay_ticks()) ticks of a jump that ended at w.tick, for the
-    idle awake `persons` (see above). Leaves w.tick where it was."""
+    idle awake `persons` (see above). Leaves w.tick where it was. This is the DEFINITION of the replay: every
+    tick of the last two sweeps. `replay_attention` runs only the ticks that can stamp something when it can
+    prove that (and runs this otherwise)."""
     if not persons or n <= 0:
         return 0
     from .policy import GAZE_SWEEP, WILL
@@ -496,6 +501,133 @@ def replay_attention(w, n, persons):
     finally:
         w.tick = t_end
         w.slow = slow
+    for p in persons:                                       # a run of seeing that filled the whole replay is older
+        was = old[p["pid"]]
+        now = p.get("_watch")
+        if now is None:
+            if was:
+                p["_watch"] = {}
+            elif was is not None:
+                p["_watch"] = was
+            continue
+        for q, t0 in list(now.items()):
+            if t0 == t_s and was and q in was:
+                now[q] = was[q]
+    return k
+
+
+# THE SHORT REPLAY. In a world the fold's gates hold still, with bodies that stand where they stood, what the perceiving
+# laws write on a tick is a function of the body's gaze alone (its sweep step), so a whole step of `scan_every` ticks
+# writes what its first tick wrote, with two kinds of exception that are ticks of their own:
+#   * `_watch` (since when each body has been in view without a break) is written from the tick the view changes,
+#     which is the tick the gaze turns (a multiple of `scan_every`), and held from there: the first tick of a step;
+#   * `Mind.bel` rows are stamped with the tick of the LAST look of the step (a look is every `look_every` ticks) and
+#     moved to the end of the dict in the order of the looks' pairs, which one look and four hundred leave alike;
+#   * the look itself (`_look_around`) writes the maps the body knows (`known`, `free`, `fz`: the same cells again for
+#     the same gaze) and decays `danger` by a factor per look, which is a no-op only while `danger` is zero.
+# So the short replay runs, per step, the first tick and the last look tick, plus the very last tick. It does only
+# when it can see the conditions hold (below), and runs the full replay otherwise. `_decided`, the link's `checked`
+# stamp and the trail are the attend twin's own (exact) closed form and the short replay does not touch them: the
+# perceiving laws are run beside them with a trail that says the body stood still, and the stamps are put back.
+def _short_ticks(w, n, persons):
+    """The ticks the short replay runs (a sorted list), or None when a full replay is needed."""
+    from .policy import WILL
+    k = min(replay_ticks(), int(n))
+    t_end = int(w.tick)
+    t_s = t_end - k
+    se, le = int(WILL["scan_every"]), int(WILL["look_every"])
+    if getattr(w, "_fires", None) or getattr(w, "fused", True) is False:
+        return None
+    ids = {id(p) for p in persons}
+    for q in w.persons:                                     # nobody else has eyes running
+        if q["alive"] and q["awake"] and not q["safe"] and not q.get("asleep") and id(q) not in ids:
+            return None
+    for p in persons:
+        if p.get("emergency") or p.get("goal") is not None:
+            return None
+        lk = p.get("look")
+        if lk is not None and t_s - lk[2] < WILL["look_for"] + k:      # a chosen look holds the gaze (or has just let go)
+            return None
+        d = p.get("danger")
+        if d is not None and bool(d.any()):                 # the decay of a remembered fire is a factor per look
+            return None
+    ticks = {t_s, t_end - 1}
+    de = int(WILL["decide_every"])
+    for p in persons:                                       # the ticks the body is due to decide on (the rewound stamp, then
+        d = p.get("_decided")                               # every `decide_every`): the link's mind is asked there
+        if d is None:
+            return None
+        if d > t_s - 1:
+            d -= de * (-(-(d - (t_s - 1)) // de))
+        ticks.update(range(max(d + de, t_s), t_end, de))
+    bounds = [t_s] + [t for t in range(t_s + 1, t_end) if t % se == 0] + [t_end]
+    for a, b in zip(bounds, bounds[1:]):
+        ticks.add(a)                                        # the gaze turned here (a scan tick, or the replay's start)
+        last = ((b - 1) // le) * le                         # the last look of the step
+        if last >= a:
+            ticks.add(last)
+    return sorted(ticks)
+
+
+SHORT_REPLAY = True      # False: every replay is the full one (the definition the short replay is proved against)
+
+
+def replay_attention(w, n, persons):
+    """`replay_attention_full` when it must be, else the short replay (see above): the same stamps, the same dict
+    orders, for the ticks that can stamp them. Returns the number of ticks the replay covers."""
+    if not persons or n <= 0:
+        return 0
+    ticks = _short_ticks(w, n, persons) if SHORT_REPLAY else None
+    if ticks is None:
+        return replay_attention_full(w, n, persons)
+    from .policy import GAZE_SWEEP, WILL
+    se, de = int(WILL["scan_every"]), int(WILL["decide_every"])
+    t_end = int(w.tick)
+    k = min(replay_ticks(), int(n))
+    t_s = t_end - k
+    old, keep = {}, {}
+    for p in persons:
+        scans = (t_end - 1) // se - (t_s - 1) // se
+        p["gaze_i"] = (p.get("gaze_i", 0) - scans) % len(GAZE_SWEEP)
+        d = p.get("_decided")
+        if d is not None and d > t_s - 1:                   # rewound as the full replay rewinds it
+            d -= de * (-(-(d - (t_s - 1)) // de))
+            p["_decided"] = d
+            st = p["job"].state
+            if st.get("checked") is not None:
+                st["checked"] = d
+        keep[p["pid"]] = p["_trail"]
+        old[p["pid"]] = p.get("_watch")
+        p.pop("_watch", None)
+    slow, w.slow = w.slow, None
+    had = w.__dict__.get("burning")
+    real_burning = w.burning                                # nothing writes E or matter in these ticks: where it
+    lit = []                                                # burns is asked once (a fresh copy to each asker)
+
+    def burning_once():
+        if not lit:
+            lit.append(real_burning())
+        return lit[0].copy()
+    w.burning = burning_once
+    try:
+        for t in ticks:
+            for p in persons:                               # the body has stood still as long as the trail says
+                last = p["_trail"][-1]
+                p["_trail"] = tuple((u, last[1], last[2]) for u in range(t - WAIT_STILL_TICKS, t))
+            w.tick = t
+            w._tick_start()
+            w._law_perceive()
+            w._law_will()
+            w._tick_end()
+    finally:
+        w.tick = t_end
+        w.slow = slow
+        if had is None:
+            w.__dict__.pop("burning", None)
+        else:
+            w.burning = had
+    for p in persons:
+        p["_trail"] = keep[p["pid"]]
     for p in persons:                                       # a run of seeing that filled the whole replay is older
         was = old[p["pid"]]
         now = p.get("_watch")

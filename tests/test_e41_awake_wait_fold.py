@@ -465,3 +465,119 @@ def test_F_a_second_question_on_the_same_world_does_not_build_the_thermal_net_ag
         assert len(calls) == 2
     finally:
         slownet.thermal_net = real
+
+
+# ------------------------------------------- w16/folds: the short replay and the kept net structure
+def _walk(a, path, out, seen):
+    """Every leaf of an object graph as {path: value} (arrays by bytes), dict and list ORDER kept in the path set."""
+    import types
+    if isinstance(a, np.ndarray):
+        out[path] = (a.shape, str(a.dtype), a.tobytes())
+    elif isinstance(a, (int, float, str, bytes, bool, type(None), complex, np.generic)):
+        out[path] = repr(a)
+    elif isinstance(a, (types.FunctionType, types.MethodType, types.BuiltinFunctionType, type, types.ModuleType)):
+        pass
+    elif id(a) in seen:
+        pass
+    else:
+        seen.add(id(a))
+        if isinstance(a, dict):
+            out[path + "#keys"] = repr([k if isinstance(k, (int, str, tuple, float)) else type(k).__name__ for k in a])
+            for k, v in a.items():
+                _walk(v, path + "[%r]" % (k if isinstance(k, (int, str, tuple, float)) else type(k).__name__,), out, seen)
+        elif isinstance(a, (list, tuple)):
+            out[path + "#len"] = len(a)
+            for i, v in enumerate(a):
+                _walk(v, path + "[%d]" % i, out, seen)
+        elif isinstance(a, (set, frozenset)):
+            out[path] = repr(sorted(map(repr, a)))
+        else:
+            if hasattr(a, "__dict__"):
+                _walk(a.__dict__, path + ".", out, seen)
+            for s in getattr(type(a), "__slots__", ()) or ():
+                if hasattr(a, s):
+                    _walk(getattr(a, s), path + "." + s, out, seen)
+    return out
+
+
+@pytest.mark.parametrize("n,bodies", [(3200, 2), (2500, 2), (3333, 1)])
+def test_P_the_short_replay_leaves_the_whole_world_as_the_full_replay_does(n, bodies, monkeypatch):
+    """The short replay (slowtwins.replay_attention) runs only the ticks that can stamp something: the end state is the
+    full replay's (every tick of the last two sweeps), the WHOLE world walked, stamps, dict orders, the mind's clocks and
+    its log of decisions included. `SHORT_REPLAY` False is the full replay."""
+    a, _ = _awake_room(n=bodies)
+    b, _ = _awake_room(n=bodies)
+    monkeypatch.setattr(TW, "SHORT_REPLAY", False)
+    _fold(a, n)
+    monkeypatch.setattr(TW, "SHORT_REPLAY", True)
+    _fold(b, n)
+    A, B = _walk(a, "w", {}, set()), _walk(b, "w", {}, set())
+    bad = [k for k in sorted(set(A) | set(B)) if A.get(k) != B.get(k)]
+    assert not bad, bad[:10]
+    assert a.tick == b.tick and a.events.next_id == b.events.next_id
+
+
+def test_F_the_short_replay_runs_a_fraction_of_the_ticks_and_falls_back_when_it_cannot_tell():
+    import numpy as _np
+    w, p = _awake_room(n=2)
+    _fold(w, 3200)
+    persons = TW.attend_persons([(q, [(nm, tw, tw.enter(w, q)) for nm, tw in [("attend", TW.TWINS["attend"])]])
+                                 for q in w.persons])
+    assert len(persons) == 2
+    ticks = TW._short_ticks(w, 3200, persons)
+    assert ticks is not None and len(ticks) < TW.replay_ticks() // 3, (len(ticks), TW.replay_ticks())
+    persons[0]["danger"] = _np.zeros(w.shape[:2], _np.float32)
+    assert TW._short_ticks(w, 3200, persons) is not None            # a map with nothing in it is no reason
+    persons[0]["danger"][3, 3] = 0.5                               # a remembered fire decays a factor per look
+    assert TW._short_ticks(w, 3200, persons) is None
+    persons[0]["danger"][3, 3] = 0.0
+    persons[0]["look"] = (1.0, 0.0, w.tick - 1)                    # a chosen look holds the gaze
+    assert TW._short_ticks(w, 3200, persons) is None
+
+
+def test_P_the_kept_net_structure_is_the_net_a_rebuild_makes():
+    """slownet keeps the components, the layers and the node numbering of the last build and returns them only for
+    equal inputs: a net built from the kept structure is the net built without it, array by array."""
+    from src.voxel import slownet as SN
+    w, p = _awake_room(n=2)
+    _fold(w, 1600)
+    reg = SN.region_for(w, (), 300.0)
+    SN._STRUCT.clear()
+    r0 = SN.thermal_net(w, reg)                                     # empty: computed
+    assert set(SN._STRUCT) >= {"components", "layers", "nodes"}
+    r1 = SN.thermal_net(w, reg)                                     # kept
+    for k in ("node_of", "T0", "Cn", "kind", "ncell", "alpha", "layer", "cluster_id"):
+        assert np.array_equal(getattr(r0, k), getattr(r1, k)), k
+    for k in ("rows", "cols", "g", "Gb", "C", "rad", "q"):
+        assert np.array_equal(getattr(r0.spec, k), getattr(r1.spec, k)), k
+    assert r0.clusters == r1.clusters
+    w.fill(6, 8, 6, 8, 3, 5, __import__("src.voxel.materials", fromlist=["STONE"]).STONE)   # another layout: not kept
+    r2 = SN.thermal_net(w, reg)
+    SN._STRUCT.clear()
+    r3 = SN.thermal_net(w, reg)
+    assert np.array_equal(r2.node_of, r3.node_of) and r2.clusters == r3.clusters
+
+
+def test_F_a_route_left_behind_by_a_walk_that_ended_is_not_walking():
+    """w16/folds: after a walk to a store the body holds its last route (`_path`) with no goal. Only the legs read it,
+    under a goal, so the body is on an idle wait and the fold goes on (the room stayed on ticks for the whole 300 s wait
+    that followed a meal); a GOAL is still walking."""
+    w, p = _awake_room()
+    p["_path"] = [(5, 5)]
+    assert TW.idle_wait(w, p) == (True, "")
+    assert Q.cheap_blockers(w, 1) == []
+    p["goal"] = (3, 3)
+    assert TW.idle_wait(w, p) == (False, "walking")
+
+
+def test_P_a_left_behind_route_is_what_ticking_leaves_after_a_fold():
+    n = 3200
+    a, pa = _awake_room()
+    b, pb = _awake_room()
+    pa["_path"], pb["_path"] = [(5, 5)], [(5, 5)]
+    _fold(b, n)
+    for _ in range(n):
+        a.step()
+    assert pa["_path"] == pb["_path"] == [(5, 5)] and pa.get("goal") is None and pb.get("goal") is None
+    for k in ("gaze_i", "_trail", "_decided", "_met_at", "_eye"):
+        assert pa[k] == pb[k], k

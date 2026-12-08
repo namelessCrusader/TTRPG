@@ -7,6 +7,7 @@ import weakref
 
 import numpy as np
 from .kernels import HAVE_NUMBA, _any_in, njit
+from .window import moved_near as _moved_near
 from .faceenv import (ENV_BOIL, ENV_OVERLAY, NO_ENV, OV_AZ, OV_HNAT, OV_RADW, OV_RSER,
                       FaceEnv, exchange_np, film_np, ids_np, overlay_table)
 from .materials import (AIR, AIR_C, AMBIENT, ASH, BOIL, boil_shift, BURN_AREA, CHAR, CHI_R, EDDY, EPS_FLAME, EPS_GAS, FACE_CLIP, FLESH, FLUID, FREEZE, GLOW, GRAVITY, H_CONV, LATENT, MELT, NOFLUID, O2_FACE, O2_PER_L, O2_RATIO, O2_RATIO_OIL, OIL, PLUME_REACH_M, PYRO, PYRO_OIL, SIGMA, SMOKE_EXT, SOLID, SOOT, SOOT_OIL, TICK_S, WATER, WOOD, GLOW_COLORS, GLOW_RED, ROPE, flame_temp, _TRANSMIT_ARR, _CSOLID_ARR, _DENS_ARR, _EMISS_ARR, _FC_ARR, _FDENS_ARR, _FEMISS_ARR, _FK_ARR, _FSKIN_DEPTH_ARR, _FSKIN_PATH_ARR, _FLK_ARR, _IGN_ARR, _KSOLID_ARR, _SKIN_DEPTH_ARR, _SKIN_PATH_ARR,
@@ -1194,18 +1195,24 @@ class HeatMixin:
         if geo is not None and (getattr(geo, "sc", None) is None) != (sc is None):
             geo = None                       # a mix appeared (or went): build afresh
         if geo is not None and geo.mat.shape == mat.shape:
-            moved = ((geo.mat != mat) | (geo.smass != smass)
-                     | (geo.fl != fl) | (geo.fvol != fvol))
-            moved |= (geo.C != C)            # a capacity that moved with the same matter (a wet world's vapour, mist, ice)
-            if sc is not None:               # a changed mix id is changed matter
-                moved |= (geo.sc != sc) | (geo.fc != fc)
-            near = moved.copy()                  # and their six neighbours,
-            near[1:] |= moved[:-1]               # whose open faces may have
-            near[:-1] |= moved[1:]               # changed
-            near[:, 1:] |= moved[:, :-1]
-            near[:, :-1] |= moved[:, 1:]
-            near[:, :, 1:] |= moved[:, :, :-1]
-            near[:, :, :-1] |= moved[:, :, 1:]
+            if sc is None and HAVE_NUMBA and geo.C.shape == C.shape:
+                # one compiled pass for the five comparisons and the six-neighbour spread below (same cells)
+                moved = np.zeros(mat.shape, np.bool_)
+                near = np.zeros(mat.shape, np.bool_)
+                _moved_near(geo.mat, mat, geo.smass, smass, geo.fl, fl, geo.fvol, fvol, geo.C, C, moved, near)
+            else:
+                moved = ((geo.mat != mat) | (geo.smass != smass)
+                         | (geo.fl != fl) | (geo.fvol != fvol))
+                moved |= (geo.C != C)            # a capacity that moved with the same matter (a wet world's vapour, mist, ice)
+                if sc is not None:               # a changed mix id is changed matter
+                    moved |= (geo.sc != sc) | (geo.fc != fc)
+                near = moved.copy()                  # and their six neighbours,
+                near[1:] |= moved[:-1]               # whose open faces may have
+                near[:-1] |= moved[1:]               # changed
+                near[:, 1:] |= moved[:, :-1]
+                near[:, :-1] |= moved[:, 1:]
+                near[:, :, 1:] |= moved[:, :, :-1]
+                near[:, :, :-1] |= moved[:, :, 1:]
             i = np.flatnonzero(near)
             if 8 * i.size < near.size:           # a few cells: just those
                 if self._sleeps():               # counted at those cells alone
@@ -1988,12 +1995,16 @@ class HeatMixin:
         # leak between them (exact, so it cannot overshoot)
         has = u.has
         if has.any():
-            Cs_, Cb_ = np.where(has, u.Cs, f32(1.0)), np.where(has, u.Cb, f32(1.0))
-            dts = (qs - loss).astype(Ts.dtype)               # the derived fields keep the temperature's dtype
-            ts = Ts + dts / Cs_
-            tb = Tb + qc.astype(Tb.dtype) / Cb_
-            gap = (ts - tb) * np.exp(-env.gsb(u, dx) * dt * (1.0 / Cs_ + 1.0 / Cb_))
-            skin[...] = np.where(has, gap * Cb_ / u.C, 0.0)
+            # Every number below is an element-wise expression, and the answer is read where `has` is
+            # (elsewhere the skin is 0): so it is worked out at those cells alone (E13, the skin is on a few
+            # thousand cells of a box of a quarter of a million), the same expressions on the same dtypes.
+            Cs_, Cb_ = u.Cs[has], u.Cb[has]
+            dts = (qs[has] - loss[has]).astype(Ts.dtype)     # the derived fields keep the temperature's dtype
+            ts = Ts[has] + dts / Cs_
+            tb = Tb[has] + qc[has].astype(Tb.dtype) / Cb_
+            gap = (ts - tb) * np.exp(-env.gsb(u, dx)[has] * dt * (1.0 / Cs_ + 1.0 / Cb_))
+            skin[...] = 0.0
+            skin[has] = gap * Cb_ / u.C[has]
         else:
             skin[...] = 0.0
         if flux:

@@ -6,6 +6,7 @@ from .events import Mind
 from .materials import (FLESH)
 from . import bricks as _BR
 from . import lazyaudit as _LA
+from .window import argwhere3 as _argwhere3
 
 
 # WHAT EACH CLAIM FOUND, kept beside the World and not in it (like senses.py's
@@ -127,7 +128,7 @@ class PersonsMixin:
         is where the rest of the sim can still find all of him. A limb in a
         swing is in the air too, and is in the second array."""
         e = p.get("eid")
-        on = np.argwhere(self.body_by_eid(e)) if e else np.zeros((0, 3), np.int64)
+        on = _argwhere3(self.body_by_eid(e)) if e else np.zeros((0, 3), np.int64)
         up = []
         for b in (self.bodies if e else ()):
             sel = (b["eids"] == e) & (b["mats"] == FLESH)
@@ -240,7 +241,7 @@ class PersonsMixin:
             if id(q) in here or gone:
                 q["_own"] = frozenset()          # no body on the lattice
             else:                                # in the air: what he has
-                got = np.argwhere(mine)          # put down so far
+                got = _argwhere3(mine)           # put down so far
                 q["_own"] = frozenset(zip(got[:, 0], got[:, 1], got[:, 2]))
             pay.append((q, None, None, q["_own"], None))
         return pay
@@ -355,7 +356,7 @@ class PersonsMixin:
 
     def _own_claim(self, q, mask, sl):
         """Record what this body turned out to be, and return its cells."""
-        got = np.argwhere(mask)
+        got = _argwhere3(mask)
         raw = got.copy() if (sl[0].start or sl[1].start) else got
         got[:, 0] += sl[0].start or 0            # a whole-lattice mask has no
         got[:, 1] += sl[1].start or 0            # offset to add back
@@ -367,6 +368,19 @@ class PersonsMixin:
         _CLAIMED.setdefault(self, {})[id(q)] = (mask, raw, cells, sl)
         return cells
 
+    def _own_array(self, q):
+        """The cells of the deed `q["_own"]` as an (n, 3) int64 array (any order), when that deed is the very
+        frozenset the last claim made from them: read from the array the claim found, not made again from
+        the tuples. None when the deed is some other object (a mover shifted it): the caller reads the set."""
+        ent = _CLAIMED.get(self, {}).get(id(q))
+        own = q.get("_own")
+        if ent is None or own is None or ent[2] is not own:
+            return None
+        c, sl = ent[1].copy(), ent[3]
+        c[:, 0] += sl[0].start or 0
+        c[:, 1] += sl[1].start or 0
+        return c
+
     def _claim_entry(self, p, comp):
         """`_CLAIMED`'s entry for this person's claim mask `comp`, or None."""
         ent = _CLAIMED.get(self, {}).get(id(p))
@@ -377,7 +391,7 @@ class PersonsMixin:
         own cells, from what its claim already found when it can be (a new
         array each call, so a caller may change it)."""
         ent = self._claim_entry(p, comp)
-        c = ent[1].copy() if ent is not None else np.argwhere(comp)
+        c = ent[1].copy() if ent is not None else _argwhere3(comp)
         if shift:
             c[:, 0] += sl[0].start or 0
             c[:, 1] += sl[1].start or 0

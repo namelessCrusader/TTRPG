@@ -19,6 +19,49 @@ from .kernels import njit
 from .label import _root
 
 
+def argwhere3(mask):
+    """`np.argwhere(mask)` of a 3-D boolean array, to the bit (same rows, same
+    order, same dtype), at a fortieth of the cost on a lattice: argwhere walks
+    every cell with a 3-index counter, a flat `flatnonzero` and two divisions
+    do not (0.93 ms against 0.025 for a 4 x 4 x 19 body in 86 x 98 x 54)."""
+    idx = np.flatnonzero(mask)
+    ny, nz = mask.shape[1], mask.shape[2]
+    out = np.empty((idx.shape[0], 3), np.intp)
+    out[:, 2] = idx % nz
+    t = idx // nz
+    out[:, 1] = t % ny
+    out[:, 0] = t // ny
+    return out
+
+
+@njit(cache=True)
+def moved_near(gm, m, gs, s, gf, f, gv, v, gc, c, moved, near):
+    """The cells whose matter differs from the kept copy (`moved`: material, mass, fluid, fluid volume or
+    capacity differs; NaN differs from everything, as in numpy) and those cells with their six neighbours
+    (`near`), both written into the zeroed boolean arrays given: what `_surface_geometry` made from
+    five whole-lattice comparisons, four ORs and six shifted ORs, in one pass."""
+    nx, ny, nz = m.shape
+    for x in range(nx):
+        for y in range(ny):
+            for z in range(nz):
+                if (gm[x, y, z] != m[x, y, z] or gs[x, y, z] != s[x, y, z] or gf[x, y, z] != f[x, y, z]
+                        or gv[x, y, z] != v[x, y, z] or gc[x, y, z] != c[x, y, z]):
+                    moved[x, y, z] = True
+                    near[x, y, z] = True
+                    if x > 0:
+                        near[x - 1, y, z] = True
+                    if x < nx - 1:
+                        near[x + 1, y, z] = True
+                    if y > 0:
+                        near[x, y - 1, z] = True
+                    if y < ny - 1:
+                        near[x, y + 1, z] = True
+                    if z > 0:
+                        near[x, y, z - 1] = True
+                    if z < nz - 1:
+                        near[x, y, z + 1] = True
+
+
 @njit(cache=True)
 def _compact_labels(idx, key, ny, nz):
     """The pieces of a list of cells: `idx` holds the flat indices of the
@@ -158,14 +201,16 @@ def _piece_bounds(comp, cx, cy, cz, below, n, nz):
 
 
 @njit(cache=True)
-def _relax_list(idx, solid, span, rubble, slack):
+def _relax_list(idx, solid, span, rubble, slack, room=0):
     """`kernels._relax_nb`, starting from a list of the solid cells in place
     of a scan of the whole lattice for them: the same queue, the same rule,
     and so the same field (that kernel says why order cannot matter). The
     scan was most of its cost in a world that is mostly air."""
     nx, ny, nz = solid.shape
     n = nx * ny * nz
-    cap = idx.shape[0] + 1               # a cell is in the queue once at most
+    # a cell is in the queue once at most; `room` is the number of solid cells when the list starts with
+    # only some of them (the cells they wake join the queue: it may hold every solid cell at once)
+    cap = max(idx.shape[0], room) + 1
     q = np.empty(cap, np.int64)
     inq = np.zeros(n, np.bool_)
     head = 0

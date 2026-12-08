@@ -1,12 +1,17 @@
 """Lattice mechanics: support, falling columns, impacts, shattering, cracking, toppling."""
 import math
+import weakref
 import numpy as np
-from .materials import (AIR, AIR_DENS, DRAG_CD, FALL_SUBSTEPS, GRAVITY, NOFLUID, STONE, TICK_S, TSHOCK, _FDENS_ARR, _SPAN_ARR, _TOUGH_ARR, _TSHOCK_ARR)
+from .materials import (FLESH, AIR, AIR_DENS, DRAG_CD, FALL_SUBSTEPS, GRAVITY, NOFLUID, STONE, TICK_S, TSHOCK, _FDENS_ARR, _SPAN_ARR, _TOUGH_ARR, _TSHOCK_ARR)
 from .kernels import HAVE_NUMBA, _relax_nb
 from .label import label
 from .window import _piece_bounds, _relax_list, compact_labels
 from .bodies import CARRIED
 from . import bricks as _BR
+from . import lazyaudit as _LA
+
+# E14: the support field of the world with its flesh taken out, kept per world (`_relax_split`)
+_STONE = weakref.WeakKeyDictionary()
 
 
 class SupportMixin:
@@ -105,6 +110,91 @@ class SupportMixin:
         return steps
 
     def _relax_slack(self, solid, grip=frozenset()):
+        """Support reach (`_relax_slack_full`, the definition), with a road for a lattice in which only
+        flesh moved: see `_relax_split`. The audit (MARK1_AUDIT_LAZY) asks the definition too."""
+        if self.fused and HAVE_NUMBA and self._windows_on() and not self.mixes_live:
+            got = self._relax_split(solid, grip)
+            if got is not None:
+                return _LA.check("slack_split", got, lambda: self._relax_slack_full(solid, grip))
+        return self._relax_slack_full(solid, grip)
+
+    def _span_at(self, at):
+        """The span of the solid cells whose flat indices are `at`: the expression `_relax_slack_full` has."""
+        m = self.mat.reshape(-1)[at]
+        packed = np.clip(self.smass.reshape(-1)[at] / np.maximum(
+            self._solid_rho(m, None) * self.vox_l, 1e-9), 0.0, 1.0)
+        return np.round(_SPAN_ARR[m] / self.scale
+                        * np.clip(packed / 0.5, 0.0, 1.0)).astype(np.int16)
+
+    def _relax_split(self, solid, grip=frozenset()):
+        """THE SUPPORT FIELD WHEN ONLY FLESH MOVES, to the bit. Support is the smallest field that is at least
+        the seeds (the ground) and that the rule cannot raise: each cell reads the cell below and its four
+        sideways neighbours, and the rule only gives more when its inputs are more. So adding cells (flesh)
+        to a world only RAISES the field, and the field of the whole is reached by relaxing on from the
+        field of the world without the flesh, with the flesh cells to start from: the same least field, by
+        the same argument that lets the queue run in any order (`kernels._relax_nb`).
+
+        The field of the world without its flesh is kept (per world) while the other solid cells, their
+        material, mass and rubble flag are exactly what they were: one gather and one comparison each,
+        and when a body walks nothing else moves, so the whole room is not relaxed again for the sake of
+        a few hundred cells of flesh. None when there is no flesh (the plain road is as quick), and when a
+        grip holds anything but flesh (a hand's load is a seed of the world without the flesh too).
+        A body's own cells seed as supported (`_borne_cells`), which is a grip of flesh: they start
+        from their span, as in the definition."""
+        self.rubble &= self.mat != AIR
+        idx = np.flatnonzero(solid)
+        mat = self.mat.reshape(-1)
+        is_f = mat[idx] == FLESH
+        fidx = idx[is_f]
+        if not len(fidx):
+            return None
+        g = None
+        if grip:
+            try:
+                g = np.unique(np.ravel_multi_index(np.array(list(grip), np.int64).reshape(-1, 3).T, self.shape))
+            except (ValueError, TypeError):
+                return None
+            if not (mat[g] == FLESH).all():
+                return None
+        idxn = idx[~is_f]
+        mn, sn = mat[idxn], self.smass.reshape(-1)[idxn]
+        rn = self.rubble.reshape(-1)[idxn]
+        kept = _STONE.get(self)
+        if not (kept is not None and kept[0] == (self.shape, self.scale)
+                and np.array_equal(kept[1], idxn) and np.array_equal(kept[2], mn)
+                and np.array_equal(kept[3], sn) and np.array_equal(kept[4], rn)):
+            solid_n = solid.copy()
+            solid_n.reshape(-1)[fidx] = False
+            span = np.zeros(self.shape, np.int16)
+            span.reshape(-1)[idxn] = self._span_at(idxn)
+            slack = np.full(self.shape, -1, np.int16)
+            ground = solid_n[:, :, 0]
+            slack[:, :, 0][ground] = span[:, :, 0][ground]
+            slack = _relax_list(idxn, solid_n, span, self.rubble, slack)
+            kept = (self.shape, self.scale), idxn, mn, sn, rn, slack, span
+            _STONE[self] = kept
+        span = kept[6].copy()
+        span.reshape(-1)[fidx] = self._span_at(fidx)
+        slack = kept[5].copy()
+        nz = self.shape[2]
+        seeded = fidx[fidx % nz == 0]                          # flesh on the bottom layer is a seed too
+        if g is not None:
+            seeded = np.union1d(seeded, g)                     # and a body's own cells (the grip)
+        wake = fidx
+        if len(seeded):                                        # (a seed does not wake what reads it: ask them)
+            sf, pf = slack.reshape(-1), span.reshape(-1)
+            sf[seeded] = np.maximum(sf[seeded], pf[seeded])
+            nx, ny = self.shape[0], self.shape[1]
+            gx, gy, gz = seeded // (ny * nz), (seeded // nz) % ny, seeded % nz
+            near = [fidx]
+            for dx, dy, dz in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1)):
+                ok = (gx + dx >= 0) & (gx + dx < nx) & (gy + dy >= 0) & (gy + dy < ny) & (gz + dz < nz)
+                near.append(seeded[ok] + (dx * ny + dy) * nz + dz)
+            near = np.unique(np.concatenate(near))
+            wake = near[solid.reshape(-1)[near]]
+        return _relax_list(wake, solid, span, self.rubble, slack, len(idx))
+
+    def _relax_slack_full(self, solid, grip=frozenset()):
         """Support reach, spread from the ground until it stops changing.
 
         A GRIP IS AN EDGE IN THIS GRAPH. Support relaxes from the ground up

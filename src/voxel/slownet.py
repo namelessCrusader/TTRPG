@@ -122,7 +122,35 @@ def _neighbours_any(mask):
     return n
 
 
+# THE STRUCTURE OF A NET IS KEPT BETWEEN BUILDS. The components, the layers and the node numbering are pure functions
+# of the material and fluid layout (the arrays handed in), and a room that is only warming has the same layout at
+# every fold: building the net again was most of its 1.2 s. The last results are kept with a COPY of their inputs and
+# returned (as copies) only when the inputs are equal to the bit, so a hit is the very array a rebuild would make.
+_STRUCT = {}
+_STRUCT_MAX_CELLS = 4_000_000
+
+
+def _kept(name, inputs, compute):
+    """compute(*inputs) (arrays in, array out), or the kept result of the last call with equal inputs."""
+    if inputs[0].size > _STRUCT_MAX_CELLS:
+        return compute(*inputs)
+    slot = _STRUCT.get(name)
+    if slot is not None:
+        kept_in, out = slot
+        if all((a is None and b is None) or (a is not None and b is not None and a.shape == b.shape
+                                             and a.dtype == b.dtype and np.array_equal(a, b))
+               for a, b in zip(kept_in, inputs)):
+            return out.copy()
+    out = compute(*inputs)
+    _STRUCT[name] = (tuple(None if a is None else a.copy() for a in inputs), out.copy())
+    return out
+
+
 def _components(kind, blk):
+    return _kept("components" if blk is not None else "components_whole", (kind, blk), _components_raw)
+
+
+def _components_raw(kind, blk):
     """Connected components of equal `kind` (and equal `blk` when given), by
     min-label propagation, numpy only. Returns an int array of labels."""
     shape = kind.shape
@@ -152,7 +180,11 @@ def _components(kind, blk):
     return lab
 
 
-def _layers(mat, solid):
+def _layers(mat, solid, slot="layers"):
+    return _kept(slot, (mat, solid), _layers_raw)
+
+
+def _layers_raw(mat, solid):
     """Layer index of each solid cell: 0 where it touches a different material
     (or the edge of the box), k where it is k steps in, LAYERS-1 and deeper = core."""
     pad = np.pad(mat, 1, constant_values=255)
@@ -413,8 +445,8 @@ def thermal_net(w, region=None, B=None, max_nodes=2000, sources=(), tb=AMBIENT,
     lab = _components(kind, blk) if B > 1 else np.arange(ncell, dtype=np.int64).reshape(shape)
     lay = _layers(mat, solid) if B > 1 else np.zeros(shape, np.int8)
     key = np.stack([kind.ravel(), blk.ravel(), lab.ravel(), lay.ravel().astype(np.int64)], axis=1)
-    _, node_of = np.unique(key, axis=0, return_inverse=True)
-    node_of = node_of.ravel().astype(np.int64)
+    node_of = _kept("nodes", (key,), lambda k: np.unique(k, axis=0, return_inverse=True)[1]
+                    .ravel().astype(np.int64))
     n = int(node_of.max()) + 1
     res.node_of = node_of.reshape(shape)
     Cn = np.bincount(node_of, C.ravel(), n)
@@ -563,7 +595,7 @@ def _solid_clusters(w, res, u, T, a_i, skip=None):
     cnt = np.bincount(inv, minlength=nclu)
     area = np.bincount(inv, (u.n_out[solid] * u.af[solid]).astype(np.float64), nclu) * dx * dx
     Tm = np.bincount(inv, T[solid], nclu) / cnt
-    lay = _layers(mat, solid)
+    lay = _layers(mat, solid, "layers_clusters")
     lmax = np.zeros(nclu, np.int64)
     np.maximum.at(lmax, inv, lay[solid].astype(np.int64))
     kk = np.zeros(nclu)

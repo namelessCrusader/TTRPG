@@ -884,12 +884,18 @@ class SensesMixin:
         ny, nz = self.shape[1], self.shape[2]
         index, keys, starts = {}, [], [0]
         for ident, p in owns.items():
-            cells = [c for c in (p.get("_own") or ())
-                     if 0 <= c[0] < self.shape[0] and 0 <= c[1] < ny
-                     and 0 <= c[2] < nz]
+            arr = self._own_array(p) if p.get("_own") else None     # (the claim's own array of the deed, when it is that deed)
+            if arr is not None:
+                arr = arr[(arr[:, 0] >= 0) & (arr[:, 0] < self.shape[0]) & (arr[:, 1] >= 0) & (arr[:, 1] < ny)
+                          & (arr[:, 2] >= 0) & (arr[:, 2] < nz)]
+                cells = arr
+            else:
+                cells = [c for c in (p.get("_own") or ())
+                         if 0 <= c[0] < self.shape[0] and 0 <= c[1] < ny
+                         and 0 <= c[2] < nz]
             k = np.unique((np.array(cells, np.int64).reshape(-1, 3)
                            @ np.array([ny * nz, nz, 1], np.int64))) \
-                if cells else np.zeros(0, np.int64)
+                if len(cells) else np.zeros(0, np.int64)
             index[ident] = len(starts) - 1
             keys.append(k)
             starts.append(starts[-1] + len(k))

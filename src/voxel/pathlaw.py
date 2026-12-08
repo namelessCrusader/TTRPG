@@ -368,12 +368,24 @@ class PathingMixin:
                                  _ghost_kg=self.smass[tuple(cells.T)].copy())
                 if self._overbalanced(ghost, tgt) is not None:
                     continue
-            own_s = set(map(tuple, cells.tolist()))
-            new = set(map(tuple, tgt.tolist()))
-            ent = tuple(tgt[[tuple(c) not in own_s
-                             for c in tgt.tolist()]].T)
-            vacated = [c for c in map(tuple, cells.tolist()) if c not in new]
-            vac = tuple(np.array(vacated, np.int64).reshape(-1, 3).T)
+            # the cells it enters (the target cells that were not its own) and the cells it leaves (its own that
+            # are not targets), in the order of the two lists: membership by flat index, not by a set of tuples
+            # (580 tuples a call, a step a tick for each body that walks)
+            try:
+                kc = np.ravel_multi_index(cells.T, self.shape)
+                kt = np.ravel_multi_index(tgt.T, self.shape)
+            except (ValueError, TypeError):      # (a cell outside the world: the long way)
+                kc = None
+            if kc is not None:
+                ent = tuple(tgt[~np.isin(kt, kc)].T)
+                vac = tuple(cells[~np.isin(kc, kt)].astype(np.int64).T)
+            else:
+                own_s = set(map(tuple, cells.tolist()))
+                new = set(map(tuple, tgt.tolist()))
+                ent = tuple(tgt[[tuple(c) not in own_s
+                                 for c in tgt.tolist()]].T)
+                vacated = [c for c in map(tuple, cells.tolist()) if c not in new]
+                vac = tuple(np.array(vacated, np.int64).reshape(-1, 3).T)
             body = self._lift(tuple(cells.T))
             shoved = self._lift(ent)
             self._put(tuple(tgt.T), body)
