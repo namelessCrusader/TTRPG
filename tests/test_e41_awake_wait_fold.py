@@ -110,7 +110,7 @@ def test_F_a_need_that_is_felt_ends_a_wait_at_once():
     be = w.policy.backend
     assert p["job"].status == "running" and p["job"].state["needs"] == ()
     st = p["heat"]["stores"]
-    st["water_ml"] -= 0.02 * p["heat"]["sheet"]["mass_kg"] * 1000.0 + 1.0 * 0.0   # 2 percent of the mass: thirst > 0.6
+    st["water_ml"] -= 0.03 * p["heat"]["sheet"]["mass_kg"] * 1000.0   # 3 percent of the mass: thirst 0.79 > 0.6 (E42: S saturates near 4.6 percent, not 2.5, so 2 percent is 0.48)
     assert DG.signals(st, p["heat"]["sheet"]["mass_kg"])["thirst"] >= be._above("thirst")
     for _ in range(25):
         w.step()
@@ -125,7 +125,7 @@ def test_F_a_need_felt_when_the_wait_began_does_not_end_it():
         w.step()
         if p.get("heat") is not None:
             break
-    p["heat"]["stores"]["water_ml"] -= 0.02 * p["heat"]["sheet"]["mass_kg"] * 1000.0
+    p["heat"]["stores"]["water_ml"] -= 0.03 * p["heat"]["sheet"]["mass_kg"] * 1000.0     # E42: 3 percent is thirst 0.79 (2 percent is 0.48, under the 0.6)
     p["job"] = None                                        # decide afresh, thirsty
     for _ in range(30):
         w.step()
@@ -339,8 +339,9 @@ def _first_cross(w, test, limit):
     return None
 
 
-GAP_THIRST = 0.0006   # thirst short of its level; this body's thirst rises about 0.0001 per 1500 ticks (measured)
+GAP_THIRST = 0.0004   # thirst short of its level; E42: the felt thirst climbs 0.32 per percent of the mass now (it was 0.5), so this body's thirst rises about 0.00006 per 1500 ticks (the old 0.0006 over 0.0001 scaled by 0.63)
 GAP_FIT_ML = 0.4      # water over the faint watch line
+D_ON, D_FULL = DG.THIRST_ON_PCT, DG.THIRST_FULL_PCT
 
 
 def _thirst_near_the_level(w, p, gap=GAP_THIRST):
@@ -348,8 +349,10 @@ def _thirst_near_the_level(w, p, gap=GAP_THIRST):
     h = p["heat"]
     st, mass = h["stores"], h["sheet"]["mass_kg"]
     lv = w.policy.backend._above("thirst")
-    d_ml = (lv * 2.0 + 0.5) / 100.0 * mass * 1000.0
-    st["water_ml"] = st.get("water_ref_ml", st["water0_ml"]) - d_ml + gap * 2.0 / 100.0 * mass * 1000.0
+    # E42: felt thirst of a body that has not swallowed is S(x) x 1.3, S(x) = (x - 0.5) / 4.1, x the deficit in percent of the mass
+    span = (D_FULL - D_ON) / 1.3
+    d_ml = (lv * span + D_ON) / 100.0 * mass * 1000.0
+    st["water_ml"] = st.get("water_ref_ml", st["water0_ml"]) - d_ml + gap * span / 100.0 * mass * 1000.0
     return lv
 
 
@@ -359,7 +362,7 @@ def _setup(kind, w, p):
     if kind == "thirst":
         _thirst_near_the_level(w, p)
     elif kind == "hunger":
-        st["t_empty_s"] = 3600.0                      # an empty gut for an hour: this body's hunger then rises about 0.2 an hour (measured)
+        st["t_empty_s"] = 3600.0                      # (E42: no longer read by hunger; the fed body's meal clock is what recovers, and its hunger rises the same way, measured)
         lv = DG.hunger(st) + 0.012
         be.watch_levels = lambda who=None, lv=lv: {"hunger": lv, "thirst": 5.0}
         be._above = lambda name, lv=lv: lv if name == "hunger" else 5.0

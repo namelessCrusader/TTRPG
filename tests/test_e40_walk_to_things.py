@@ -116,7 +116,7 @@ def test_F_a_body_that_knows_the_world_knows_the_door_and_the_stores_at_start():
 
 
 def test_F_a_body_two_to_three_metres_from_the_jug_is_offered_a_walk_to_it_and_no_drink_yet():
-    w, p, pol, sids = _room(deficit_pct=2.0)
+    w, p, pol, sids = _room(deficit_pct=3.0)
     be = pol.backend
     opts = be.bind("0")
     walks = [o for o in opts if o.verb == "walk_to"]
@@ -125,7 +125,9 @@ def test_F_a_body_two_to_three_metres_from_the_jug_is_offered_a_walk_to_it_and_n
     assert not [o for o in opts if o.verb in ("drink", "eat")]
     jug = next(o for o in walks if o.role("place").name == "the water jug")
     assert jug.duration > 1
-    # its score is the need the store serves: thirst (2 percent of the body is thirst 1), and hunger is not above its threshold
+    # its score is the need the store serves: thirst, and hunger is not above its threshold. E42 (library 2026-12-10): thirst
+    # saturates near 4.6 percent now, not 2.5, so a 2 percent deficit (thirst 0.48) is under the catalog's 0.6 and the body is
+    # not thirsty; the scene's deficit is 3 percent (thirst 0.79, the card's human anchor is 0.76 at 2.9)
     prior, _, _ = be.rule_scores("0", opts)
     sc = {o.text: s for o, s in zip(opts, prior)}
     assert sc["walk to the water jug"] == pytest.approx(DG.thirst(p["heat"]["stores"]), abs=1e-9)
@@ -133,7 +135,7 @@ def test_F_a_body_two_to_three_metres_from_the_jug_is_offered_a_walk_to_it_and_n
 
 
 def test_F_a_thirsty_body_walks_to_the_jug_and_is_then_offered_and_takes_a_drink():
-    w, p, pol, sids = _room(deficit_pct=2.0)
+    w, p, pol, sids = _room(deficit_pct=3.0)
     be = pol.backend
     assert not [o for o in be.bind("0") if o.verb == "drink"]
     jug0 = VS.total_ml(w.stores[sids["jug"]]["vessel"])

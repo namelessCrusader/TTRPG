@@ -1158,21 +1158,46 @@ class MechanismsMixin:
     def _book_split(self, rec, sw, cells, J, total):
         """Book J joules of the swing's pending energy, apportioned among the
         sources in proportion to what each put in: the kicker's pending KE, and
-        each pusher's work (a person, or None = a spring)."""
+        each pusher's work (a person, or None = a spring).
+
+        EVERY JOULE HAS A PAYER (w17/door). The kicker's share was paid when the
+        kick was made (`_pay_strike`). A pusher's work is done tick by tick and
+        deposited here, at the end of the swing, so it is paid HERE: a person
+        with a body-heat record pays it from the stores at the efficiency of
+        muscle (note_work: the stores give J / eta, the muscle keeps the waste
+        heat), and the work_out credit the bill made is handed back
+        (release_work) because `deposit` credits the joules once as they land.
+        Before this the pusher's joules were only written on the person
+        (`_work_J`, the stopgap nobody reads) while the stores stayed whole: a
+        door pushed open made its swing's kinetic energy, 324 J for an ordinary
+        push, from nowhere. What the stores could not pay is not the person's:
+        it lands as `mech_in`, the booked flow from nowhere, never silently."""
         if J <= 0.0 or total <= 0.0:
             return
         parts = []
         if sw["ke0"] > 0.0:
-            parts.append((sw["kick_actor"], sw["ke0"]))
+            parts.append((sw["kick_actor"], sw["ke0"], True))
         for key, w in sw["work"].items():
             if w > 0.0:
-                parts.append((key, w))
-        pos = sum(w for _k, w in parts) or 1.0
-        for key, w in parts:
+                parts.append((key, w, False))
+        pos = sum(w for _k, w, _paid in parts) or 1.0
+        for key, w, paid in parts:
             actor = None
             if key is not None:
                 actor = next((q for q in self.persons if q["pid"] == key), None)
-            self.deposit(cells, J * (w / pos), actor=actor)
+            Jp = J * (w / pos)
+            if paid or actor is None or actor.get("heat") is None or not hasattr(self, "note_work"):
+                self.deposit(cells, Jp, actor=actor)
+                continue
+            book = actor["heat"]["work"]
+            book["pushes"] = n = book.get("pushes", 0) + 1       # one bill per booking
+            got = self.note_work(actor, "push@%d:%d" % (self.tick, n), Jp, "swing")
+            sc = 0.0 if got is None else min(max(float(got.get("scale", 1.0)), 0.0), 1.0)
+            if sc > 0.0:
+                self.release_work(Jp * sc)
+                self.deposit(cells, Jp * sc, actor=actor)
+            if sc < 1.0:
+                self.deposit(cells, Jp * (1.0 - sc), actor=None)
 
     def _finish_swing(self, rec, outcome):
         """A swing ended: redraw the leaf (exact exchange), or leave it as it

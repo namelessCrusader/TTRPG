@@ -216,14 +216,16 @@ def test_an_empty_jug_is_not_offered_through_the_link():
 
 # ------------------------------------------------------------------ E36: the body's numbers
 def test_the_self_state_hands_thirst_and_hunger_as_numbers_not_words():
-    w, p, s, pol = _linked(deficit_ml=1500.0)
+    # E42 (library 2026-12-10): thirst saturates near 4.6 percent of the body mass now, not 2.5, so the deficit that makes
+    # thirst exactly 1 is 3500 ml (5 percent); 1500 ml (2.1 percent) is a felt thirst of 0.93.
+    w, p, s, pol = _linked(deficit_ml=3500.0)
     be = pol.backend
     body = be.body("0")
     assert [k for k, _ in body] == ["hunger", "thirst"]                  # sorted by name
     sig = DG.signals(p["heat"]["stores"])
     assert dict(body) == {"hunger": sig["hunger"], "thirst": sig["thirst"]}
     assert all(isinstance(x, float) and 0.0 <= x <= 1.0 for _, x in body)
-    assert dict(body)["thirst"] == 1.0                                   # 1500 ml is about 2 percent of the body
+    assert dict(body)["thirst"] == 1.0                                   # 3500 ml is 5 percent of the body
     # Seen reads them through need()
     seen = Seen(None, None, body)
     assert seen.need("thirst") == 1.0 and seen.need("hunger") == pytest.approx(sig["hunger"])

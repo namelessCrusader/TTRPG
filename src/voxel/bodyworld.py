@@ -188,9 +188,19 @@ class BodyWorld(BodyHeatMixin, StoresMixin, ColdWorld):
         for p in self.persons:
             if (self.tick + p.get("pid", 0)) % period:
                 continue
+            if p.get("safe"):
+                # OUT OF THE BUILDING IS OUT OF THE LATTICE (w17/door). A person who reached an exit
+                # (`_leave`) took its flesh and the heat of its voxels off the lattice and into `gone`;
+                # its body law has no flesh left to read or to write. It used to keep stepping on the
+                # cells it had left, which are air now (0.15 J/K a voxel): its metabolism heated them to
+                # hundreds of degrees, the thermoregulation read that as a fever, and a body fold later
+                # (dt = the whole fold) the pool went to 55,000 C and the room's air below 0 K. Every other
+                # law skips a safe person (slowbody, quiet, physiology, perceive); this one did not. The
+                # pool and the stores stay in the books where they were (bh_terms), frozen.
+                continue
             h = p.get("heat")
             if h is None:
-                if not p["alive"] or p.get("safe"):
+                if not p["alive"]:
                     continue
                 mask, _sl = self._person_cells(p)
                 if mask is None or not mask.any():             # not on the lattice (in the air, gone): later

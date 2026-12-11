@@ -188,7 +188,7 @@ class BodyHeatMixin:
         m = np.zeros(tuple(shape), bool)
         for p in self.persons:
             h = p.get("heat")
-            if h is None:
+            if h is None or p.get("safe"):      # a person who left is no body on the lattice: its cells are air (w17/door)
                 continue
             c = np.asarray(h["cells"], np.int64) - off
             c = c[((c >= 0) & (c < shape)).all(axis=1)]
@@ -374,7 +374,7 @@ class BodyHeatMixin:
         period = self._bh_period()
         for p in self.persons:
             h = p.get("heat")
-            if h is None:
+            if h is None or p.get("safe"):      # a person out of the building has no flesh on the lattice (w17/door)
                 continue
             if (self.tick + p.get("pid", 0)) % period:
                 continue

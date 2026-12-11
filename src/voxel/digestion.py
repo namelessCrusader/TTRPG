@@ -82,21 +82,83 @@ DNL_COST = 0.23
 DIGEST = {"carb": (0.60, 0.95), "protein": (0.80, 0.92), "fat": (0.95, 0.95),
           "alcohol": (1.0, 1.0), "fibre": (0.49, 0.49)}
 # --- absorption half times from the small gut, minutes (u) -----------------
-ABS_T_HALF_MIN = {"carb": 45.0, "protein": 90.0, "fat": 150.0, "alcohol": 20.0,
+# E42 (library 2026-12-10, satiety kinetics): carbohydrate 45 -> 13.5 min (the plasma appearance of a
+# meal's glucose, Dalla Man et al. 2007 doi:10.1109/tbme.2007.893506), protein 90 -> 37.5 (the card's
+# INFERENCE, 30-45 min: (u)), fat unchanged, and the small gut's water 12 -> 4.5 min (the card: water's
+# gastric half-time about 13 min and its plasma appearance 11-13 min, so the small-gut stage is 4-5 min;
+# the old 12 min made the median arrival 32 min).
+ABS_T_HALF_MIN = {"carb": 13.5, "protein": 37.5, "fat": 150.0, "alcohol": 20.0,
                   "fibre": 600.0}
-WATER_T_HALF_MIN = 12.0
+WATER_T_HALF_MIN = 4.5
 
 # --- the stomach -----------------------------------------------------------
 # Solids: a lag, then a power exponential, remaining = 2^-(((t-lag)/th)^k).
 SOLID_LAG_MIN, SOLID_TH_MIN, SOLID_K = 20.0, 70.0, 1.6
 FAT_SLOWS = 0.6          # th x (1 + FAT_SLOWS x fat share of the energy) (u)
-# Liquids: first order, th 10-20 min, slower the more calories they carry.
-LIQ_TH_MIN, LIQ_KCAL_ML_SLOWS = 15.0, 0.4
-# Hunt's delivery cap into the duodenum (u). The spec's 2.5 kcal/min would
-# put a 700 kcal meal at 140 min and a glass of milk (190 kcal) at 40 min, both
-# outside the spec's own windows (80-130 and 10-20 min), so the cap is set
-# where a normal meal or glass never meets it (7 kcal/min) and a 3000 kcal feast does.
-HUNT_KCAL_MIN = 7.0
+# Liquids: first order, th 13 min for water (MRI of 240 mL: gastric half-time 13 min), slower the more
+# calories they carry.
+LIQ_TH_MIN, LIQ_KCAL_ML_SLOWS = 13.0, 0.4
+# E42: the pylorus delivers about 2.75 kcal/min into the duodenum whatever the food (Hunt and Stubbs; Calbet
+# and MacLean 1997: the TYPE of calorie matters little, so FAT_SLOWS above only shapes the curve that the cap
+# then clips, it is not a second brake on the same energy). A NUTRIENT LIQUID is let through faster, up to 8
+# kcal/min, for its first 12 minutes (the duodenum is nutrient-naive; Calbet and MacLean), then the cap
+# closes; it re-arms only after the stomach has had no nutrient liquid for 30 minutes (so a sipped drink
+# gets one fast start, not one per sip). (u: 2.75, 8, 12, 30.) THE OLD SPEC WINDOWS (700 kcal in 80-130 min,
+# a glass of milk in 10-20 min) ARE RETIRED: the old comment argued the cap up to 7 kcal/min from them.
+HUNT_KCAL_MIN = 2.75
+HUNT_LIQ_KCAL_MIN = 8.0
+NL_BOOST_S, NL_REARM_S = 12.0 * 60.0, 30.0 * 60.0
+NUTRIENT_LIQ_KCAL_ML = 0.3       # a liquid at or above this energy density counts as a nutrient liquid (u)
+
+# --- E42: pre-absorptive satiety (library 2026-12-10, responses/2026-12-10-mark1-satiety-kinetics.md) ---
+# THIRST. felt = clip(S(D_eff) + a M, 0, 1). D_true is the water the body is short; D_eff = D_true - max(O, W):
+#   W  hypotonic water still in the stomach (liquid items) and the small gut: the gut signal, which turns into
+#      true body water as it is absorbed;
+#   O  the OROPHARYNGEAL credit, as a water volume, concave in the recently swallowed volume V (a power law, so that 1 mL/kg gives
+#      about 40 percent of the effect of 15 mL/kg, which is the whole of it), V decaying with tau 7.5 min (Obika; Phillips
+#      1993: the credit lasts about 10 minutes unless the gut confirms it). The oral credit and the gut water are
+#      the SAME swallowed water, so only the part of O the gut has NOT confirmed adds: O_unconf = max(O - W, 0),
+#      and D_true - W - O_unconf = D_true - max(O, W);
+#   M  the dry mouth: S(D_true) x (1 - cut), the cut set by a swallow (a whole 1 mL/kg takes it to 0) and
+#      relaxing back with tau 7.5 min; a = 0.3.
+# S(x), x the deficit in percent of body mass: from 0.5 (as before) to 4.6 percent, so that the steady felt
+# thirst at a 2.9 percent deficit is S 0.585 x 1.3 = 0.76 (the card's human anchor, VAS 7.6 of 10). A
+# hypertonic liquid gives O but no W. `oral_gain` (per person, default 1.0; the elderly's weaker reflex is a
+# lower dial) scales O and the dry-mouth reset. Fitted (u): ORAL_MAX_ML_KG, the taus.
+THIRST_ON_PCT, THIRST_FULL_PCT = 0.5, 4.6
+DRY_MOUTH_A = 0.3
+ORAL_TAU_S = 7.5 * 60.0
+ORAL_REF_ML_KG = 15.0
+ORAL_POW = math.log(0.4) / math.log(1.0 / 15.0)    # 0.338: (1/15) ** p = 0.4, the card's rule
+ORAL_MAX_ML_KG = 14.0
+DRY_FULL_ML_KG = 1.0
+HYPO_LO_MOSM, HYPO_HI_MOSM = 300.0, 450.0     # a liquid below LO is fully hypotonic (its water counts as W), above HI not at all (u)
+SUGAR_G_PER_MOL = 180.0                       # osmotic carbohydrate of a drink, as a monosaccharide (u); ethanol is not an effective osmole
+
+# HUNGER. felt = clip(H_post - 0.8 S_pre, 0, 1), S_pre = min(1, 0.5 G + 0.3 O_food + 0.2 D):
+#   G = clip((V - A - 250 mL)/550 mL, 0, 1.3), V the stomach's contents (g as mL), A the accommodation: it grows
+#     toward 200 mL (card: 136-264, Tack 2003) as the stomach fills (tau 3 min) and relaxes as it empties (tau 20 min);
+#   O_food the food-specific oral term, per food NAME: on with tau 4 min of eating at EAT_G_MIN, off with tau 45 min;
+#   D = the kcal/min leaving the stomach over 3, as a duodenal signal relaxing with tau 5 min.
+# G above 1 is DISCOMFORT, a felt signal (signals()['discomfort']), aversive information, never a gate.
+# H_post: the liver-share and plasma-glucose terms as before, and a ghrelin-like MEAL CLOCK in place of the old
+# idle term: an Erlang cascade (three stages of CLK_TAU) fed by the calories eaten, partly at once (cephalic),
+# whose depression d = s2 takes HC x min(d, 1) off the clock's hunger HC. It falls within 20-60 min, has its
+# nadir near 1.6 h, and recovers by 4-6 h, deeper (and longer) for bigger meals; the sizes are fitted to the liquid meals
+# of 7.5/16/33 percent of the daily energy followed by the next meal at 250/285/320 min (u).
+GASTRIC_FREE_ML, GASTRIC_SPAN_ML, GASTRIC_G_MAX = 250.0, 550.0, 1.3
+ACC_MAX_ML, ACC_FILL_ML = 200.0, 300.0
+ACC_UP_TAU_S, ACC_DOWN_TAU_S = 3.0 * 60.0, 20.0 * 60.0
+EAT_G_MIN = 30.0                              # a meal's pace, g/min: the mouth's exposure per gram (u)
+ORAL_FOOD_ON_S, ORAL_FOOD_OFF_S = 4.0 * 60.0, 45.0 * 60.0
+DUO_TAU_S, DUO_KCAL_MIN_FULL = 5.0 * 60.0, 3.0
+S_PRE_W = (0.5, 0.3, 0.2)
+S_PRE_GAIN = 0.8
+CLK_TAU_S = 36.0 * 60.0
+CLK_KCAL = 7.8                                # kcal that put the depression d at 1 when it is all at the nadir
+CLK_CEPHALIC = 0.0
+CLK_HUNGER = 0.5
+FED_CLOCK_KCAL = 3000.0                       # a fed adult (full 1.0) begins as if just fed: reply 16's fed resting body stays under 0.3 for 6 h (u, fitted to that)
 
 # --- the tanks ---------------------------------------------------------------
 LIPID_FRAC_ADIPOSE = 0.80     # "15 kg fat" is adipose TISSUE, 80% lipid (u 0.7-0.9)
@@ -234,14 +296,16 @@ def _p_death(pid, name):
     return min(max(P_DEATH_MEAN + P_DEATH_SD * NormalDist().inv_cdf(u), P_DEATH_LO), P_DEATH_HI)
 
 
-def new_stores(mass_kg, fat_frac, sex="male", full=1.0, pid=0, name="p"):
-    """The tanks of a fed adult. `full` scales glycogen (0 = empty)."""
+def new_stores(mass_kg, fat_frac, sex="male", full=1.0, pid=0, name="p", fed_kcal=None, oral_gain=1.0):
+    """The tanks of a fed adult. `full` scales glycogen (0 = empty). `fed_kcal` is the meal clock's start: the
+    calories the body counts as just eaten (default FED_CLOCK_KCAL x full; 0 = a body that is due a meal).
+    `oral_gain` is the person's own oropharyngeal dial (E42; a lower one is the elderly's weaker reflex)."""
     lean = mass_kg * (1.0 - fat_frac)
     glyc = GLYC_G_PER_KG * mass_kg * 0.9 * full
     liver_cap = LIVER_G_PER_KG_LEAN * lean
     fat0 = fat_frac * mass_kg * 1000.0 * LIPID_FRAC_ADIPOSE
     lean0 = LEAN_PROTEIN_FRAC * lean * 1000.0
-    return {
+    st = {
         "glyc_g": glyc,
         "liver_g": min(liver_cap * full, glyc),   # the liver part of glyc_g (the rest is muscle)
         "liver_cap_g": liver_cap,
@@ -266,9 +330,19 @@ def new_stores(mass_kg, fat_frac, sex="male", full=1.0, pid=0, name="p"):
         "colon_g": 0.0, "colon_J": 0.0,
         "gut": [], "si": {"water": 0.0}, "nutr": {},
         "t_empty_s": 0.0, "leak_ml": 0.0,
+        # E42: the pre-absorptive states (every one advanced in `step` by a closed form exact for any dt)
+        "oral_gain": float(oral_gain), "sw_ml": 0.0, "dry_cut": 0.0,       # thirst: the recent swallow, the dry mouth
+        "acc_ml": 0.0, "duo_kcal_min": 0.0, "oral_food": {},               # hunger: accommodation, duodenal rate, mouth
+        "nl_s": 0.0, "nl_quiet_s": 1e9,                                    # the nutrient-liquid fast start
+        "clk": [0.0, 0.0, 0.0],                                            # the meal clock (Erlang cascade)
         "books": {"GE_in": 0.0, "faeces_J": 0.0, "urine_J": 0.0, "tef_J": 0.0,
                   "heat_J": 0.0, "dnl_J": 0.0},
     }
+    kc = FED_CLOCK_KCAL * full if fed_kcal is None else float(fed_kcal)
+    st["clk"] = _clock_dose(kc)
+    if kc > 0.0:                                       # a fed body is past the first hour: its clock's hunger is already gone
+        st["clk"][2] = max(st["clk"][2], 1.0)
+    return st
 
 
 # ---------------------------------------------------------------- the gut --
@@ -285,7 +359,11 @@ def ingest(st, rec):
         lag, th, k = (SOLID_LAG_MIN * 60.0,
                       SOLID_TH_MIN * 60.0 * (1.0 + FAT_SLOWS * fat_share), SOLID_K)
     cook = rec.get("cook", 1.0)
-    item = {"name": rec.get("name", "food"), "liquid": liquid,
+    hypo = 0.0
+    if liquid:
+        hypo = _hypotonic_fraction(rec)
+        _swallow(st, rec, kcal_ml)
+    item = {"name": rec.get("name", "food"), "liquid": liquid, "hypo": hypo,
             "m0": {m: float(rec.get(m, 0.0)) for m in MACROS},
             "water0": float(rec.get("water_g", 0.0)),
             "d": {m: digestibility(m, cook) for m in MACROS},
@@ -295,9 +373,64 @@ def ingest(st, rec):
     # to the colon, so the mass we are handed is the mass we hold
     st["colon_g"] += max(rec["mass_g"] - sum(item["m0"].values()) - item["water0"], 0.0)
     st["books"]["GE_in"] += ge * 1000.0
-    st["t_empty_s"] = 0.0
+    _eat_pre_absorptive(st, rec, ge / KJ_PER_KCAL)
     st["solute_mosm"] = st.get("solute_mosm", 0.0) + SALT_MOSM_100G.get(rec.get("name"), 0.0) * rec["mass_g"] / 100.0
     return float(rec["mass_g"])
+
+
+def _hypotonic_fraction(rec):
+    """The share of a liquid's water that counts as hypotonic gut water (W): 1 below HYPO_LO_MOSM, 0 above
+    HYPO_HI_MOSM, by the effective osmolality of its sugar and salt (ethanol is not an effective osmole)."""
+    ml = max(rec.get("mass_g", 0.0), 1e-9)
+    mosm = rec.get("carb", 0.0) / SUGAR_G_PER_MOL * 1000.0 + SALT_MOSM_100G.get(rec.get("name"), 0.0) * ml / 100.0
+    osm = mosm / ml * 1000.0
+    return min(max((HYPO_HI_MOSM - osm) / (HYPO_HI_MOSM - HYPO_LO_MOSM), 0.0), 1.0)
+
+
+def _swallow(st, rec, kcal_ml):
+    """A liquid goes down: the recently swallowed volume (the oral credit), the dry mouth reset, and the
+    nutrient-liquid fast start (armed when the stomach has had none for NL_REARM_S)."""
+    mass = st.get("mass0_kg", 70.0)
+    g = st.get("oral_gain", 1.0)
+    st["sw_ml"] = st.get("sw_ml", 0.0) + rec["mass_g"]
+    frac = min(g * rec["mass_g"] / (DRY_FULL_ML_KG * mass), 1.0)
+    cut = st.get("dry_cut", 0.0)
+    st["dry_cut"] = 1.0 - (1.0 - cut) * (1.0 - frac)
+    if kcal_ml >= NUTRIENT_LIQ_KCAL_ML:
+        if st.get("nl_quiet_s", 1e9) >= NL_REARM_S:
+            st["nl_s"] = NL_BOOST_S
+        st["nl_quiet_s"] = 0.0
+
+
+def _clock_dose(kcal):
+    """The meal clock's state for `kcal` just eaten: most into the first stage, the cephalic share
+    into the depression itself."""
+    u = kcal / CLK_KCAL
+    return [(1.0 - CLK_CEPHALIC) * u, 0.0, CLK_CEPHALIC * u]
+
+
+def _eat_pre_absorptive(st, rec, kcal):
+    """What a mouthful sets in the pre-absorptive states: the meal clock (by the calories) and the food's own
+    oral term (by the grams, at the pace of a meal)."""
+    d = _clock_dose(kcal)
+    clk = st.setdefault("clk", [0.0, 0.0, 0.0])
+    for i in range(3):
+        clk[i] += d[i]
+    of = st.setdefault("oral_food", {})
+    nm = rec.get("name", "food")
+    y = of.get(nm, 0.0)
+    of[nm] = 1.0 - (1.0 - y) * math.exp(-rec["mass_g"] / (EAT_G_MIN * ORAL_FOOD_ON_S / 60.0))
+
+
+def stomach_ml(st):
+    """What the stomach holds, g read as mL."""
+    return sum((sum(it["m0"].values()) + it["water0"]) * it["rem"] for it in st["gut"])
+
+
+def gut_water_ml(st):
+    """W: the hypotonic water still in the stomach (liquid items) and the small gut."""
+    w = sum(it["water0"] * it["rem"] * it.get("hypo", 0.0) for it in st["gut"])
+    return w + st["si"].get("w_hypo", 0.0)
 
 
 def _remaining(item, tau):
@@ -317,14 +450,31 @@ def _energy_of(item):
 
 
 def _empty(st, dt):
-    """Advance the stomach by dt. Emptied matter goes to the small gut
-    (absorbable share) and the colon (the rest)."""
+    """Advance the stomach by dt; returns the energy (J) that left it. A nutrient liquid's fast start ends at a
+    fixed time, so a step that crosses it is split there (exact for any dt)."""
+    nl = st.get("nl_s", 0.0)
+    st["nl_quiet_s"] = st.get("nl_quiet_s", 1e9) + dt
+    out_J = 0.0
+    if nl > 0.0:
+        d1 = min(dt, nl)
+        out_J += _empty_part(st, d1, HUNT_LIQ_KCAL_MIN)
+        st["nl_s"] = nl - d1
+        if dt > d1:
+            out_J += _empty_part(st, dt - d1, HUNT_KCAL_MIN)
+    else:
+        out_J += _empty_part(st, dt, HUNT_KCAL_MIN)
+    return out_J
+
+
+def _empty_part(st, dt, kcal_min):
+    """The stomach for dt seconds under a pylorus cap of kcal_min. Emptied matter goes to the small gut
+    (absorbable share) and the colon (the rest). Returns the energy that left, J."""
     items = st["gut"]
     if not items:
-        return
+        return 0.0
     want = sum(_energy_of(it) * (it["rem"] - _remaining(it, it["tau"] + dt))
                for it in items)
-    cap = HUNT_KCAL_MIN * KJ_PER_KCAL * 1000.0 / 60.0 * dt            # J this step
+    cap = kcal_min * KJ_PER_KCAL * 1000.0 / 60.0 * dt                 # J this step
     speed = 1.0
     if want > cap > 0.0:                          # the pylorus is the limit
         lo, hi = 0.0, 1.0
@@ -335,10 +485,13 @@ def _empty(st, dt):
             lo, hi = (mid, hi) if got <= cap else (lo, mid)
         speed = lo
     si = st["si"]
+    left_J = 0.0
     for it in items:
-        new = _remaining(it, it["tau"] + speed * dt)
+        sp = speed if _energy_of(it) > 0.0 else 1.0       # the pylorus caps ENERGY: a glass of plain water is not held up by a meal's calories
+        new = _remaining(it, it["tau"] + sp * dt)
         frac = it["rem"] - new
-        it["tau"] += speed * dt
+        left_J += _energy_of(it) * frac
+        it["tau"] += sp * dt
         it["rem"] = new
         for m in MACROS:
             g = it["m0"][m] * frac
@@ -348,9 +501,11 @@ def _empty(st, dt):
             st["colon_J"] += g * (1.0 - d) * GE_KJ[m] * 1000.0
             st["books"]["faeces_J"] += g * (1.0 - d) * GE_KJ[m] * 1000.0
         si["water"] += it["water0"] * frac
+        si["w_hypo"] = si.get("w_hypo", 0.0) + it["water0"] * frac * it.get("hypo", 0.0)
     st["gut"] = [it for it in items if it["rem"] > 1e-12]
     for it in items:                                # dust: hand over the last crumb
         if it["rem"] <= 1e-12 and it["rem"] > 0.0:
+            left_J += _energy_of(it) * it["rem"]
             for m in MACROS:
                 g = it["m0"][m] * it["rem"]
                 si[m] = si.get(m, 0.0) + g * it["d"][m]
@@ -358,6 +513,43 @@ def _empty(st, dt):
                 st["colon_J"] += g * (1.0 - it["d"][m]) * GE_KJ[m] * 1000.0
                 st["books"]["faeces_J"] += g * (1.0 - it["d"][m]) * GE_KJ[m] * 1000.0
             si["water"] += it["water0"] * it["rem"]
+            si["w_hypo"] = si.get("w_hypo", 0.0) + it["water0"] * it["rem"] * it.get("hypo", 0.0)
+    return left_J
+
+
+def _pre_absorptive(st, dt, V0, V1, left_J):
+    """Advance the pre-absorptive states over dt by closed forms (exact for any dt, with the stomach's volume
+    and the emptying rate taken as the step's own mean): the recent swallow and the dry mouth, the food's oral
+    term, the duodenal rate, the accommodation, the meal clock."""
+    e = math.exp(-dt / ORAL_TAU_S)
+    st["sw_ml"] = st.get("sw_ml", 0.0) * e
+    st["dry_cut"] = st.get("dry_cut", 0.0) * e
+    of = st.get("oral_food")
+    if of:
+        k = math.exp(-dt / ORAL_FOOD_OFF_S)
+        for nm in list(of):
+            of[nm] *= k
+            if of[nm] < 1e-9:
+                del of[nm]
+    r_inst = left_J / KJ_PER_KCAL / 1000.0 / (dt / 60.0)
+    k = math.exp(-dt / DUO_TAU_S)
+    st["duo_kcal_min"] = r_inst + (st.get("duo_kcal_min", 0.0) - r_inst) * k
+    t = 0.5 * (_acc_target(V0) + _acc_target(V1))
+    a = st.get("acc_ml", 0.0)
+    tau = ACC_UP_TAU_S if t > a else ACC_DOWN_TAU_S
+    st["acc_ml"] = t + (a - t) * math.exp(-dt / tau)
+    c = st.get("clk")
+    if c is not None:
+        x = dt / CLK_TAU_S
+        ex = math.exp(-x)
+        s0, s1, s2 = c
+        c[0] = ex * s0
+        c[1] = ex * (s1 + x * s0)
+        c[2] = ex * (s2 + x * s1 + 0.5 * x * x * s0)
+
+
+def _acc_target(V):
+    return ACC_MAX_ML * min(V / ACC_FILL_ML, 1.0)
 
 
 def _oxidise(st, fuel, grams, out):
@@ -388,14 +580,25 @@ def _oxidise(st, fuel, grams, out):
     return heat
 
 
-def _absorb(st, dt, out):
-    """First-order absorption from the small gut; the TEF share burns at once."""
+def _left(g, pre, dt, half_s):
+    """What stays in the small gut after dt of first-order absorption: `pre` was there at the start and `g - pre` came in
+    during the step, spread evenly over it (E42: with half times of 4.5 and 13.5 min a 300 s fold step must not absorb the
+    inflow of its last second for the whole step; exact for a constant inflow, and the old form for dt -> 0)."""
+    x = math.log(2.0) * dt / half_s
+    e = math.exp(-x)
+    return pre * e + (g - pre) * (-math.expm1(-x) / x)
+
+
+def _absorb(st, dt, out, pre=None):
+    """First-order absorption from the small gut; the TEF share burns at once. `pre` is the small gut's content before
+    the stomach emptied into it over this step (None: all of it was there)."""
     si = st["si"]
+    pre = pre or {}
     for m in MACROS:
         g = si.get(m, 0.0)
         if g <= 0.0:
             continue
-        a = g * (1.0 - 2.0 ** (-dt / (ABS_T_HALF_MIN[m] * 60.0)))
+        a = g - _left(g, pre.get(m, g), dt, ABS_T_HALF_MIN[m] * 60.0)
         si[m] = g - a
         burn = a * TEF[m]
         fuel = {"carb": "carb", "fibre": "carb", "protein": "protein",
@@ -416,9 +619,13 @@ def _absorb(st, dt, out):
             st["etoh_g"] += keep
     w = si["water"]
     if w > 0.0:
-        a = w * (1.0 - 2.0 ** (-dt / (WATER_T_HALF_MIN * 60.0)))
+        half = WATER_T_HALF_MIN * 60.0
+        a = w - _left(w, pre.get("water", w), dt, half)
         si["water"] = w - a
         st["water_ml"] += a
+        wh = si.get("w_hypo", 0.0)
+        if wh > 0.0:
+            si["w_hypo"] = _left(wh, pre.get("w_hypo", wh), dt, half)
 
 
 def _store_carb(st, g, out):
@@ -595,8 +802,11 @@ def step(st, dt, demand_W, mass_kg=None, pmax_w=None, water_loss_ml=0.0):
     mass_kg = st["mass0_kg"] if mass_kg is None else mass_kg
     out = {"delivered_J": 0.0, "tef_J": 0.0, "heat_J": 0.0, "o2_L": 0.0, "co2_L": 0.0,
            "co2_g": 0.0, "o2_g": 0.0, "h2o_ml": 0.0, "unmet_J": 0.0}
-    _empty(st, dt)
-    _absorb(st, dt, out)
+    V0 = stomach_ml(st)
+    pre = dict(st["si"])
+    left_J = _empty(st, dt)
+    _pre_absorptive(st, dt, V0, stomach_ml(st), left_J)
+    _absorb(st, dt, out, pre)
     _burn(st, max(demand_W, 0.0) * dt, dt, mass_kg, out, pmax_w)
     st["water_ml"] -= water_loss_ml
     _kidneys(st, dt)
@@ -678,26 +888,73 @@ def deficit_tbw_pct(st):
     return deficit_ml(st) / st["water0_ml"] * 100.0
 
 
+def _S(x_pct):
+    """The thirst a deficit of x percent of body mass makes: 0 at 0.5 percent, 1 at 4.6 (E42)."""
+    return min(max((x_pct - THIRST_ON_PCT) / (THIRST_FULL_PCT - THIRST_ON_PCT), 0.0), 1.0)
+
+
+def oral_credit_ml(st, mass_kg=None):
+    """O: the oropharyngeal credit as a water volume (mL), concave in the recently swallowed volume (1 mL/kg gives
+    about 40 percent of the effect of 15 mL/kg), scaled by the person's `oral_gain`."""
+    mass_kg = st["mass0_kg"] if mass_kg is None else mass_kg
+    v = st.get("sw_ml", 0.0) / mass_kg
+    return st.get("oral_gain", 1.0) * ORAL_MAX_ML_KG * mass_kg * min(v / ORAL_REF_ML_KG, 1.0) ** ORAL_POW
+
+
 def thirst(st, mass_kg=None):
-    return min(max((deficit_pct(st, mass_kg) - 0.5) / 2.0, 0.0), 1.0)
+    """felt = clip(S(D_eff) + a M, 0, 1); D_eff = D_true - max(O, W) (see the E42 block above for each term).
+    NOT monotone in time after a drink: it falls at once, and rises again as the oral credit fades unless the
+    gut has confirmed it."""
+    mass_kg = st["mass0_kg"] if mass_kg is None else mass_kg
+    d_true = deficit_ml(st)
+    d_eff = max(d_true - max(oral_credit_ml(st, mass_kg), gut_water_ml(st)), 0.0)
+    m = _S(d_true / (mass_kg * 1000.0) * 100.0) * (1.0 - st.get("dry_cut", 0.0))
+    s = _S(d_eff / (mass_kg * 1000.0) * 100.0)
+    return min(max(s + DRY_MOUTH_A * m, 0.0), 1.0)
+
+
+def clock_depression(st):
+    """d: the meal clock's depression (1 = the clock's hunger is all gone), 0 for a body with no clock."""
+    c = st.get("clk")
+    return c[2] if c else 0.0
+
+
+def gastric_fill(st):
+    """G: the stomach's fullness, 0 below GASTRIC_FREE_ML over the accommodation, 1 at full, up to 1.3 (discomfort above 1)."""
+    return min(max((stomach_ml(st) - st.get("acc_ml", 0.0) - GASTRIC_FREE_ML) / GASTRIC_SPAN_ML, 0.0), GASTRIC_G_MAX)
+
+
+def oral_food(st, name=None):
+    """The mouth's term for a food (by name), or for all the foods together (capped at 1) when no name is given."""
+    of = st.get("oral_food", {})
+    return min(of.get(name, 0.0), 1.0) if name is not None else min(sum(of.values()), 1.0)
+
+
+def satiety_pre(st):
+    """S_pre: the pre-absorptive satiety, 0..1: the stomach's fill, the mouth, the duodenal rate."""
+    d = min(st.get("duo_kcal_min", 0.0) / DUO_KCAL_MIN_FULL, 1.0)
+    return min(S_PRE_W[0] * gastric_fill(st) + S_PRE_W[1] * oral_food(st) + S_PRE_W[2] * d, 1.0)
 
 
 def hunger(st):
-    """0..1 from the glycogen share, the circulating glucose and the time
-    since the gut was last busy (all numbers (u))."""
+    """felt = clip(H_post - 0.8 S_pre, 0, 1). H_post, 0..: the glycogen share, the circulating glucose, and the
+    ghrelin-like meal clock (E42; it replaced the idle term whose clock any bite reset, all numbers (u))."""
     share = st["liver_g"] / max(st["liver_cap_g"], 1e-9) if "liver_g" in st else st["glyc_g"] / max(st["glyc_cap_g"], 1e-9)
     low = min(max((0.8 - share) / 0.7, 0.0), 1.0)           # the LIVER's glycogen is what the blood sugar (and the gut-brain) reads
     # BLOOD glucose, not the raw tank: a resting body's tank empties in about 85 min (the liver pays
     # 0.05 g/min against about 0.11 g/min of resting carbohydrate demand) while the blood is held (reply 16).
     glu = min(max((GLUC_MM_FED - plasma_glucose_mM(st)) / GLUC_MM_FED, 0.0), 1.0)
-    idle = min(st["t_empty_s"] / (5.0 * 3600.0), 1.0)
-    return min(max(0.55 * low + 0.25 * glu + 0.2 * idle * low + 0.1 * idle, 0.0), 1.0)
+    clock = CLK_HUNGER * (1.0 - min(clock_depression(st), 1.0)) if "clk" in st else 0.1 * min(st["t_empty_s"] / (5.0 * 3600.0), 1.0)
+    h_post = 0.55 * low + 0.25 * glu + clock
+    return min(max(h_post - S_PRE_GAIN * satiety_pre(st), 0.0), 1.0)
 
 
 def signals(st, mass_kg=None):
     return {"thirst": thirst(st, mass_kg), "hunger": hunger(st),
             "bladder": min(st["bladder_ml"] / BLADDER_COMFORT_ML, 1.5),
-            "glyc_share": st["glyc_g"] / max(st["glyc_cap_g"], 1e-9)}
+            "glyc_share": st["glyc_g"] / max(st["glyc_cap_g"], 1e-9),
+            # E42: aversive information, never a gate: the stomach past its comfortable fill (G 1 to 1.3 over 0 to 1)
+            "discomfort": min(max(gastric_fill(st) - 1.0, 0.0) / (GASTRIC_G_MAX - 1.0), 1.0)}
 
 
 def void_bladder(st):

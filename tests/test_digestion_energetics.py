@@ -93,9 +93,13 @@ def test_TEF_is_paid_once_not_twice():
     assert 0.06 < tef_heat / sp["ME"] < 0.14
 
 
-# The spec band is 10-20 min for every liquid. Calorie density slows emptying a little (Calbet and
-# MacLean 1997, u): th = 15 min x (1 + 0.4 x kcal per ml). Milk (0.64 kcal/ml) comes out inside the band.
-@pytest.mark.parametrize("name,lo,hi", [("water", 10, 20), ("juice", 10, 20), ("milk", 10, 20)])
+# The spec band was 10-20 min for every liquid. Calorie density slows emptying a little (Calbet and
+# MacLean 1997, u): th = 13 min x (1 + 0.4 x kcal per ml). E42 (library 2026-12-10): the old spec windows are
+# RETIRED; the pylorus cap is now 2.75 kcal/min (8 kcal/min only for the first 12 min of a NUTRIENT liquid), so a
+# glass of milk (300 g, 204 kcal) is no longer free of the cap: half its water leaves at 20.5 min (the card's
+# nutrient-liquid numbers), a little over the old band. Water and juice (0.44 kcal/ml, under the fast-start cap
+# of 8) stay in the band.
+@pytest.mark.parametrize("name,lo,hi", [("water", 10, 20), ("juice", 10, 20), ("milk", 10, 25)])
 def test_u_liquids_leave_the_stomach_in_10_to_20_minutes(name, lo, hi):
     st = D.new_stores(70.0, 0.2)
     D.ingest(st, D.food(name, 300.0))
@@ -108,7 +112,11 @@ def test_u_liquids_leave_the_stomach_in_10_to_20_minutes(name, lo, hi):
     assert lo <= t <= hi, t
 
 
-def test_u_a_700_kcal_meal_has_a_gastric_half_time_of_80_to_130_minutes():
+# E42 (library 2026-12-10): the old 80-130 min window is RETIRED with the old spec windows. The pylorus delivers about 2.75
+# kcal/min (Hunt and Stubbs; Calbet and MacLean), so half of a 700 kcal meal (350 kcal) takes about 127 min of delivery
+# plus the start of the emptying; the card's measured 542 kcal of bread is 132 +- 8 min, and a 700 kcal mixed meal comes
+# out at 151 min.
+def test_u_a_700_kcal_meal_has_a_gastric_half_time_of_120_to_170_minutes():
     st = D.new_stores(70.0, 0.2)
     D.ingest(st, _meal(700.0))
     k0 = D.stomach_kcal(st)
@@ -117,10 +125,12 @@ def test_u_a_700_kcal_meal_has_a_gastric_half_time_of_80_to_130_minutes():
     while D.stomach_kcal(st) > 0.5 * k0:
         D.step(st, 60.0, 90.0)
         t += 1
-    assert 80 <= t <= 130, t
+    assert 120 <= t <= 170, t
 
 
-def test_codeonly_the_pylorus_cap_binds_only_for_a_feast():
+# E42: the cap is 2.75 kcal/min, so it binds for a meal of about 500 kcal and over (a 300 kcal meal peaks at 2.3); it
+# used to be 7 and bound only for a feast.
+def test_codeonly_the_pylorus_cap_binds_for_a_big_meal_not_a_snack():
     def t_half(kcal):
         st = D.new_stores(70.0, 0.2)
         D.ingest(st, _meal(kcal))
@@ -129,7 +139,8 @@ def test_codeonly_the_pylorus_cap_binds_only_for_a_feast():
             D.step(st, 60.0, 90.0)
             t += 1
         return t
-    assert t_half(700.0) < 130
+    assert t_half(300.0) < 100                      # a snack is not capped
+    assert t_half(700.0) < 170
     assert t_half(3000.0) > t_half(700.0) * 1.4     # the cap slows a feast
 
 
@@ -274,8 +285,12 @@ def test_thirst_and_dehydration_signals():
     st = D.new_stores(70.0, 0.2)
     assert D.thirst(st) == 0.0
     st["water_ml"] -= 0.025 * 70000.0
-    assert D.thirst(st) == pytest.approx(1.0)
+    # E42 (library 2026-12-10): S saturates near 4.6 percent, not 2.5 (the human anchor is VAS 7.6 of 10 at a 2.9
+    # percent deficit): S(2.5) = 2.0 / 4.1 = 0.488, and the dry mouth (a = 0.3, never swallowed) adds 0.3 of it.
+    assert D.thirst(st) == pytest.approx(1.3 * 2.0 / 4.1)
     assert D.deficit_pct(st) == pytest.approx(2.5)
+    st["water_ml"] -= 0.025 * 70000.0
+    assert D.thirst(st) == pytest.approx(1.0)
 
 
 def test_snapshot_and_determinism():
@@ -293,9 +308,10 @@ def test_snapshot_and_determinism():
 
 
 def test_dt_independence_of_the_gut_when_the_cap_is_slack():
+    # E42: the cap is 2.75 kcal/min now, so a 500 kcal meal binds it; a 300 kcal meal (peak 2.3 kcal/min) does not.
     def run(dt):
         st = D.new_stores(70.0, 0.2)
-        D.ingest(st, _meal(500.0))
+        D.ingest(st, _meal(300.0))
         _run(st, 2.0, 0.0, dt=dt)
         return D.stomach_kcal(st), st["si"].get("carb", 0.0) + st["glyc_g"]
     a, b = run(10.0), run(120.0)

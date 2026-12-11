@@ -16,16 +16,24 @@ This module imports `src.mind` (never the other way). `Household` is a `src.mind
                               the destination are NOT in this slice (they read per-room and per-person state the link does not give yet). Learning is
                               off: the matrices change only by `load` of a carried blob.
 
+LEARNING (MVP-1 slice 5, PASS_RULE_MVP1_addendum2_2026-12-10.txt section 7): `Household(learn=True, clock=...)` closes each body's step at its NEXT
+decision with the B3U update rules for what this module reads (lab/mindL/mind.py `Mind.learn` with traces off): the reward is the drop of the drive
+between the two need vectors (no per-act reward exists anywhere), the world model's delta rule on the pick's row, the TD error, the critic and the
+actor (tables W and U); `night_end` replays the day's steps with the largest |delta| (Mind.replay); `Learner.watch` is the watch update with
+watch_icpt (z is the intercept only). Not updated, because nothing here reads them: valence, habit, episodic, curiosity, partner models, concerns.
+
 Zero model calls: nothing here imports a model library; `model_calls` stays 0 and a test checks it. Every pick is appended to `log` as a typed delta
 (a plain dict with kind "pick").
 """
 from __future__ import annotations
 
+import random
 import zlib
 
 import numpy as np
 
 from lab.mindL import reader
+from lab.mindL.drives2 import IE, IT, watch_weight
 from lab.mindL.mind import Mind
 from src.mind.api import Decision
 from src.mind.choosers import seed_of
@@ -37,6 +45,11 @@ B3U_CFG = dict(f1=True, f2=True, f3=True, f4=True, f5=True, f3_keep=True, f3_neg
 ADULT = dict(drives2="SCBDW", d2={"dial": True}, watch_age=True, taste=True, concerns=False)
 THRESHOLD = 0.6            # the catalog's "above" for hunger and thirst (src/mind/data/verbs.yaml)
 FEELS = {"hungry": "energy", "thirsty": "thirst"}
+TURN_S = 86400.0 / 300.0     # the inn's turn (lab/world2: 300 turns a day): the unit of dt in the TD error
+TICK_S = 0.025               # the voxel engine's tick (src/voxel/materials.TICK_S)
+WATCH_WINDOW_TURNS = 40      # mind.py _watch: a watched act counts only if the last reading of the other is at most 40 turns old
+SIGN_NOISE = 0.12            # lab/world2/world.py SIGN_NOISE: sd of a reading of another's signs (acuity 1, expressiveness 1)
+ADULT_AGE = 30.0             # the room's bodies are adults (the age the inn's adult learner watches at)
 
 
 def use_family_cast():
@@ -79,6 +92,7 @@ class Learner:
             self.carried_from = self.load_blob(blob)
         self.D = self.mind.D
         self.unknown, self.unmapped, self.coarse = {}, {}, 0
+        self.step, self._enc, self.sign0, self.learned, self.watched_n = None, None, {}, 0, 0
 
     def load_blob(self, blob):
         """Load a carried blob (lab Mind.dump, e.g. B3U's concerns="cn2" childhood) into THIS body. Mind.load asserts the blob's person name and kind are
@@ -137,6 +151,7 @@ class Learner:
             rows.append(r)
             pos.append(i)
         menu = reader.encode(rows, need, extra=int(self.mind.use_dest)) if rows else None
+        self._enc = (rows, menu, pos)
         return rows, menu, pos, need
 
     def terms(self, seen):
@@ -160,13 +175,108 @@ class Learner:
         p = np.exp(z)
         return T, p / p.sum(), need
 
+    # ------------------------------------------------------------ learning (slice 5)
+    def state_vec(self, need):
+        """The critic's state: bias, the needs, their weighted errors (drives2.Drives2.state); the inn's room, crowd, danger, wealth, clock and felt-depletion
+        channels are 0 in the room (no such quantity is read)."""
+        D, nd = self.D, self.D.ND
+        s = np.zeros(D.SDIM)
+        s[0] = 1.0
+        s[1:1 + nd] = need
+        s[1 + nd:1 + 2 * nd] = D.errors(self.kind, need)
+        return s
+
+    def open_step(self, p, i, need, t):
+        """Remember the pick just made from `probs` (which ran `encode` on this seen): typed menu position `i`, probabilities `p` over the whole menu, the
+        needs and the time `t` (seconds). An unmapped pick has no row in the lab menu: a = None (the critic still learns, the world model and actor cannot)."""
+        rows, menu, pos = self._enc
+        a = pos.index(i) if i in pos else None
+        pi = np.asarray(p, float)[pos] if rows else np.zeros(0)
+        E = float(self.D.D(self.kind, need))
+        self.step = dict(menu=menu, a=a, pi=pi, need=np.array(need, float), E=E, s=self.state_vec(need), t=float(t),
+                         act=reader.key(rows[a]) if a is not None else None)
+        self.mind.decisions += 1
+
+    def close_step(self, need1, t1, terminal=False):
+        """Close the open step against the needs now (Mind.learn, traces off). Returns a typed delta (dict) or None when no step is open."""
+        st = self.step
+        if st is None:
+            return None
+        m, D = self.mind, self.D
+        r = D.reward(st["E"], float(D.D(self.kind, need1)))            # the drop of the drive: the only reward
+        s1 = self.state_vec(need1)
+        dt = max(1, int(round((t1 - st["t"]) / TURN_S)))
+        err = None
+        if st["a"] is not None:
+            err = m.wm.update(st["menu"].v[st["a"]], st["menu"].Z[st["a"]], np.asarray(need1, float) - st["need"])
+        delta = m.ac.delta(r, st["s"], s1, dt, terminal)
+        m.ac.critic_update(st["s"], delta)
+        if st["a"] is not None:
+            m.ac.actor_update(st["menu"], st["a"], st["pi"], delta)
+            m.ep.tonight.append((st["menu"], st["a"], st["pi"], st["s"], s1, r, dt, terminal, "room", st["act"]))
+        self.step = None
+        self.learned += 1
+        return dict(kind="learn", who=self.name, r=float(r), delta=float(delta), dt=dt, terminal=bool(terminal), mapped=st["a"] is not None,
+                    wm_err=None if err is None else float(err))
+
+    def night_end(self):
+        """The day's replay (Mind.replay, the inn's night): the largest |delta| steps again at replay_scale. The open step stays open."""
+        m = self.mind
+        if "E" in m.mods and m.ep.tonight:
+            m.replay()
+        m.ep.tonight = []
+
+    def watch(self, verb, s0, s1, age=ADULT_AGE):
+        """The watch update of Mind._learn_watched with watch_icpt: another's act `verb` and the change in its signs (dicts with hunger, thirst and
+        optionally hurt and fear) teach the world model at weight watch_weight(age), on the intercept only. Returns True if it wrote."""
+        m, c = self.mind, self.mind.cfg
+        if verb not in reader.VI:
+            return False
+        nd = self.D.ND
+        dv, mask = np.zeros(nd), np.zeros(nd)
+        for d, key in ((IE, "hunger"), (IT, "thirst")):
+            if key in s0 and key in s1:
+                dv[d], mask[d] = s1[key] - s0[key], 1.0
+        sf0, sf1 = max(s0.get("hurt", 0.0), s0.get("fear", 0.0)), max(s1.get("hurt", 0.0), s1.get("fear", 0.0))
+        dv[1], mask[1] = sf1 - sf0, 1.0
+        wt = c["w_obs"] if not c["watch_age"] else watch_weight(age)
+        if wt <= 0.0:
+            return False
+        z = np.zeros(self.mind.zdim)
+        z[0] = 1.0                                                    # watch_icpt: the intercept only
+        m.wm.update(reader.VI[verb], z, dv, scale=min(1.0, wt), mask=mask)
+        m.watched += 1
+        self.watched_n += 1
+        return True
+
+    def observe_others(self, now, acts, t):
+        """Mind._watch: `now` {other: signs read now}; `acts` {other: [verbs done by it since my last decision]}. An other whose act is the only one in the
+        interval and whose signs I read last time (at most WATCH_WINDOW_TURNS ago) is learned from; then every reading is kept."""
+        for X, vs in acts.items():
+            if len(vs) == 1 and X in now and X in self.sign0:
+                t0, s0 = self.sign0[X]
+                if t - t0 <= WATCH_WINDOW_TURNS * TURN_S:
+                    self.watch(vs[0], s0, now[X])
+        self.sign0.update({X: (t, sg) for X, sg in now.items()})
+
+
+def reading(seed, tick, observer, target, state):
+    """A body's reading of another's signs (lab/world2 perceived_need: noise sd SIGN_NOISE, clipped to 0..1; expressiveness and acuity 1). The noise is a
+    function of (seed, tick, observer, target), so a reading repeats."""
+    r = random.Random(f"sign/{seed}/{tick}/{observer}/{target}")
+    return {k: min(1.0, max(0.0, v + r.gauss(0.0, SIGN_NOISE))) for k, v in state.items()}
+
 
 class Household:
     """A `TypedChooser`: one `Learner` per body, made on its first request. `blobs`: {who: bytes} carried (Mind.dump). Learning is off."""
     name = "learner"
 
-    def __init__(self, seed=0, kinds=None, blobs=None, **cfg):
+    def __init__(self, seed=0, kinds=None, blobs=None, learn=False, clock=None, observer=None, **cfg):
+        """`learn`: close each body's step at its next decision (slice 5). `clock()`: the engine's tick now (required with learn). `observer(who)`: optional,
+        returns ({other: signs now}, {other: [verbs of the acts of others since who's last call]}) for the watch update."""
         self.seed, self.kinds, self.blobs, self.cfg = seed, dict(kinds or {}), dict(blobs or {}), cfg
+        self.learn, self.clock, self.observer = bool(learn), clock, observer
+        assert not learn or clock is not None, "learning needs the clock"
         self.agents, self.log, self.model_calls = {}, [], 0
 
     def agent(self, who):
@@ -176,17 +286,50 @@ class Household:
 
     def decide(self, req, seen):
         a = self.agent(req.who)
+        t = self.clock() * TICK_S if self.learn else None
+        if self.learn:                      # the step that ends here is learned from BEFORE this pick is scored (Agent.decide: learn, then pick)
+            c0 = a.coarse
+            need0 = a.needs(seen)
+            a.coarse = c0
+            if self.observer is not None:
+                now, acts = self.observer(req.who)
+                a.observe_others(now, acts, t)
+            d = a.close_step(need0, t)
+            if d is not None:
+                d["t"] = int(self.clock())
+                self.log.append(d)
         T, p, need = a.probs(seen)
         p = tuple(float(x) for x in p)
         rng = np.random.default_rng(seed_of(self.seed, req.who, req.id))
         i = int(rng.choice(len(p), p=np.asarray(p)))
         o = seen.menu.options[i]
+        if self.learn:
+            a.open_step(p, i, need, t)
         self.log.append(dict(kind="pick", request=req.id, who=req.who, key=o.key, pick=i, p=p[i],
                              terms={k: [round(float(x), 9) for x in v] for k, v in T.items()}, need=[round(float(x), 9) for x in need]))
         return Decision(req.id, i, self.name, p)
 
     def average(self, req):
         return None
+
+    def finish(self, who, body=None, terminal=True):
+        """A body that is dead: close its open step against its last body numbers `body` (Seen.body pairs; none: the needs it had at the pick, reward 0),
+        terminal."""
+        a = self.agents.get(who)
+        if a is None or a.step is None:
+            return None
+        from src.mind.api import SelfState
+        need = a.step["need"] if not body else a.needs(Seen(None, SelfState(who), tuple(body)))
+        d = a.close_step(need, self.clock() * TICK_S, terminal)
+        if d is not None:
+            d["t"] = int(self.clock())
+            self.log.append(d)
+        return d
+
+    def night_end(self):
+        """The end of a room-day: every body's replay."""
+        for a in self.agents.values():
+            a.night_end()
 
     def save(self):
         return {who: a.mind.dump() for who, a in self.agents.items()}
