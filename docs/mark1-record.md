@@ -1070,3 +1070,65 @@ Source: references/mark_1_reply_17.md, answering docs/review-context-8.md (8e2de
 6. Chase and fix the first post-meal probe failure now.
 
 **Next (reply 17 section 3):** the library cards E42, then E42 lands; Q6 and the three fold cuts; a full room-day re-benchmark (target 10-15 wall minutes; trim the room only if over 20); MVP-1 Addendum 2 (10 seeds x 3 arms x 6 room-days, no voxel childhood, T-GAIN days 1-3, T-DEAD and T-WASTE days 1-6), the seed-10 power smoke check, and MVP-1 in 4 parallel seeds. After MVP-1: the dynamic E and gas per-writer check, the magic ports, slice M1.
+
+
+## 24. Reviewer reply 18: audit of packet 9, three catches, answers, measured profile, next TODOs (2026-12-11)
+
+Source: references/mark_1_reply_18.md, answering docs/review-context-9.md (c713caa). E43 (both energy faults), E42 and the runner's 21 tests are verified clean; E44 is confirmed at mechlaw.py lines 837-844 and 1039-1041.
+
+**The catches, and the main session's check.**
+1. **The menu question was misstated (CONFIRMED; our error).** Of the rows packet 9 called unmapped, strike, flee_to and open ARE lab verbs ("strike", "flee to", "open" are in world2's DUR, so in reader.VI). Only kick_in, shout_fire and close_door are unmapped. Our own check output says so (day_01.json weights.unmapped: kick_in 6-8, shout_fire 9, close_door 1). The build lane's report claimed otherwise, and packet 9 and build map N27 repeated it without checking that file.
+   - **A trap in option (a) (CONFIRMED).** In seam_adapter.open_step, an unmapped pick gets a = None, so close_step skips both wm.update and actor_update. An unmapped verb's logit stays 0 forever, and no reward could teach the learner to drop it.
+   - **Why the mapped acts were picked so often (CONFIRMED in part).** mindlink.BODY_SIGNALS is ("hunger", "thirst") only. B3U's drives include safety and rest (world2 DRIVES: energy, safety, company, standing, wealth, rest, curiosity). In the inn, strike, flee and open moved safety and rest, so with those channels pinned at 0 in the room, their scores sit near wait's. The reply's per-blob numbers (counts 96.8, 44.7 and 3.3; scores within 0.02 of wait at tau 0.086-0.102) were not re-measured here.
+2. **What made the active turns.** The cascade was this: each strike or kick interrupts the other waiting bodies through sounds and percepts, and they make another non-wait pick. Opening the door does not stop folding (measured by the reviewer). One brief walk costs PROBE_BACKOFF = 600 fine ticks before folding resumes, which gives the 643-923-tick half-active turns.
+3. **Watch-update wording (CONFIRMED).** Mind._watch (mind.py lines 501-502) fires per other body whose act count in the interval is exactly 1. The adapter matches it; only Addendum 2's prose was loose.
+
+**Answers, adopted as decisions.**
+1. Run the seed-10 power smoke check with the per-writer E audit on. The general dynamic E and gas check stays right after MVP-1.
+2. **The menu: a clean option (a), with identical menus in all arms, no per-verb costs and no B3U childhood re-run.**
+   - **Body channels:** expose the voxel body's harm as safety and its exertion as rest in Seen.body, beside hunger and thirst, with the reward unchanged (the drop of the drive).
+   - **Unmapped verbs:** give each unmapped verb a learnable scalar actor weight (starting at 0, the same TD actor rule, included in pi).
+   - **Addendum 3:** both are written down in it before the run.
+   - MAIN-SESSION NUANCES:
+     - The body's harm exists as wounds and harm boxes (physiology.py), and exertion as the met level in the body-heat record (bodyworld.py: h["met"]). There is no ready 0-1 "safety" or "rest" number. Addendum 3 must fix how each maps onto the inn's scale before the run, with the mapping stated and not tuned on room outcomes. Otherwise the transfer test also measures our scaling.
+     - The rules arm's use of the two new channels is fixed in Addendum 3 too.
+     - One scalar per unmapped verb, not one shared by all.
+3. **Throughput.**
+   - **First:** find what keeps active turns at 12,000 ticks (the strike and kick cascade, any stuck-walk or seal blocker), and take the measured exact cuts.
+   - **Then:** the room trim to 3.2 x 3.2 x 2.2 m with 2-cell walls NOW (a quiet room-day is about 25 minutes, past reply 17's 20-minute trigger).
+   - **Then:** re-benchmark one full room-day on seed 10 before the 10-seed run.
+   - **The reviewer's profile (section 4 of the reply):**
+     - the trim gives 1.7-2.2x (255,680 against 460,032 cells);
+     - the 42-tick re-probe is about half of a quiet turn;
+     - dyn_face_g and dyn_eval are called about 410 times per turn;
+     - _hot_make runs 4 times a tick, because lazylaws._hot drops the record inside any law that can write;
+     - _burning_scan runs 175 times per 100 ticks with no fire;
+     - _law_o2 scans the whole field twice a tick;
+     - the projection is 4-7 wall-hours for 180 room-days.
+   - MAIN-SESSION NUANCES:
+     - **Conduction is already windowed:** _law_conduct runs on _hot_window() (sim.py line 383), not on all 460k cells. Its cost is that the window spreads over most of the warm room (packet 8 section 3), so the "window it to the hot box" win will be small. The trim and the faster face kernel are the real levers there.
+     - **The re-probe is real fine ticks:** skipping or shortening it must be shown exact (twin-verified or bit-identical), because those 42 ticks advance the world.
+     - **A Numba kernel is accepted only bit-identical** (no fastmath).
+     - **An epoch-keyed _hot** keeps the existing audit check against _hot_make.
+4. The watch update is per other body that acted exactly once; the adapter stays, and Addendum 3 fixes the wording.
+5. **A body that leaves.**
+   - **LEFT** is a third outcome in mvp1_run.py and Addendum 3. It is printed beside LOST, never counted as a 6-day survivor, and the time after the exit is excluded from T-WASTE and X.
+   - **The door is barred from the outside** (no key inside). open and kick_in stay on the menu.
+   - MAIN-SESSION NOTE: the engine has physical bars and bolts (mechlaw: "Barred is a bar ..."), so this is room data, not a gate. A kick may still break a bar if the physics allows.
+6. **The felt level.**
+   - Do NOT start bodies half-dehydrated.
+   - Ask the research library for one card on measured voluntary drinking and meal onset (the reply expects about 0.15-0.25 felt thirst at a 0.8-1.0 percent deficit, and 0.25-0.35 hunger).
+   - Set the catalog's (u) 0.6 from it, or let rules ramp continuously above the onset, so rules is an honest baseline.
+7. **E44:**
+   - one depositor, _book_blow;
+   - _start_swing deposits nothing and returns the blocker cells;
+   - the leaf's energy lands once: on the blockers when a blocker stops it, on the hinge and frame at a stop or latch;
+   - a test that a blocked kick closes to 1e-6 J.
+
+**Next (reply 18 section 3):**
+1. E44.
+2. The exact cuts and the room trim, and a check of PROBE_BACKOFF.
+3. The library card on drinking and meal onset, then the catalog's level.
+4. Body channels and unmapped scalars in the adapter, the barred door, LEFT, the trim and Addendum 3.
+5. One full room-day on seed 10, then the audited seed-10 smoke check, then MVP-1 (10 seeds x 3 arms x 6 room-days, 4 parallel).
+6. After MVP-1: the dynamic E and gas check, the magic ports, M1.
