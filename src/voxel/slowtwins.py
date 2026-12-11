@@ -344,6 +344,36 @@ def idle_wait(w, p):
     return True, ""
 
 
+# THE EYES HAVE SETTLED (w16/nethold, Q6). What a body believes of another body's place is what its eyes last found,
+# and the gaze takes one sweep (8 steps of `scan_every` ticks, then a look) to come round to a body that has moved
+# since: a belief right after a walk is not yet the belief the quiet room will hold, and the first probe of the
+# fold, which compares the state at the start of its period with the end, found `minds[i].bel` changed (the belief of
+# a body that had walked off, refreshed at the sweep) and was run again. That is real perception, not noise, and the
+# probe was right to fail; the fault was asking before the eyes had had their sweep. So an awake idle body is not
+# carried until one sweep has gone by since any body last moved (the movement events of the log), and the probe
+# that follows starts from beliefs that have converged. A gate only ever keeps the world ticking longer, which is
+# the definition, so it cannot make a fold wrong.
+MOVE_VERBS = frozenset({"steps", "falls", "lands"})
+
+
+def eyes_span_ticks():
+    """Ticks of one full gaze sweep and the look that follows its last step."""
+    from .policy import GAZE_SWEEP, WILL
+    return len(GAZE_SWEEP) * int(WILL["scan_every"]) + int(WILL["look_every"])
+
+
+def eyes_settled(w):
+    """(ok, why not): has the gaze had a whole sweep since a body last moved (a movement event within
+    `eyes_span_ticks`)? Read only."""
+    lo = int(w.tick) - eyes_span_ticks()
+    for ev in reversed(w.events.rows):
+        if ev.tick < lo:
+            break
+        if ev.verb in MOVE_VERBS:
+            return False, "a body moved %d ticks ago" % (int(w.tick) - ev.tick)
+    return True, ""
+
+
 class AttendTwin(Twin):
     """The bookkeeping an idle awake body's tick laws write every tick (will.py): the gaze sweep (`gaze_i`,
     `gaze`), the trail, and the decision stamp. EXACT: the counters are the tick laws' own arithmetic

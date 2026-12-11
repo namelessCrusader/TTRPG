@@ -27,10 +27,10 @@ from src.voxel.scenes_slow import scene_inn_body
 PERIOD = Q.period()
 
 
-def _awake_room(settle=120, link=True, n=1):
+def _awake_room(settle=120, link=True, n=1, dims=(24, 20, 32)):
     """The slow-time inn room of tests/test_c10_tier1.py with `n` bodies that are AWAKE and a mind linked to them
     (the Rules chooser: 0 model calls), after `settle` ticks: each one's first job is a wait."""
-    w, ps = scene_inn_body(nx=24, ny=20, nz=32, wall=3, n_sleepers=n, settle=0)
+    w, ps = scene_inn_body(nx=dims[0], ny=dims[1], nz=dims[2], wall=3, n_sleepers=n, settle=0)
     p = ps[0]
     for q in ps:
         q["asleep"] = False
@@ -57,7 +57,23 @@ def test_F_the_waiting_grain_is_one_named_constant_of_300_seconds():
     job = p["job"]
     assert job.option.verb == "wait" and job.status == "running"
     assert job.option.duration == mindlink.WAIT_GRAIN_TICKS
-    assert _wait_ends(p) - job.started == mindlink.WAIT_GRAIN_TICKS
+    # (wave 16, reply 17 cut a: a quiet wait ends on the next tick of the shared grid, so the bodies wake together)
+    assert _wait_ends(p) == (job.started // mindlink.WAIT_GRAIN_TICKS + 1) * mindlink.WAIT_GRAIN_TICKS
+    assert 0 < _wait_ends(p) - job.started <= mindlink.WAIT_GRAIN_TICKS
+
+
+def test_F_the_wake_grid_is_a_whole_number_of_probe_periods():
+    assert mindlink.WAIT_GRAIN_TICKS % PERIOD == 0
+
+
+def test_F_quiet_waits_of_a_room_end_on_one_tick_whatever_the_phase_they_began_in():
+    w, p = _awake_room(settle=80, n=3, dims=(24, 40, 32))
+    ends = {_wait_ends(q) for q in w.persons if q.get("job") is not None}
+    assert ends == {mindlink.WAIT_GRAIN_TICKS}, ends
+    ST.advance(w, mindlink.WAIT_GRAIN_TICKS - w.tick + 3, approx=True, sched=w.slow,
+               max_fine_ticks=mindlink.WAIT_GRAIN_TICKS)
+    ends = {_wait_ends(q) for q in w.persons if q.get("job") is not None and q["job"].status == "running"}
+    assert ends == {2 * mindlink.WAIT_GRAIN_TICKS}, ends
 
 
 def test_F_the_grain_is_about_one_turn_of_the_inn_the_weights_were_learned_in():
@@ -536,16 +552,19 @@ def test_F_the_short_replay_runs_a_fraction_of_the_ticks_and_falls_back_when_it_
 
 
 def test_P_the_kept_net_structure_is_the_net_a_rebuild_makes():
-    """slownet keeps the components, the layers and the node numbering of the last build and returns them only for
-    equal inputs: a net built from the kept structure is the net built without it, array by array."""
+    """slownet keeps, per world, the structure of the last net (components, layers, node numbering, faces, dynamic
+    faces, clusters) under a key of what it is a function of, and serves it only under an equal key: a net built from
+    the kept structure is the net built without it, array by array. (w16/nethold: the record moved from a module-level
+    copy-and-compare of the inputs to this per-world record; tests/test_slownet_kept.py has the key's parts.)"""
     from src.voxel import slownet as SN
     w, p = _awake_room(n=2)
     _fold(w, 1600)
     reg = SN.region_for(w, (), 300.0)
-    SN._STRUCT.clear()
+    SN._NETC.pop(w, None)
     r0 = SN.thermal_net(w, reg)                                     # empty: computed
-    assert set(SN._STRUCT) >= {"components", "layers", "nodes"}
+    kept0 = SN._NETC[w]
     r1 = SN.thermal_net(w, reg)                                     # kept
+    assert SN._NETC[w] is kept0
     for k in ("node_of", "T0", "Cn", "kind", "ncell", "alpha", "layer", "cluster_id"):
         assert np.array_equal(getattr(r0, k), getattr(r1, k)), k
     for k in ("rows", "cols", "g", "Gb", "C", "rad", "q"):
@@ -553,9 +572,34 @@ def test_P_the_kept_net_structure_is_the_net_a_rebuild_makes():
     assert r0.clusters == r1.clusters
     w.fill(6, 8, 6, 8, 3, 5, __import__("src.voxel.materials", fromlist=["STONE"]).STONE)   # another layout: not kept
     r2 = SN.thermal_net(w, reg)
-    SN._STRUCT.clear()
+    assert SN._NETC[w] is not kept0
+    SN._NETC.pop(w, None)
     r3 = SN.thermal_net(w, reg)
     assert np.array_equal(r2.node_of, r3.node_of) and r2.clusters == r3.clusters
+
+
+def test_F_the_eyes_must_have_swept_since_a_body_moved_before_an_idle_room_is_carried():
+    """w16/nethold, Q6: the first quiet probe after a meal failed once on `minds[i].bel changed over one period`
+    and passed on the retry. The belief that changed is the belief of a body that WALKED (where it is), refreshed at
+    the next pass of the other body's gaze: real perception, so the probe was right. The fault was asking before
+    the sweep: an idle awake body is not carried until one gaze sweep has gone by since a body last moved."""
+    w, p = _awake_room(n=2)
+    assert TW.eyes_settled(w) == (True, "") and Q.cheap_blockers(w, 1) == []
+    w.emit("steps", actor=p["pid"])                                    # a body moved this tick
+    ok, why = TW.eyes_settled(w)
+    assert not ok and "moved" in why
+    bl = Q.cheap_blockers(w, 1)
+    assert bl and all(b.gate == "persons" and "eyes" in b.reason for b in bl)
+    for _ in range(100):
+        w.step()
+    assert Q.cheap_blockers(w, 1), "half a sweep is not a sweep"
+    for _ in range(TW.eyes_span_ticks() - 99):
+        w.step()
+    assert TW.eyes_settled(w) == (True, "") and Q.cheap_blockers(w, 1) == []
+    for verb in ("decides", "says"):                                   # what is not a movement does not hold the fold
+        w.emit(verb, actor=p["pid"])
+        assert TW.eyes_settled(w) == (True, "")
+    assert TW.eyes_span_ticks() == 8 * 25 + 4                          # 8 gaze steps of scan_every ticks, then a look
 
 
 def test_F_a_route_left_behind_by_a_walk_that_ended_is_not_walking():

@@ -293,6 +293,10 @@ _UNRESOLVED_OK = {
     ("will.py", "len(far)"): "picks the roam spot among the far places of the person's own room by "
                              "tick // decide_every; only an awake person wanders, and awake persons "
                              "are never quiet",
+    # wave 16 (reply 17 cut a): the shared wake grid of quiet waits. It is a MIND's wake time, not a law
+    # gate (no law reads it); the e41 test pins that the grid is a whole number of probe periods
+    ("mindlink.py", "WAIT_GRAIN_TICKS"): "the tick a quiet wait ends on, ((tick // G) + 1) * G: when a mind "
+                                         "asks again, not a gate of the laws; G is a multiple of the period",
 }
 # not a gate: the clock arithmetic of the scheduler itself
 NOT_GATES = {"slowtime.py"}

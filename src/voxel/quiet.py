@@ -266,6 +266,9 @@ def gate_persons(w, tier=0, plan=None):
             if not slowtwins.idle_wait(w, p)[0]:
                 out.append(Blocker("persons", who, "awake person"))
                 continue
+            ok_eyes, why_eyes = slowtwins.eyes_settled(w)
+            if not ok_eyes:
+                out.append(Blocker("persons", who, "the eyes have not swept since a body moved (%s)" % why_eyes))
         if p.get("_react"):
             out.append(Blocker("persons", who, "a percept is pending"))
         rf = p.get("_reflex")

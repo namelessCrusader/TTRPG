@@ -54,6 +54,7 @@ REFUSALS, checked before the jump:
       boundary value, so a plume that reached it would be lost).
 """
 import math
+import weakref
 
 import numpy as np
 from . import bricks as _BR
@@ -122,32 +123,8 @@ def _neighbours_any(mask):
     return n
 
 
-# THE STRUCTURE OF A NET IS KEPT BETWEEN BUILDS. The components, the layers and the node numbering are pure functions
-# of the material and fluid layout (the arrays handed in), and a room that is only warming has the same layout at
-# every fold: building the net again was most of its 1.2 s. The last results are kept with a COPY of their inputs and
-# returned (as copies) only when the inputs are equal to the bit, so a hit is the very array a rebuild would make.
-_STRUCT = {}
-_STRUCT_MAX_CELLS = 4_000_000
-
-
-def _kept(name, inputs, compute):
-    """compute(*inputs) (arrays in, array out), or the kept result of the last call with equal inputs."""
-    if inputs[0].size > _STRUCT_MAX_CELLS:
-        return compute(*inputs)
-    slot = _STRUCT.get(name)
-    if slot is not None:
-        kept_in, out = slot
-        if all((a is None and b is None) or (a is not None and b is not None and a.shape == b.shape
-                                             and a.dtype == b.dtype and np.array_equal(a, b))
-               for a, b in zip(kept_in, inputs)):
-            return out.copy()
-    out = compute(*inputs)
-    _STRUCT[name] = (tuple(None if a is None else a.copy() for a in inputs), out.copy())
-    return out
-
-
 def _components(kind, blk):
-    return _kept("components" if blk is not None else "components_whole", (kind, blk), _components_raw)
+    return _components_raw(kind, blk)
 
 
 def _components_raw(kind, blk):
@@ -181,7 +158,7 @@ def _components_raw(kind, blk):
 
 
 def _layers(mat, solid, slot="layers"):
-    return _kept(slot, (mat, solid), _layers_raw)
+    return _layers_raw(mat, solid)
 
 
 def _layers_raw(mat, solid):
@@ -286,7 +263,7 @@ def _grown(sl, shape, k=1):
                  for s, n in zip(sl, shape))
 
 
-def face_arrays(w, sl, u=None, T=None, dyn=False):
+def face_arrays(w, sl, u=None, T=None, dyn=False, split=False):
     """The heat law's own face conductances (W/K) inside the box `sl`, linearised
     at the temperatures T (default: the world's), for the three axes. Returns
     [(ia, ib, G)] with flat indices into the box. Also the radiation-to-world
@@ -295,7 +272,12 @@ def face_arrays(w, sl, u=None, T=None, dyn=False):
     With dyn=True the faces that depend on temperature (gas | gas and surface |
     gas, and the buoyant rise of hot air) are NOT in the G of the list (it holds
     only the fixed part, zero there) and come back as a fifth value: a list of
-    (ia, ib, kind, c, side) with the kinds of slowforms.NetDyn."""
+    (ia, ib, kind, c, side) with the kinds of slowforms.NetDyn.
+
+    With split=True (the net's kept build) the solid | solid RADIATION, the one term of a fixed face that reads the
+    temperature, is left out of G and returned instead, as a sixth value: per axis (flat positions into that axis's
+    face list, `void * emissivity` of each), so that G(position) + vme * 4 SIGMA tm^3 A (tm the faces' mean
+    temperature in K, A the face area) is the G of split=False to the bit. Only the faces that radiate are listed."""
     u = w._surfaces(sl) if u is None else u
     T = (AMBIENT + w.E[sl] / u.C).astype(np.float64) if T is None else T
     solid, wet, gas = u.solid, u.wet, u.gas
@@ -310,7 +292,7 @@ def face_arrays(w, sl, u=None, T=None, dyn=False):
     k = np.where(gas, float(_KSOLID_ARR[AIR]) + eddy, k)
     h_liq = _FK_ARR[fl].astype(np.float64)
     eps = _EMISS_ARR[mat].astype(np.float64)
-    out, dynf = [], []
+    out, dynf, rads = [], [], []
     shape = T.shape
     idx = np.arange(T.size, dtype=np.int64).reshape(shape)
     c_air = AIR_C * w.vox_l
@@ -324,11 +306,15 @@ def face_arrays(w, sl, u=None, T=None, dyn=False):
         G = 2.0 * ka * kb / np.maximum(ka + kb, 1e-12) * dx
         ss = sa & sb
         Ta, Tb_ = T[a], T[b]
+        vme = None
         if ss.any():
-            tm = 0.5 * (Ta + Tb_) + K0
-            rad = (np.maximum(void[a], void[b]) * np.minimum(eps[a], eps[b])
-                   * 4.0 * SIGMA * tm ** 3 * A)
-            G = np.where(ss, G + rad, G)
+            if split:
+                vme = np.maximum(void[a], void[b]) * np.minimum(eps[a], eps[b])
+            else:
+                tm = 0.5 * (Ta + Tb_) + K0
+                rad = (np.maximum(void[a], void[b]) * np.minimum(eps[a], eps[b])
+                       * 4.0 * SIGMA * tm ** 3 * A)
+                G = np.where(ss, G + rad, G)
         sw = (sa & wb) | (wa & sb)
         if sw.any():
             G = np.where(sw, np.where(wa, h_liq[a], h_liq[b]) * A * af[a] * af[b], G)
@@ -349,6 +335,7 @@ def face_arrays(w, sl, u=None, T=None, dyn=False):
                     dynf.append((idx[a][mask], idx[b][mask], kind, cc[mask], side[mask],
                                  Lsurf[mask], np.full(int(mask.sum()), axis, np.int8)))
             G = np.where(gg | sg, 0.0, G)
+            gone = gg | sg
             if axis == 2:
                 both_air = (mat[a] == AIR) & (mat[b] == AIR)
                 if both_air.any():
@@ -356,12 +343,19 @@ def face_arrays(w, sl, u=None, T=None, dyn=False):
                     dynf.append((idx[a][both_air], idx[b][both_air], 2, np.full(n_, c_air),
                                  np.ones(n_, bool), np.zeros(n_), np.full(n_, 2, np.int8)))
         out.append((idx[a].ravel(), idx[b].ravel(), G.ravel()))
+        if split:
+            # a later law overrides G where the face is liquid or gas (the radiation then never was in it)
+            live = ss & ~sw & ~sg if vme is None else ss & ~sw & ~sg & (vme > 0.0)
+            if dyn:
+                live &= ~gone
+            pos = np.flatnonzero(live.ravel()) if vme is not None else np.zeros(0, np.int64)
+            rads.append((pos, vme.ravel()[pos] if vme is not None else np.zeros(0)))
     e = np.where(solid, eps, _FEMISS_ARR[fl].astype(np.float64))
     rad_from = (solid | wet) & (u.n_gas > 0)
     a_i = np.where(rad_from, e * SIGMA * A * af * u.n_gas, 0.0)
     if dyn:
-        return out, a_i, u, T, dynf
-    return out, a_i, u, T
+        return (out, a_i, u, T, dynf, rads) if split else (out, a_i, u, T, dynf)
+    return (out, a_i, u, T, rads) if split else (out, a_i, u, T)
 
 
 def _threshold_rows(mat_present, fl_present, has_fuel, has_water):
@@ -393,6 +387,280 @@ def _DYN_CONSTS(dx, flow=True, momentum=False):
                 nat=(NAT_VERT, NAT_VERT_T, NAT_UP, NAT_UP_T, NAT_DOWN), nat_floor=NAT_DT_FLOOR)
 
 
+# THE STRUCTURE OF A NET IS KEPT PER WORLD (w16/nethold, reply 17 cut b). The components, the layers, the node
+# numbering, the faces between nodes and their conductances, the dynamic faces and the solid clusters are functions of
+# the MATTER of the region (and of which cells are a twin's bodies), not of its temperatures: a room that is only
+# warming has the same structure at every fold. What was kept before was the last result of each step with a COPY
+# of its inputs, compared array by array on every call (about 9.6 MB copied and compared per net). Now one record
+# per world is kept, and it is known by a KEY made of what the structure is a function of, in the identity pattern of
+# bricks.claim_key: the matter epoch, the body generation, who the geometry and the heat capacity are (weak
+# references, shape and dtype, never an address: an address is handed to a new array once the old one is freed), the
+# region box and how it is blocked, the cells of the twin's bodies, and the constants of the law. A change in any
+# part is a different key, and the net is built again (tests/test_slownet_kept.py drops each part in turn and shows
+# that the stale record would be served). The only temperature term of a fixed face, the radiation between two solid
+# cells, is added at each call (face_arrays split=True), so a net from the kept record is the net of a rebuild to the
+# bit (tests/test_slownet_kept.py).
+_NETC = weakref.WeakKeyDictionary()          # world -> _Kept
+
+
+class _Ref:
+    """An object known by a weak reference: equal when both are alive and the very same object."""
+    __slots__ = ("ref",)
+    __hash__ = None
+
+    def __init__(self, o):
+        self.ref = weakref.ref(o)
+
+    def __eq__(self, o):
+        r = self.ref()
+        return isinstance(o, _Ref) and r is not None and r is o.ref()
+
+
+class _Kept:
+    __slots__ = ("key", "st", "carry")
+
+    def __init__(self, key, st):
+        self.key, self.st = key, st
+        self.carry = {}              # what a jump hands to the next one while the key holds (the step `hold`)
+
+
+# The parts of the key, in order: (name, function of the context). A test removes one to show it is needed.
+_KEY_PARTS = (
+    ("matter_epoch", lambda c: c["bricks"].epoch["matter"]),
+    ("body_gen", lambda c: c["bricks"].body_gen),
+    ("heat_capacity", lambda c: _BR._Who(c["C"])),
+    ("geometry", lambda c: _Ref(c["geo"])),
+    ("box", lambda c: tuple((s.start, s.stop) for s in c["sl"])),
+    ("blocking", lambda c: (c["B"], c["max_nodes"])),
+    ("skip", lambda c: c["sk_idx"].tobytes()),
+    ("law", lambda c: (bool(c["w"].gas_flow), bool(c["w"].gas_momentum), float(c["w"].scale), float(c["w"].vox_l))),
+)
+
+
+def _net_key(w, sl, B, max_nodes, sk_idx):
+    geo = w._surface_geometry()
+    ctx = {"w": w, "bricks": _BR.state(w), "C": w.heat_capacity(), "geo": geo, "sl": sl, "B": B,
+           "max_nodes": max_nodes, "sk_idx": sk_idx}
+    return tuple((name, fn(ctx)) for name, fn in _KEY_PARTS)
+
+
+def _skip_cells(sl, shape, skip):
+    """(sorted unique flat indices into the box of the skipped cells that lie in it, the boolean mask)."""
+    sk_reg = np.zeros(shape, bool)
+    if skip is not None and len(skip):
+        sc = np.asarray(skip, np.int64).reshape(-1, 3) - np.array([s.start or 0 for s in sl])
+        ok = ((sc >= 0) & (sc < np.array(shape))).all(axis=1)
+        sk_reg[tuple(sc[ok].T)] = True
+    return np.flatnonzero(sk_reg.ravel()), sk_reg
+
+
+def _ro(a):
+    a.flags.writeable = False
+    return a
+
+
+class _Struct:
+    """What a net is a function of matter alone (see above). Arrays shared with a NetResult are read-only."""
+    __slots__ = ("kind", "sk_reg", "B", "lay", "node_of", "n", "Cn", "ncell", "skip_node", "kn", "alpha", "order",
+                 "starts", "C", "inside", "big", "a_i", "faces", "uk_r", "uk_c", "d_link", "nfix", "inv_fix",
+                 "dyn_arrays", "has_e_node", "clu", "rad_base", "ring_cells", "wflat")
+
+
+def _build_struct(w, sl, big, u, B, max_nodes, sk_reg):
+    st = _Struct()
+    C = u.C.astype(np.float64)
+    mat, fl = u.mat, u.fl
+    solid, wet = u.solid, u.wet
+    shape = mat.shape
+    kind = np.where(solid, mat.astype(np.int64), np.where(wet, 100 + fl.astype(np.int64), 0))
+    kind = np.where(sk_reg, 500, kind) if sk_reg.any() else kind
+    ncell = mat.size
+    if B is None:
+        B = max(1, int(math.ceil((ncell / max_nodes) ** (1.0 / 3.0))))
+    ix, iy, iz = np.indices(shape)
+    nby, nbz = -(-shape[1] // B), -(-shape[2] // B)
+    blk = ((ix // B) * nby + (iy // B)) * nbz + (iz // B)
+    lab = _components(kind, blk) if B > 1 else np.arange(ncell, dtype=np.int64).reshape(shape)
+    lay = _layers(mat, solid) if B > 1 else np.zeros(shape, np.int8)
+    key = np.stack([kind.ravel(), blk.ravel(), lab.ravel(), lay.ravel().astype(np.int64)], axis=1)
+    node_of = np.unique(key, axis=0, return_inverse=True)[1].ravel().astype(np.int64)
+    n = int(node_of.max()) + 1
+    Cn = np.bincount(node_of, C.ravel(), n)
+    st.kind, st.sk_reg, st.B, st.lay, st.node_of, st.n, st.Cn, st.C = kind, sk_reg, B, lay, node_of, n, Cn, C
+    st.ncell = np.bincount(node_of, minlength=n)
+    st.skip_node = np.zeros(n, bool)
+    st.skip_node[node_of[sk_reg.ravel()]] = True
+    kn = np.zeros(n, np.int64)
+    kn[node_of] = kind.ravel()
+    st.kn = kn
+    st.order = np.argsort(node_of, kind="stable")
+    st.starts = np.r_[0, np.flatnonzero(np.diff(node_of[st.order])) + 1]
+    # The diffusivity of each material id, as long as the padded tables (a cell's id indexes it). The ids the OLD
+    # dict knows (NMAT of them) keep the dict's own python-float formula, bit for bit; the dict has no key past
+    # them (ICE is id 12 and lives in the arrays only), so the rest comes from the padded _ALPHA (a copy).
+    a_sol = np.array(_ALPHA)
+    a_sol[:NMAT] = [SOLID[m][2] / (SOLID[m][0] * SOLID[m][1] * 1000.0) if SOLID[m][0] > 0 else 0.0
+                    for m in range(NMAT)]
+    a_cell = np.where(solid, a_sol[mat], np.where(wet, 1.4e-7, 2.2e-5))   # gas: still air
+    st.alpha = np.bincount(node_of, (a_cell * C).ravel(), n) / Cn
+    # ---- the faces of the box and the ring round it
+    ub = w._surfaces(big)
+    Tb_ = (AMBIENT + w.E[big] / ub.C).astype(np.float64)
+    inside = tuple(slice((s.start or 0) - (b.start or 0), (s.start or 0) - (b.start or 0) + (s.stop - (s.start or 0)))
+                   for s, b in zip(sl, big))
+    nb_all = np.full(Tb_.shape, -1, np.int64)
+    nb_all[inside] = node_of.reshape(shape)
+    faces, a_big, _, _, dynf, rads = face_arrays(w, big, ub, Tb_, dyn=True, split=True)
+    st.a_i = np.where(sk_reg, 0.0, a_big[inside])
+    nb_flat = nb_all.ravel()
+    sk_big = np.zeros(Tb_.shape, bool)
+    sk_big[inside] = sk_reg
+    sk_flat = sk_big.ravel()
+    # world flat index of every cell of the big box (the temperature of a radiating face is read there)
+    gx, gy, gz = np.meshgrid(*(np.arange(s.start or 0, s.stop) for s in big), indexing="ij")
+    wflat = np.ravel_multi_index((gx.ravel(), gy.ravel(), gz.ravel()), w.shape)
+    f_lo, f_hi = [], []
+    per_axis = []                                      # (G[m], (pos, vme, cellA, cellB), G[edge_a], .., G[edge_b], ..)
+    for (ia, ib, G), (rpos, rvme) in zip(faces, rads):
+        na, nb = nb_flat[ia], nb_flat[ib]
+        live = ~(sk_flat[ia] | sk_flat[ib])
+        m = (na != nb) & (na >= 0) & (nb >= 0) & live
+        f_lo.append(np.minimum(na[m], nb[m]))
+        f_hi.append(np.maximum(na[m], nb[m]))
+        edge_a, edge_b = (na >= 0) & (nb < 0) & live, (nb >= 0) & (na < 0) & live
+        parts = []
+        for sel, nodes in ((m, None), (edge_a, na), (edge_b, nb)):
+            keep = sel[rpos]                           # the radiating faces that this selection takes
+            rank = np.cumsum(sel) - 1                  # position of a face inside G[sel]
+            rp = rpos[keep]
+            parts.append((G[sel], rank[rp], rvme[keep], wflat[ia[rp]], wflat[ib[rp]],
+                          None if nodes is None else nodes[sel]))
+        per_axis.append(parts)
+    st.faces = per_axis
+    d_lo, d_hi, d_kind, d_c, d_side, d_L, d_ax = [], [], [], [], [], [], []       # internal dynamic faces
+    e_node, e_kind, e_c, e_side, e_L, e_ax = [], [], [], [], [], []               # dynamic faces onto the boundary
+    for ia, ib, kd, cc, side, Lf, axf in dynf:
+        na, nb = nb_flat[ia], nb_flat[ib]
+        live = ~(sk_flat[ia] | sk_flat[ib])
+        m = (na != nb) & (na >= 0) & (nb >= 0) & live
+        swap = na[m] > nb[m]                           # `side` is about the first cell
+        d_lo.append(np.minimum(na[m], nb[m]))
+        d_hi.append(np.maximum(na[m], nb[m]))
+        d_kind.append(np.full(int(m.sum()), kd, np.int8))
+        d_c.append(cc[m])
+        d_side.append(np.where(swap, ~side[m], side[m]))
+        d_L.append(Lf[m])
+        d_ax.append(axf[m])
+        for sel, node, sd in (((na >= 0) & (nb < 0) & live, na, side),
+                              ((nb >= 0) & (na < 0) & live, nb, ~side)):
+            if sel.any():
+                e_node.append(node[sel])
+                e_kind.append(np.full(int(sel.sum()), kd, np.int8))
+                e_c.append(cc[sel])
+                e_side.append(sd[sel])
+                e_L.append(Lf[sel])
+                e_ax.append(axf[sel])
+    cat = lambda xs, dt: np.concatenate(xs) if xs else np.zeros(0, dt)      # noqa: E731
+    lo_all = cat(f_lo + d_lo, np.int64)
+    hi_all = cat(f_hi + d_hi, np.int64)
+    if len(lo_all):
+        uk, inv = np.unique(lo_all * n + hi_all, return_inverse=True)
+        inv = inv.ravel()
+        st.nfix = sum(len(x) for x in f_lo)
+        st.inv_fix = inv[:st.nfix]
+        st.uk_r, st.uk_c = uk // n, uk % n
+        st.d_link = inv[st.nfix:]
+    else:
+        st.nfix = 0
+        st.inv_fix = np.zeros(0, np.int64)
+        st.uk_r = st.uk_c = np.zeros(0, np.int64)
+        st.d_link = np.zeros(0, np.int64)
+    en = cat(e_node, np.int64)
+    st.has_e_node = bool(e_node)
+    st.dyn_arrays = (np.concatenate([cat(d_kind, np.int8), cat(e_kind, np.int8)]),
+                     np.concatenate([st.d_link, np.full(len(en), -1, np.int64)]),
+                     np.concatenate([cat(d_lo, np.int64), en]),
+                     np.concatenate([cat(d_hi, np.int64), np.full(len(en), -1, np.int64)]),
+                     np.concatenate([cat(d_c, float), cat(e_c, float)]),
+                     np.concatenate([cat(d_side, bool), cat(e_side, bool)]),
+                     np.concatenate([cat(d_L, float), cat(e_L, float)]),
+                     np.concatenate([cat(d_ax, np.int8), cat(e_ax, np.int8)]))
+    st.rad_base = np.bincount(node_of, st.a_i.ravel(), n)
+    st.clu = _clusters_struct(w, u, sk_reg)
+    st.wflat = None
+    for a in (st.kind, st.lay, st.node_of, st.order, st.starts, st.C, st.inv_fix, st.uk_r, st.uk_c, st.d_link,
+              st.a_i, st.rad_base, st.ncell, st.alpha, st.kn, st.skip_node, st.Cn, *st.dyn_arrays):
+        _ro(a)
+    return st
+
+
+def _kept_struct(w, sl, big, u, B, max_nodes, skip):
+    """The _Struct of this region for this world: the kept one when its key is the key of now, else a new one."""
+    sk_idx, sk_reg = _skip_cells(sl, u.mat.shape, skip)
+    key = _net_key(w, sl, B, max_nodes, sk_idx)
+    k = _NETC.get(w)
+    if k is not None and k.key == key:
+        return k, False
+    k = _Kept(key, _build_struct(w, sl, big, u, B, max_nodes, sk_reg))
+    _NETC[w] = k
+    return k, True
+
+
+def _face_g(w, st, big):
+    """The fixed conductances of the net, from the kept faces and the temperatures of now: (g per link,
+    gb per node). The radiation of solid | solid faces is the one term that reads the temperature."""
+    n = st.n
+    E = w.E.reshape(-1)
+    Cw = w.heat_capacity().reshape(-1)
+    dx = 0.1 * w.scale
+    A = dx * dx
+    fixed, gb = [], np.zeros(n)
+    for parts in st.faces:
+        gs = []
+        for G, rank, vme, ca, cb, nodes in parts:
+            if len(rank):
+                Ta = (AMBIENT + E[ca] / Cw[ca]).astype(np.float64)
+                Tb_ = (AMBIENT + E[cb] / Cw[cb]).astype(np.float64)
+                tm = 0.5 * (Ta + Tb_) + K0
+                G = G.copy()
+                G[rank] = G[rank] + vme * 4.0 * SIGMA * tm ** 3 * A
+            gs.append(G)
+        fixed.append(gs[0])
+        gb += np.bincount(parts[1][5], gs[1], n) + np.bincount(parts[2][5], gs[2], n)
+    return fixed, gb
+
+
+def _clusters_struct(w, u, sk_reg):
+    """The matter half of `_solid_clusters` (the temperatures are read at each call), or None when no solid."""
+    solid = u.solid & ~sk_reg
+    if not solid.any():
+        return None
+    mat = u.mat
+    kind = np.where(solid, mat.astype(np.int64), -1)
+    lab = _components(kind, None)
+    dx = 0.1 * w.scale
+    lab_s = lab[solid]
+    uniq, inv = np.unique(lab_s, return_inverse=True)
+    inv = inv.ravel()
+    nclu = len(uniq)
+    cnt = np.bincount(inv, minlength=nclu)
+    area = np.bincount(inv, (u.n_out[solid] * u.af[solid]).astype(np.float64), nclu) * dx * dx
+    lay = _layers(mat, solid, "layers_clusters")
+    lmax = np.zeros(nclu, np.int64)
+    np.maximum.at(lmax, inv, lay[solid].astype(np.int64))
+    kk = np.zeros(nclu)
+    kk[inv] = _KSOLID_ARR[mat[solid]]
+    eps = np.zeros(nclu)
+    eps[inv] = _EMISS_ARR[mat[solid]]
+    first = np.zeros((nclu, 3), np.int64)
+    pos = np.argwhere(solid)
+    first[inv[::-1]] = pos[::-1]
+    cid = np.full(solid.shape, -1, np.int64)
+    cid[solid] = inv
+    return dict(solid=solid, inv=inv, nclu=nclu, cnt=cnt, area=area, lmax=lmax, kk=kk, eps=eps, first=first, cid=cid,
+                dx=dx)
+
+
 def thermal_net(w, region=None, B=None, max_nodes=2000, sources=(), tb=AMBIENT,
                 horizon_s=DEFAULT_HORIZON_S, skip=None, star="auto"):
     """Coarse-grain the lattice heat law of the box `region` (default: the hot
@@ -412,7 +680,10 @@ def thermal_net(w, region=None, B=None, max_nodes=2000, sources=(), tb=AMBIENT,
     law (`w.shut_room_star`). The radiative links of the faces that look into that room are then NOT links to
     the boundary but members of the room's radiant star (`res.rad_star`, advanced by `_star_advance`); None
     leaves every radiative link to the boundary, as before. A sealed room that does not lie wholly inside the
-    region, or whose region has gas faces onto the boundary, is not a star here and `res.star_why` says why."""
+    region, or whose region has gas faces onto the boundary, is not a star here and `res.star_why` says why.
+
+    The structure (nodes, faces, dynamic faces, clusters) comes from the world's kept record when its key is the
+    key of now (`_net_key`), and is built again when it is not; the temperatures are read at every call."""
     res = NetResult()
     if region is None:
         region = default_region(w, horizon_s=horizon_s)
@@ -421,146 +692,55 @@ def thermal_net(w, region=None, B=None, max_nodes=2000, sources=(), tb=AMBIENT,
     sl = region
     res.box, res.tb = sl, tb
     u = w._surfaces(sl)
-    C = u.C.astype(np.float64)
-    T = AMBIENT + w.E[sl].astype(np.float64) / C
-    mat, fl = u.mat, u.fl
-    solid, wet = u.solid, u.wet
-    shape = mat.shape
-    kind = np.where(solid, mat.astype(np.int64), np.where(wet, 100 + fl.astype(np.int64), 0))
-    sk_reg = np.zeros(shape, bool)
-    if skip is not None and len(skip):
-        sc = np.asarray(skip, np.int64).reshape(-1, 3) - np.array([s.start or 0 for s in sl])
-        ok = ((sc >= 0) & (sc < np.array(shape))).all(axis=1)
-        sk_reg[tuple(sc[ok].T)] = True
-        kind = np.where(sk_reg, 500, kind)
-    res.skip = sk_reg
-    ncell = mat.size
-    if B is None:
-        B = max(1, int(math.ceil((ncell / max_nodes) ** (1.0 / 3.0))))
-    res.B = B
-    # block of B cells per axis
-    ix, iy, iz = np.indices(shape)
-    nby, nbz = -(-shape[1] // B), -(-shape[2] // B)
-    blk = ((ix // B) * nby + (iy // B)) * nbz + (iz // B)
-    lab = _components(kind, blk) if B > 1 else np.arange(ncell, dtype=np.int64).reshape(shape)
-    lay = _layers(mat, solid) if B > 1 else np.zeros(shape, np.int8)
-    key = np.stack([kind.ravel(), blk.ravel(), lab.ravel(), lay.ravel().astype(np.int64)], axis=1)
-    node_of = _kept("nodes", (key,), lambda k: np.unique(k, axis=0, return_inverse=True)[1]
-                    .ravel().astype(np.int64))
-    n = int(node_of.max()) + 1
-    res.node_of = node_of.reshape(shape)
-    Cn = np.bincount(node_of, C.ravel(), n)
-    En = np.bincount(node_of, (C * (T - AMBIENT)).ravel(), n)
-    T0 = AMBIENT + En / Cn
-    res.Cn, res.T0, res.ncell = Cn, T0, np.bincount(node_of, minlength=n)
-    res.skip_node = np.zeros(n, bool)
-    res.skip_node[node_of[sk_reg.ravel()]] = True
-    kn = np.zeros(n, np.int64)
-    kn[node_of] = kind.ravel()
-    res.kind = kn
-    order = np.argsort(node_of, kind="stable")
-    starts = np.r_[0, np.flatnonzero(np.diff(node_of[order])) + 1]
-    Ts = T.ravel()[order]
-    res.spread_lo = np.minimum.reduceat(Ts, starts)
-    res.spread_hi = np.maximum.reduceat(Ts, starts)
-    res.cell_C, res.cell_T, res.layer = C, T, lay
-    res.dx = 0.1 * w.scale
-    # The diffusivity of each material id, as long as the padded tables (a cell's id indexes it). The ids the OLD
-    # dict knows (NMAT of them) keep the dict's own python-float formula, bit for bit; the dict has no key past
-    # them (ICE is id 12 and lives in the arrays only), so the rest comes from the padded _ALPHA (a copy).
-    a_sol = np.array(_ALPHA)
-    a_sol[:NMAT] = [SOLID[m][2] / (SOLID[m][0] * SOLID[m][1] * 1000.0) if SOLID[m][0] > 0 else 0.0
-                    for m in range(NMAT)]
-    a_cell = np.where(solid, a_sol[mat], np.where(wet, 1.4e-7, 2.2e-5))   # gas: still air
-    res.alpha = np.bincount(node_of, (a_cell * C).ravel(), n) / Cn
     big = _grown(sl, w.shape)
-    ub = w._surfaces(big)
-    Tb_ = (AMBIENT + w.E[big] / ub.C).astype(np.float64)
+    kept, _built = _kept_struct(w, sl, big, u, B, max_nodes, skip)
+    st = kept.st
+    C = st.C
+    T = AMBIENT + w.E[sl].astype(np.float64) / C
+    shape = u.mat.shape
+    sk_reg = st.sk_reg
+    res.skip = sk_reg.copy()
+    res.B = st.B
+    node_of = st.node_of
+    n = st.n
+    res.node_of = node_of.reshape(shape).copy()
+    En = np.bincount(node_of, (C * (T - AMBIENT)).ravel(), n)
+    Cn = st.Cn.copy()
+    T0 = AMBIENT + En / Cn
+    res.Cn, res.T0, res.ncell = Cn, T0, st.ncell.copy()
+    res.skip_node = st.skip_node.copy()
+    res.kind = st.kn.copy()
+    Ts = T.ravel()[st.order]
+    res.spread_lo = np.minimum.reduceat(Ts, st.starts)
+    res.spread_hi = np.maximum.reduceat(Ts, st.starts)
+    res.cell_C, res.cell_T, res.layer = C.copy(), T, st.lay.copy()
+    res.dx = 0.1 * w.scale
+    res.alpha = st.alpha.copy()
     inside = tuple(slice((s.start or 0) - (b.start or 0), (s.start or 0) - (b.start or 0) + (s.stop - (s.start or 0)))
                    for s, b in zip(sl, big))
-    nb_all = np.full(Tb_.shape, -1, np.int64)
-    nb_all[inside] = res.node_of
     ring = w.E[big].copy()
     ring[inside] = 0.0
     if bool(np.any(ring != 0.0)):
         res.refusals.append(("open", tuple(int(v) for v in np.argwhere(ring != 0.0)[0]),
                              "the ring round the region is not at the boundary value"))
-    faces, a_big, _, _, dynf = face_arrays(w, big, ub, Tb_, dyn=True)
-    a_i = np.where(sk_reg, 0.0, a_big[inside])
-    nb_flat = nb_all.ravel()
-    sk_big = np.zeros(Tb_.shape, bool)
-    sk_big[inside] = sk_reg
-    sk_flat = sk_big.ravel()
-    gb = np.zeros(n)
-    f_lo, f_hi, f_g = [], [], []                       # internal faces, the fixed part
-    for ia, ib, G in faces:
-        na, nb = nb_flat[ia], nb_flat[ib]
-        live = ~(sk_flat[ia] | sk_flat[ib])
-        m = (na != nb) & (na >= 0) & (nb >= 0) & live
-        f_lo.append(np.minimum(na[m], nb[m]))
-        f_hi.append(np.maximum(na[m], nb[m]))
-        f_g.append(G[m])
-        edge_a, edge_b = (na >= 0) & (nb < 0) & live, (nb >= 0) & (na < 0) & live
-        gb += np.bincount(na[edge_a], G[edge_a], n) + np.bincount(nb[edge_b], G[edge_b], n)
-    d_lo, d_hi, d_kind, d_c, d_side, d_L, d_ax = [], [], [], [], [], [], []       # internal dynamic faces
-    e_node, e_kind, e_c, e_side, e_L, e_ax = [], [], [], [], [], []               # dynamic faces onto the boundary
-    for ia, ib, kind, cc, side, Lf, axf in dynf:
-        na, nb = nb_flat[ia], nb_flat[ib]
-        live = ~(sk_flat[ia] | sk_flat[ib])
-        m = (na != nb) & (na >= 0) & (nb >= 0) & live
-        swap = na[m] > nb[m]                           # `side` is about the first cell
-        d_lo.append(np.minimum(na[m], nb[m]))
-        d_hi.append(np.maximum(na[m], nb[m]))
-        d_kind.append(np.full(int(m.sum()), kind, np.int8))
-        d_c.append(cc[m])
-        d_side.append(np.where(swap, ~side[m], side[m]))
-        d_L.append(Lf[m])
-        d_ax.append(axf[m])
-        for sel, node, sd in (((na >= 0) & (nb < 0) & live, na, side),
-                              ((nb >= 0) & (na < 0) & live, nb, ~side)):
-            if sel.any():
-                e_node.append(node[sel])
-                e_kind.append(np.full(int(sel.sum()), kind, np.int8))
-                e_c.append(cc[sel])
-                e_side.append(sd[sel])
-                e_L.append(Lf[sel])
-                e_ax.append(axf[sel])
-    cat = lambda xs, dt: np.concatenate(xs) if xs else np.zeros(0, dt)      # noqa: E731
-    lo_all = cat(f_lo + d_lo, np.int64)
-    hi_all = cat(f_hi + d_hi, np.int64)
-    if len(lo_all):
-        uk, inv = np.unique(lo_all * n + hi_all, return_inverse=True)
-        inv = inv.ravel()
-        nfix = sum(len(x) for x in f_lo)
-        g = np.bincount(inv[:nfix], cat(f_g, float), len(uk))
-        r, c = uk // n, uk % n
-        d_link = inv[nfix:]
-    else:
-        r = c = np.zeros(0, np.int64)
-        g = np.zeros(0)
-        d_link = np.zeros(0, np.int64)
-    dyn = F.NetDyn(
-        np.concatenate([cat(d_kind, np.int8), cat(e_kind, np.int8)]),
-        np.concatenate([d_link, np.full(len(cat(e_node, np.int64)), -1, np.int64)]),
-        np.concatenate([cat(d_lo, np.int64), cat(e_node, np.int64)]),
-        np.concatenate([cat(d_hi, np.int64), np.full(len(cat(e_node, np.int64)), -1, np.int64)]),
-        np.concatenate([cat(d_c, float), cat(e_c, float)]),
-        np.concatenate([cat(d_side, bool), cat(e_side, bool)]),
-        _DYN_CONSTS(res.dx, bool(w.gas_flow), bool(w.gas_momentum)),
-        L=np.concatenate([cat(d_L, float), cat(e_L, float)]),
-        ax=np.concatenate([cat(d_ax, np.int8), cat(e_ax, np.int8)]))
+    fixed, gb = _face_g(w, st, big)
+    g = np.bincount(st.inv_fix, np.concatenate(fixed) if fixed else np.zeros(0), len(st.uk_r))
+    dk, dl, dna, dnb, dc, dsd, dL, dax = st.dyn_arrays
+    dyn = F.NetDyn(dk, dl, dna, dnb, dc, dsd, _DYN_CONSTS(res.dx, bool(w.gas_flow), bool(w.gas_momentum)),
+                   L=dL, ax=dax)
+    a_i = st.a_i
     a_star = None
     room = SR.room_of(w) if star == "auto" else star
     if room is not None:
         if not room.contained_in(sl):
             res.star_why = "the shut room is not wholly inside the region"
-        elif e_node:
+        elif st.has_e_node:
             res.star_why = "the region has gas faces onto its boundary"
         else:
             f_in = np.minimum(room.n_in[sl], u.n_gas) / np.maximum(u.n_gas, 1)
             a_star = a_i * f_in
             a_i = a_i - a_star
-    rad = np.bincount(node_of, a_i.ravel(), n)
+    rad = st.rad_base.copy() if a_star is None else np.bincount(node_of, a_i.ravel(), n)
     if a_star is not None:
         res.rad_star = np.bincount(node_of, a_star.ravel(), n)
     q = np.zeros(n)
@@ -573,44 +753,25 @@ def thermal_net(w, region=None, B=None, max_nodes=2000, sources=(), tb=AMBIENT,
                                      "a source outside the region"))
                 continue
             q[res.node_of[c3]] += watts / len(cells)
-    res.spec = F.NetSpec(Cn, r, c, g, gb, q=q, rad=rad, dyn=dyn if len(dyn.kind) else None)
-    res.clusters = _solid_clusters(w, res, u, T, a_i, sk_reg)
+    res.spec = F.NetSpec(Cn, st.uk_r, st.uk_c, g, gb, q=q, rad=rad, dyn=dyn if len(dyn.kind) else None)
+    res.clusters = _solid_clusters(w, res, u, T, st)
     return res
 
 
-def _solid_clusters(w, res, u, T, a_i, skip=None):
+def _solid_clusters(w, res, u, T, st):
     """[(cells, V, A, k, T mean, layers, place)] for each connected solid
-    cluster, for the Biot check. Skipped cells (a twin's bodies) are no cluster."""
-    solid = u.solid if skip is None else (u.solid & ~skip)
-    if not solid.any():
+    cluster, for the Biot check. Skipped cells (a twin's bodies) are no cluster. The matter half is the kept
+    record's; the mean temperature is read now."""
+    c = st.clu
+    if c is None:
         return []
-    mat = u.mat
-    kind = np.where(solid, mat.astype(np.int64), -1)
-    lab = _components(kind, None)
-    dx = 0.1 * w.scale
-    lab_s = lab[solid]
-    uniq, inv = np.unique(lab_s, return_inverse=True)
-    inv = inv.ravel()
-    nclu = len(uniq)
-    cnt = np.bincount(inv, minlength=nclu)
-    area = np.bincount(inv, (u.n_out[solid] * u.af[solid]).astype(np.float64), nclu) * dx * dx
+    solid, inv, nclu, cnt = c["solid"], c["inv"], c["nclu"], c["cnt"]
     Tm = np.bincount(inv, T[solid], nclu) / cnt
-    lay = _layers(mat, solid, "layers_clusters")
-    lmax = np.zeros(nclu, np.int64)
-    np.maximum.at(lmax, inv, lay[solid].astype(np.int64))
-    kk = np.zeros(nclu)
-    kk[inv] = _KSOLID_ARR[mat[solid]]
-    eps = np.zeros(nclu)
-    eps[inv] = _EMISS_ARR[mat[solid]]
-    first = np.zeros((nclu, 3), np.int64)
-    pos = np.argwhere(solid)
-    first[inv[::-1]] = pos[::-1]
-    cid = np.full(solid.shape, -1, np.int64)
-    cid[solid] = inv
-    res.cluster_id = cid
-    return [(int(cnt[i]), cnt[i] * dx ** 3, area[i], kk[i], eps[i], Tm[i],
-             int(lmax[i]) + 1, tuple(int(v) + (res.box[j].start or 0)
-                                     for j, v in enumerate(first[i])))
+    res.cluster_id = c["cid"].copy()
+    dx = c["dx"]
+    return [(int(cnt[i]), cnt[i] * dx ** 3, c["area"][i], c["kk"][i], c["eps"][i], Tm[i],
+             int(c["lmax"][i]) + 1, tuple(int(v) + (res.box[j].start or 0)
+                                          for j, v in enumerate(c["first"][i])))
             for i in range(nclu)]
 
 
@@ -878,7 +1039,7 @@ def star_tmr(rad_star, T):
     return float(np.dot(rad_star, tk ** 4) / W) ** 0.25 - K0
 
 
-def _star_advance(res, t0, t1):
+def _star_advance(res, t0, t1, carry=None):
     """The net of a shut room from tick t0 to t1: the heat law's own steps (spec.at, _nl_piece's implicit
     steps, the step halved when a conductance moves more than NL_REL) with the room's star added. In each
     Picard pass the node T_mr is read from the MID-STEP temperatures and the secant of the star's links is
@@ -886,14 +1047,16 @@ def _star_advance(res, t0, t1):
     (1e-6 K): the star neither makes nor loses a joule, and it needs no time step of its own (it is implicit
     like every other link). The links to the boundary at tb (conduction to the ring, the faces onto the world,
     if any) are the net's own. Returns (T1, fluxes, T_mr at the end in C); the fluxes are the ones
-    rc_advance_arrays gives."""
+    rc_advance_arrays gives. `carry`: as in rc_advance_arrays, the step control carried from the last chunk of the
+    same net."""
     spec, rs, tb = res.spec, res.rad_star, res.tb
     T = np.asarray(res.T0, float).copy()
     E0 = spec.stored(T)
     use_eigen = spec.n <= F.EIGEN_MAX
     src_J = float(spec.q.sum()) * (t1 - t0) * TICK_S
     ta = t0
-    hold = max(F.NL_MIN_TICKS, int(round(F.NL_H0_S / TICK_S)))
+    hold = max(F.NL_MIN_TICKS, int(round(F.NL_H0_S / TICK_S))) if carry is None or carry.get("hold") is None \
+        else carry["hold"]
     while ta < t1:
         step_t = int(min(t1 - ta, hold))
         while True:
@@ -930,6 +1093,8 @@ def _star_advance(res, t0, t1):
             hold = max(F.NL_MIN_TICKS, step_t)
         else:
             hold = step_t
+    if carry is not None:
+        carry["hold"] = hold
     E1 = spec.stored(T)
     return (T, {("E", "boundary", "sink"): src_J - (E1 - E0), ("E", "source", "twin"): -src_J},
             star_tmr(rs, T))
@@ -952,10 +1117,14 @@ def advance_region(w, n, sched=None, sources=(), region=None, drives=None, o2_us
         return False, {"refusals": ref}
     drv = dict(drives or {})
     drv.setdefault("Tb", F.ConstDrive(res.tb))
+    kept = _NETC.get(w)
+    carry = kept.carry if kept is not None else None
     if res.rad_star is not None and not (drives or {}):
-        T1, fl, tmr1 = _star_advance(res, w.tick, w.tick + n)
+        T1, fl, tmr1 = _star_advance(res, w.tick, w.tick + n, carry=carry)
     else:
-        T1, fl, tmr1 = *F.rc_advance_arrays(res.spec, res.T0, drv, w.tick, w.tick + n), None
+        # the nonlinear piece's step is carried from one chunk to the next while the net is the same net (the same
+        # key): a restart at NL_H0_S spends its first steps doubling back to where the last chunk ended
+        T1, fl, tmr1 = *F.rc_advance_arrays(res.spec, res.T0, drv, w.tick, w.tick + n, carry=carry), None
     ref = refusals(w, res, sched, T1=T1, t_s=n * TICK_S)
     if ref:
         return False, {"refusals": ref}

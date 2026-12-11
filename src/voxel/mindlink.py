@@ -1040,8 +1040,19 @@ class VoxelBackend:
                 "act": None if limb is None else ACT[want if isinstance(want, str)
                                                      else want.get("tag", want.get("verb"))],
                 "aim": None if aim is None else int(aim.id), "flee": bool(st.get("flee")),
-                "dur": dur, "ends": None if limb is not None else self.w.tick + dur,
+                "dur": dur, "ends": None if limb is not None else self.w.tick + self._wake_after(option, dur),
                 "asked": None, "last": None, "from": None, "acted": False}
+
+    def _wake_after(self, option, dur):
+        """How long a timed step lasts. A QUIET WAIT (the option the bind made with WAIT_GRAIN_TICKS) ends on
+        the next tick of the shared grid, ((tick // G) + 1) * G, so the bodies of a quiet room wake together
+        (wave 16, reply 17 fold cut a): the wake times no longer stagger by job phase, and the folded stretch
+        between two wakes is a whole number of probe periods (G is a multiple of the probe period). It moves
+        a mind's wake by under one grain; the laws are untouched. Only the quiet wait: every other duration
+        is the verb's own."""
+        if dur == WAIT_GRAIN_TICKS and option.verb == self.cat.null_act.id:
+            return (self.w.tick // WAIT_GRAIN_TICKS + 1) * WAIT_GRAIN_TICKS - self.w.tick
+        return dur
 
     def _noticed(self, p):
         """The will layer's percept of this tick and where it came from, as

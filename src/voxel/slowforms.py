@@ -1867,11 +1867,15 @@ def _forcing(spec, drives, a, b, tbname="Tb", qname="q"):
     return (spec.Gb * tb_a + spec.q * qa), (spec.Gb * tb_b + spec.q * qb), tb_a, tb_b
 
 
-def rc_advance_arrays(spec, T0, drives, t0, t1, solver="auto", tol=1e-7, rad_forcing=True):
+def rc_advance_arrays(spec, T0, drives, t0, t1, solver="auto", tol=1e-7, rad_forcing=True, carry=None):
     """Advance a net from tick t0 to t1. Returns (T1, fluxes). Exact for
     constant coefficients and piecewise-linear drives (eigen path, n <= 256);
     Crank-Nicolson with step doubling above that (STEP class, tol relative to
-    the temperature swing). Radiative links are re-linearised per step."""
+    the temperature swing). Radiative links are re-linearised per step.
+
+    `carry` (a dict, or None): the nonlinear piece's step control, `hold`, is read from it at the start and left in it at
+    the end, so a caller that advances the SAME net in consecutive chunks does not restart the step at NL_H0_S each
+    time (the control halves a step that moves a conductance too far, so a carried step is as safe as a restarted one)."""
     T = np.asarray(T0, float).copy()
     E0 = spec.stored(T)
     dtb = drives.get("Tb")
@@ -1881,7 +1885,7 @@ def rc_advance_arrays(spec, T0, drives, t0, t1, solver="auto", tol=1e-7, rad_for
     pts = pieces({k: v for k, v in drives.items() if k in ("Tb", "q")}, t0, t1, g)
     src_J = 0.0
     qd = drives.get("q")
-    hold = None
+    hold = None if carry is None else carry.get("hold")
     for a, b in zip(pts[:-1], pts[1:]):
         h_total = (b - a) * TICK_S
         if h_total <= 0:
@@ -1898,6 +1902,8 @@ def rc_advance_arrays(spec, T0, drives, t0, t1, solver="auto", tol=1e-7, rad_for
                 T = rc_eigen_step(spec, T, f0, f1, h_total)
             else:
                 T = _cn_adaptive(spec, T, f0, f1, h_total, tol)
+    if carry is not None and hold is not None:
+        carry["hold"] = hold
     E1 = spec.stored(T)
     out = src_J - (E1 - E0)                  # what went to the boundary (energy balance)
     return T, {("E", "boundary", "sink"): out, ("E", "source", "twin"): -src_J}
