@@ -94,10 +94,10 @@ from src.mind.api import Belief, Job, JobEvent, Percept, Ref, SelfState
 from src.mind.loop import Mind, MindConfig
 from src.mind.record import Recorder
 
-from . import aidlaw, digestion as DG
+from . import aidlaw, digestion as DG, energetics as EN
 from .beliefs import HARM, view, _percept
 from .events import _rid
-from .materials import CHEST0, FLESH, TICK_S
+from .materials import BODY, CHEST0, FLESH, TICK_S
 from .policy import LIMBS, LINES, ORIENTING, WILL, TablePolicy, sheet
 
 NAME = "voxel"                  # the key of this backend in the verb catalog
@@ -174,6 +174,36 @@ ACT = {"take": "takes", "swing": "swings", "let_go": "releases",
 _SWALLOWED = frozenset({"drank", "ate"})
 # the body's own numbers the link hands the mind (Seen.body), from digestion.signals: 0 to 1
 BODY_SIGNALS = ("hunger", "thirst")
+# w18 mind lane (reply 18 Q2): two more numbers of the body, 0 to 1, for a chooser that reads numbers: "safety" (the body's harm) and "rest" (its
+# exertion), in Seen.body beside hunger and thirst. They are NOT in BODY_SIGNALS: the catalog's needs, the felt words, the fold watchpoints
+# (watch_levels) and the rules chooser read BODY_SIGNALS only (the rules arm reads hunger and thirst only, as before), so adding them changes no
+# score of the rules arm and no fold. THE MAPPING TO THE INN'S SCALE IS FIXED HERE, BEFORE ANY ROOM OUTCOME, and is never tuned on room results
+# (PASS_RULE_MVP1_addendum3_DRAFT.txt). The inn is lab/world2/world.py (drives(): safety = max(fear, (10 - hp)/10, ail), rest = fatigue).
+#   SAFETY. The body's harm is the engine's one combined tissue damage, min(1, p["hurt"] + p["burn"]) (injury.py reads them together against the
+#   same two thresholds). It is matched to the inn's safety by the two events both worlds have: being knocked down (the inn: hp <= 4, safety 0.6;
+#   the engine: faint_burn 0.2) and the inn's safety saturating at hp 0, short of death (hp <= -2) -> the engine's death_burn 0.45. So the map is
+#   the piecewise line through (0, 0), (faint_burn, 0.6), (death_burn, 1.0). Fade: p["hurt"] and p["burn"] never fall (no healing law yet, T10:
+#   "wounds do not heal here"), so a wound's safety stays for the whole run; it is the body's own record, not a decay we made up (u: a bruise
+#   heals in days, so a 6-day run slightly over-keeps a light wound). The inn's FEAR (0.15 a blow, x0.98 a turn) has no voxel body number and is
+#   not modelled; the acute pain (physiology, PAIN_TAU_S) never exceeds the harm it came from, so it adds nothing to the max.
+#   REST. The body's exertion is h["exert_Ms"] (bodyheat.py: the leaky integral of the MET above rest, tau 8 h (u)). The inn's fatigue is raised by
+#   EXERT per act; its largest per-turn rate is a flight ("flee to": 0.02 for DUR 2 turns of 288 s, lab/world2: 86400 s / 300 turns). The scale is
+#   the one that makes the same exertion raise the same drive: 576 s of running (the engine's own MET at its running threshold, EN.met_of_speed
+#   just above RUN_MPS, 8.5 MET, 7.5 above rest) -> +0.02. Sustained running then saturates at 1.0 after tau (50 flights, as in the inn).
+#   The inn's passive drift (RATE["rest"] 0.002 a turn awake) and its rest acts (sit, sleep) have no voxel counterpart here: a still body reads 0.
+INN_FLEE_REST, INN_FLEE_S = 0.02, 2 * 86400.0 / 300.0
+FLEE_MET = EN.met_of_speed(EN.RUN_MPS * (1.0 + 1e-9))
+REST_PER_METS = INN_FLEE_REST / ((FLEE_MET - 1.0) * INN_FLEE_S)
+HARM_KNOTS = ((0.0, 0.0), (BODY["faint_burn"], 0.6), (BODY["death_burn"], 1.0))
+
+
+def body_feels(p):
+    """(rest, safety) of a person's body on the inn's scale, 0 to 1 floats (the comment above fixes the mapping). A body with no heat record has no
+    exertion: rest 0. Pure: it reads p["heat"]["exert_Ms"], p["hurt"] and p["burn"] and writes nothing."""
+    h = p.get("heat") or {}
+    rest = min(1.0, max(0.0, REST_PER_METS * float(h.get("exert_Ms", 0.0))))
+    harm = min(1.0, max(0.0, float(p.get("hurt", 0.0)) + float(p.get("burn", 0.0))))
+    return float(rest), float(np.interp(harm, *zip(*HARM_KNOTS)))
 # What an 'operated' step counts as done: this body's own act on a mechanism is
 # on the record. 'jams' is not among them: it FAILS the step, with the law's
 # word (locked, held, barred, blocked) as the reason.
@@ -798,13 +828,16 @@ class VoxelBackend:
 
     def body(self, who):
         """The body's own measures for a chooser that reads numbers (Seen.body, seam.py): the
-        continuous 0 to 1 hunger and thirst of digestion.signals, as (name, number) pairs sorted
+        continuous 0 to 1 hunger and thirst of digestion.signals, plus its "rest" (exertion) and
+        "safety" (harm) on the inn's scale (BODY_SIGNALS' comment), as (name, number) pairs sorted
         by name. A body with no heat record has none."""
         p = self.person(who)
         if p.get("heat") is None:
             return ()
         sig = DG.signals(p["heat"]["stores"])
-        return tuple((n, float(sig[n])) for n in sorted(BODY_SIGNALS))
+        pairs = [(n, float(sig[n])) for n in BODY_SIGNALS]
+        pairs += list(zip(("rest", "safety"), body_feels(p)))
+        return tuple(sorted(pairs))
 
     def _payload(self, who, option):
         when, _, pay = self._bound.get(who, (None, (), {}))

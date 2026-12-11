@@ -22,6 +22,14 @@ between the two need vectors (no per-act reward exists anywhere), the world mode
 actor (tables W and U); `night_end` replays the day's steps with the largest |delta| (Mind.replay); `Learner.watch` is the watch update with
 watch_icpt (z is the intercept only). Not updated, because nothing here reads them: valence, habit, episodic, curiosity, partner models, concerns.
 
+UNMAPPED VERBS (w18, reply 18 Q2, PASS_RULE_MVP1_addendum3_DRAFT.txt): an option whose verb the reader has no row for (kick_in, shout_fire, close_door,
+any future one) used to score 0 forever, because a pick of it had no row to update (a = None). Now each such verb has ONE learnable scalar actor weight
+`Learner.uw[verb]`, starting at 0 (one per verb, not one shared), that is its actor score; the softmax `pi` is over the WHOLE typed menu, and the same
+TD actor rule moves it: uw[v] += lr_a delta (1[the pick is an option of v] - sum of pi over the options of v), the gradient of log pi with respect to
+that score; a pick of an unmapped verb also lowers the mapped options by the same rule (-lr_a delta pi_b on W and U) as every pick does. It has no
+world-model term (there is no row), no feature column, and it is kept in the checkpoint (the Learner is pickled whole) and in the day record
+(`weights()["unmapped_w"]`). Mapped verbs: a pick of a mapped option updates W and U by `ActorCritic.actor_update`, as before.
+
 Zero model calls: nothing here imports a model library; `model_calls` stays 0 and a test checks it. Every pick is appended to `log` as a typed delta
 (a plain dict with kind "pick").
 """
@@ -91,6 +99,7 @@ class Learner:
         if blob is not None:
             self.carried_from = self.load_blob(blob)
         self.D = self.mind.D
+        self.uw = {}                      # verb -> the learnable scalar actor weight of an unmapped verb (0 until it is first moved)
         self.unknown, self.unmapped, self.coarse = {}, {}, 0
         self.step, self._enc, self.sign0, self.learned, self.watched_n = None, None, {}, 0, 0
 
@@ -140,13 +149,14 @@ class Learner:
 
     def encode(self, seen):
         """(rows, Menu of the mapped options, their positions in the menu, need). Counts the unmapped verbs and dropped keys."""
-        need, rows, pos = self.needs(seen), [], []
+        need, rows, pos, self._un = self.needs(seen), [], [], []
         for i, o in enumerate(seen.menu.options):
             r, dropped = lab_option(o)
             for k in dropped:
                 self.unknown[k] = self.unknown.get(k, 0) + 1
             if r is None:
                 self.unmapped[o.verb] = self.unmapped.get(o.verb, 0) + 1
+                self._un.append((i, o.verb))
                 continue
             rows.append(r)
             pos.append(i)
@@ -155,10 +165,13 @@ class Learner:
         return rows, menu, pos, need
 
     def terms(self, seen):
-        """{'actor': n numbers, 'world': n numbers} over the WHOLE typed menu (an unmapped option has 0 in both), and the mapped positions."""
+        """{'actor': n numbers, 'world': n numbers} over the WHOLE typed menu (an unmapped option has its verb's scalar `uw` in the actor term, 0 until
+        moved, and 0 in the world term: no row), and the mapped positions."""
         n = len(seen.menu.options)
         actor, world = np.zeros(n), np.zeros(n)
         rows, menu, pos, need = self.encode(seen)
+        for i, verb in self._un:
+            actor[i] = self.uw.get(verb, 0.0)
         if rows:
             actor[pos] = self.mind.ac.scores(menu)
             world[pos] = self.mind.cfg["b_wm"] * self.D.drop(self.kind, need, self.mind.wm.predict(menu))
@@ -192,9 +205,12 @@ class Learner:
         rows, menu, pos = self._enc
         a = pos.index(i) if i in pos else None
         pi = np.asarray(p, float)[pos] if rows else np.zeros(0)
+        un = tuple(v for _, v in self._un)                                           # the unmapped options, in menu order: their verbs, probabilities and the pick
+        pu = np.asarray(p, float)[[j for j, _ in self._un]] if self._un else np.zeros(0)
+        ku = next((k for k, (j, _) in enumerate(self._un) if j == i), -1)
         E = float(self.D.D(self.kind, need))
         self.step = dict(menu=menu, a=a, pi=pi, need=np.array(need, float), E=E, s=self.state_vec(need), t=float(t),
-                         act=reader.key(rows[a]) if a is not None else None)
+                         act=reader.key(rows[a]) if a is not None else None, u=(un, pu, ku))
         self.mind.decisions += 1
 
     def close_step(self, need1, t1, terminal=False):
@@ -211,19 +227,50 @@ class Learner:
             err = m.wm.update(st["menu"].v[st["a"]], st["menu"].Z[st["a"]], np.asarray(need1, float) - st["need"])
         delta = m.ac.delta(r, st["s"], s1, dt, terminal)
         m.ac.critic_update(st["s"], delta)
-        if st["a"] is not None:
-            m.ac.actor_update(st["menu"], st["a"], st["pi"], delta)
-            m.ep.tonight.append((st["menu"], st["a"], st["pi"], st["s"], s1, r, dt, terminal, "room", st["act"]))
+        self.actor_update(st["menu"], st["a"], st["pi"], st["u"], delta)
+        m.ep.tonight.append((st["menu"], st["a"], st["pi"], st["s"], s1, r, dt, terminal, "room", st["act"], st["u"]))
         self.step = None
         self.learned += 1
         return dict(kind="learn", who=self.name, r=float(r), delta=float(delta), dt=dt, terminal=bool(terminal), mapped=st["a"] is not None,
                     wm_err=None if err is None else float(err))
 
+    def actor_update(self, menu, a, pi, u, delta, scale=1.0):
+        """The TD actor rule over the whole typed menu. `menu`, `a`, `pi`: the mapped options (a None for an unmapped pick; pi the probabilities of
+        the mapped options over the whole menu). `u` = (verbs, probabilities, pick index or -1) of the unmapped options. A mapped pick: exactly
+        `ActorCritic.actor_update`. An unmapped pick: the mapped options lose lr delta pi_b (no option of theirs was picked). Every unmapped verb's
+        scalar moves along grad log pi: lr delta (1[picked] - pi of its option)."""
+        ac = self.mind.ac
+        if a is not None:
+            ac.actor_update(menu, a, pi, delta, scale)
+        elif menu is not None:
+            lr = scale * ac.lr_a * delta
+            np.add.at(ac.W, menu.v, -lr * pi[:, None] * menu.Z)
+            np.add.at(ac.U, (menu.v, menu.t), -lr * pi)
+        verbs, pu, k = u
+        lr = scale * ac.lr_a * delta
+        for j, v in enumerate(verbs):
+            self.uw[v] = self.uw.get(v, 0.0) + lr * ((1.0 if j == k else 0.0) - float(pu[j]))
+
+    def replay(self):
+        """Mind.replay (the largest |delta| steps again at replay_scale: critic, actor, habit if K), over every step of the day including the unmapped
+        picks. With no unmapped option in a menu this is Mind.replay to the bit (a test)."""
+        m, c = self.mind, self.mind.cfg
+        steps = m.ep.tonight
+        d = [abs(m.ac.delta(r, s0, s1, dt, term)) for (_, _, _, s0, s1, r, dt, term, _, _, _) in steps]
+        k = max(1, int(round(c["replay"] * len(steps))))
+        for j in sorted(range(len(steps)), key=lambda i: -d[i])[:k]:
+            menu, a, pi, s0, s1, r, dt, term, room, act, u = steps[j]
+            delta = m.ac.delta(r, s0, s1, dt, term)
+            m.ac.critic_update(s0, delta, c["replay_scale"])
+            self.actor_update(menu, a, pi, u, delta, c["replay_scale"])
+            if "K" in m.mods and act is not None:
+                m.habit.update(room, [act], act, c["replay_scale"])
+
     def night_end(self):
-        """The day's replay (Mind.replay, the inn's night): the largest |delta| steps again at replay_scale. The open step stays open."""
+        """The day's replay (the inn's night): the largest |delta| steps again at replay_scale. The open step stays open."""
         m = self.mind
         if "E" in m.mods and m.ep.tonight:
-            m.replay()
+            self.replay()
         m.ep.tonight = []
 
     def watch(self, verb, s0, s1, age=ADULT_AGE):
@@ -324,6 +371,16 @@ class Household:
         if d is not None:
             d["t"] = int(self.clock())
             self.log.append(d)
+        return d
+
+    def drop(self, who):
+        """A body that LEFT the room (addendum 3): its open step is dropped, never learned from (the time after the exit is excluded). Logged as a typed delta."""
+        a = self.agents.get(who)
+        if a is None or a.step is None:
+            return None
+        a.step = None
+        d = dict(kind="drop", who=who, t=int(self.clock()) if self.clock is not None else None)
+        self.log.append(d)
         return d
 
     def night_end(self):

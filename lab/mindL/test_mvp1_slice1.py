@@ -180,7 +180,9 @@ def test_seen_body_gets_the_engines_floats_not_words():
         w.step()
     assert log, "the learner was never asked"
     for who, body, want in log:
-        assert body == want and len(body) == 2 and [k for k, _ in body] == ["hunger", "thirst"]
+        # w18 (reply 18 Q2, declared wiring change): Seen.body also carries the body's "rest" (exertion) and "safety" (harm) on the inn's scale, so four
+        # numbers, sorted by name; hunger and thirst are the same numbers as before.
+        assert body == want and len(body) == 4 and [k for k, _ in body] == ["hunger", "rest", "safety", "thirst"]
         assert all(isinstance(x, float) for _, x in body)
     # the body C starts with a thirst of 0.25 and a hunger of 0.31 (the continuous numbers): these are not the words' 0.0 and 0.6
     c = [dict(b) for who, b, _ in log if who == str(room["persons"][2]["pid"])]

@@ -6,7 +6,7 @@
     ... python3 lab/mindL/mvp1_run.py arm SEED ARM [--days 6] [--day-turns 288] [--tag T] [--mechanics-only]   one (seed, arm), resumes from its last day
     ... python3 lab/mindL/mvp1_run.py seed SEED [...]                      the three arms of a seed one after the other
     ... python3 lab/mindL/mvp1_run.py run [--seeds 11-20] [--par 4]        N seeds as parallel processes, each under MEM_CAP (default 1500M); take lab.lock around THIS call
-    ... python3 lab/mindL/mvp1_run.py status | check
+    ... python3 lab/mindL/mvp1_run.py status | check | outcomes [--tag T]   outcomes: LOST, LEFT and stayed per (seed, arm)
 
 WHAT A RUN DOES. Every (seed, arm) builds the room (lab/mindL/mvp1_room), gives it the engine's slow-time scheduler and the sealed-air region as the engine's
 own bench does, links the mind with the Rules chooser for a warm-up, and advances to the first multiple of the quiet-wait grid (12,000 ticks = 300 s): that
@@ -59,7 +59,8 @@ TURN_TICKS = 12000                 # mindlink.WAIT_GRAIN_TICKS: 300 s
 DAY_TURNS = 288                    # 86,400 s a room-day
 PERSONS = ("Jon", "Mara", "Pip")   # lab/mindL/b2.PEOPLE[:3]: carried body i (A, B, C) takes person i
 CHECK_DIRS = ("src/voxel", "src/mind")
-SIGNS = ("hunger", "thirst")
+SIGNS = ("hunger", "thirst", "hurt")      # what one body reads of another (lab/world2 perceived_need): hurt = the other's safety number (addendum 3)
+TICK_S = 0.025
 
 
 class RefuseRun(RuntimeError):
@@ -218,6 +219,9 @@ class Probe:
         self.acts = []                 # (tick, who, 'drink'|'eat'): intake acts done, for the watch update
         self.obs_ptr = {}
         self.dead_done = set()
+        self.arrived = {}              # who -> the tick of its 'arrives' event (it reached the exit)
+        self.left = {}                 # who -> the tick it LEFT the room (exact when the event was read, else the turn end that showed safe); kept for the whole run
+        self.left_done = set()
         self.new_day()
 
     def new_day(self):
@@ -241,6 +245,8 @@ class Probe:
                                         sig=self.last.get(who)))
                 if e.result in ("drank", "ate"):
                     self.acts.append((e.tick, who, "drink" if v == "drinks" else "eat"))
+            elif v == "arrives":
+                self.arrived[str(e.actor)] = e.tick
             elif v == "faints":
                 self.faints.append(dict(tick=e.tick, who=str(e.actor), why=e.why))
             elif v == "dies":
@@ -248,19 +254,21 @@ class Probe:
 
     # ---- the numbers
     def numbers(self, p):
-        from src.voxel import digestion as DG
+        from src.voxel import digestion as DG, mindlink as MLINK
         st = p["heat"]["stores"] if p.get("heat") else None
         if st is None:
             return None
         sig = DG.signals(st)
         gut = sum(it["water0"] * it["rem"] for it in st["gut"]) + st["si"].get("water", 0.0)
         b = st["books"]
+        rest, safety = MLINK.body_feels(p)
         return [round(float(sig["thirst"]), 9), round(float(sig["hunger"]), 9), float(DG.deficit_pct(st)), float(DG.deficit_tbw_pct(st)), float(st["water_ml"]),
                 float(st["bladder_ml"]), float(gut), float(st["glyc_g"]), float(st["fat_g"]), float(st["lean_g"]), float(b["GE_in"]), float(b["heat_J"]),
-                float(b["urine_J"]), float(b["faeces_J"]), int(bool(p["alive"])), int(bool(p["awake"]))]
+                float(b["urine_J"]), float(b["faeces_J"]), int(bool(p["alive"])), int(bool(p["awake"])),
+                round(rest, 9), round(safety, 9), int(bool(p.get("safe")))]
 
     TURN_COLS = ("thirst", "hunger", "deficit_pct", "deficit_tbw_pct", "water_ml", "bladder_ml", "gut_water_ml", "glyc_g", "fat_g", "lean_g",
-                 "GE_in_J", "heat_J", "urine_J", "faeces_J", "alive", "awake")
+                 "GE_in_J", "heat_J", "urine_J", "faeces_J", "alive", "awake", "rest", "safety", "safe")
 
     def turn_end(self):
         self.drain()
@@ -268,20 +276,25 @@ class Probe:
         for p in self.persons:
             n = self.numbers(p)
             row.append(n)
+            who = str(p["pid"])
+            if p.get("safe") and who not in self.left:       # LEFT: the body reached the exit (the engine's `safe`); its tick, from the event if read
+                self.left[who] = int(self.arrived.get(who, self.w.tick))
             if n is not None:
-                self.series[str(p["pid"])].append([self.w.tick, n[0], n[1]])
+                self.series[who].append([self.w.tick, n[0], n[1]])
         self.turns.append([self.w.tick, row, float(self.w.stores_owned()["g"])])
 
     def pick(self, who, seen, decision):
         o = seen.menu.options[decision.pick]
         b = dict(seen.body)
         self.last[who] = dict(b)
-        self.picks.append([self.w.tick, who, o.verb, o.key, round(float(decision.probs[decision.pick]), 6), b.get("thirst"), b.get("hunger")])
+        self.picks.append([self.w.tick, who, o.verb, o.key, round(float(decision.probs[decision.pick]), 6), b.get("thirst"), b.get("hunger"),
+                           b.get("rest"), b.get("safety")])
         self.series[who].append([self.w.tick, b.get("thirst"), b.get("hunger")])
 
     # ---- what the watch update reads (the other bodies' signs, as the lab's perceived_need)
     def observer(self, who):
         from lab.mindL import seam_adapter as SA
+        from src.voxel import mindlink as MLINK
         k = self.obs_ptr.get(who, 0)
         acts = {}
         for (_t, x, verb) in self.acts[k:]:
@@ -291,9 +304,9 @@ class Probe:
         now = {}
         for q in self.persons:
             x = str(q["pid"])
-            n = self.numbers(q) if x != who and q["alive"] and q["awake"] else None
+            n = self.numbers(q) if x != who and q["alive"] and q["awake"] and not q.get("safe") else None
             if n is not None:
-                now[x] = SA.reading(self.seed, self.w.tick, who, x, dict(zip(SIGNS, (n[1], n[0]))))
+                now[x] = SA.reading(self.seed, self.w.tick, who, x, dict(zip(SIGNS, (n[1], n[0], MLINK.body_feels(q)[1]))))
         return now, acts
 
 
@@ -380,6 +393,10 @@ class Run:
                 if not p["alive"] and who not in self.probe.dead_done:
                     self.probe.dead_done.add(who)
                     self.household.finish(who, self.pol.backend.body(who) if hasattr(self.pol.backend, "body") else None, terminal=True)
+            for who in self.probe.left:                      # a body that LEFT: the time after the exit is not learned from (its open step is dropped)
+                if who not in self.probe.left_done:
+                    self.probe.left_done.add(who)
+                    self.household.drop(who)
 
     def run_day(self):
         s0 = dict(self.stats, halts=dict(self.stats["halts"]))
@@ -407,7 +424,7 @@ class Run:
                 drink_thirst_icpt=float(m.M[vi, ti, 0]), drink_thirst_slope=float(m.M[vi, ti, col + ti]), W_drink_thirst=float(ac.W[vi, col + ti]),
                 eat_hunger_icpt=float(m.M[ei, a.D.DRIVES.index("energy"), 0]), W_eat_hunger=float(ac.W[ei, col + a.D.DRIVES.index("energy")]),
                 drink_cnt=float(m.cnt[vi]), eat_cnt=float(m.cnt[ei]), learned=a.learned, watched=a.watched_n, decisions=a.mind.decisions,
-                coarse=a.coarse, unmapped=dict(a.unmapped))
+                coarse=a.coarse, unmapped=dict(a.unmapped), unmapped_w={k: float(x) for k, x in sorted(a.uw.items())})
         return out
 
     def digest(self):
@@ -426,7 +443,7 @@ class Run:
         d = self.stats
         return dict(seed=self.seed, arm=self.arm, day=self.day, day_turns=self.day_turns, t0=self.t0, tick_end=self.w.tick, rule=RULE, **meta,
                     names=pr.names, turn_cols=list(Probe.TURN_COLS), turns=pr.turns, picks=pr.picks, intake=pr.intake, faints=pr.faints, dies=pr.dies,
-                    series=pr.series, learn=learn, weights=self.weights(), event_gaps=pr.gaps, event_gap_rows=pr.gap_rows,
+                    series=pr.series, left={k: int(v) for k, v in pr.left.items()}, learn=learn, weights=self.weights(), event_gaps=pr.gaps, event_gap_rows=pr.gap_rows,
                     wall_s=round(d["wall_s"] - s0["wall_s"], 2), fine_ticks=d["stepped"] - s0["stepped"], jumped_ticks=d["jumped"] - s0["jumped"],
                     off_grid_turns=d.get("off_grid", 0), digest=self.digest(), faint_why_thirst="thirst")
 
@@ -501,6 +518,66 @@ def run_arm(seed, arm, days, day_turns, tag, mechanics_only, log=print):
     if days >= 6 or tag != "runs":
         (out / "done.json").write_text(json.dumps(dict(seed=seed, arm=arm, days=run.day, commit=meta["commit"], judged=meta["judged"])))
     return summary
+
+
+# ================================================================== outcomes: LOST, LEFT, stayed (addendum 3)
+def body_outcomes(days):
+    """The outcome of every body of ONE (seed, arm) from its day records (a list of the `day_NN.json` dicts in order).
+    LOST (addendum 1: DEAD or a DEHYDRATION FAINT, a faint whose why is "thirst") and LEFT (the body reached the exit: the engine's `safe`) are two
+    different outcomes. LOST wins only if it came first (a fainted body can be hauled out by another; it was lost before it left). A LEFT body is never
+    counted as a 6-day survivor; `stayed` is a body that was neither, to the end of the last day. {who: dict(outcome, lost_tick, left_tick, room_s)};
+    room_s is the time the body spent in the room (the time after its exit is excluded: the T-WASTE and X windows use it, see `in_room`)."""
+    last = days[-1]
+    t0 = last["t0"]
+    cols = last["turn_cols"]
+    lost, left = {}, {k: int(v) for k, v in last.get("left", {}).items()}
+    for d in days:
+        for f in d["faints"]:
+            if f["why"] == "thirst":
+                lost.setdefault(f["who"], int(f["tick"]))
+        for f in d["dies"]:
+            lost.setdefault(f["who"], int(f["tick"]))
+    end = int(last["tick_end"])
+    out = {}
+    for who in last["names"]:
+        lt, ex = lost.get(who), left.get(who)
+        if lt is not None and (ex is None or lt <= ex):
+            oc = "LOST"
+        elif ex is not None:
+            oc = "LEFT"
+        else:
+            oc = "stayed"
+        out[who] = dict(name=last["names"][who], outcome=oc, lost_tick=lt, left_tick=ex, room_s=round(((ex if ex is not None else end) - t0) * TICK_S, 3))
+    return out
+
+
+def in_room(rec, who, tick):
+    """True while `who` is in the room at `tick` (before its exit): the filter every per-body-day measure of T-WASTE and X applies (turn rows, intake
+    events, picks). A body that never left is always in."""
+    ex = rec.get("left", {}).get(who)
+    return ex is None or tick <= int(ex)
+
+
+def cmd_outcomes(a):
+    """Per arm, over the seeds that have records: bodies, LOST, LEFT, stayed (LEFT is printed beside LOST, never inside it)."""
+    tag = a.tag
+    tot = {arm: dict(n=0, LOST=0, LEFT=0, stayed=0, room_days=0.0) for arm in ARMS}
+    for s in SEEDS + (SMOKE_SEED,):
+        for arm in ARMS:
+            out, _ = paths(s, arm, tag)
+            files = sorted(out.glob("day_*.json")) if out.exists() else []
+            if not files:
+                continue
+            oc = body_outcomes([json.loads(f.read_text()) for f in files])
+            row = "  ".join(f"{v['name']}:{v['outcome']}" for v in oc.values())
+            print(f"seed {s} {arm}: {len(files)} days  {row}")
+            for v in oc.values():
+                t = tot[arm]
+                t["n"] += 1
+                t[v["outcome"]] += 1
+                t["room_days"] += v["room_s"] / 86400.0
+    for arm, t in tot.items():
+        print(f"{arm}: bodies {t['n']}  LOST {t['LOST']}  LEFT {t['LEFT']}  stayed {t['stayed']}  body-days in the room {t['room_days']:.2f}")
 
 
 # ================================================================== commands
@@ -588,6 +665,8 @@ def main(argv=None):
         p.add_argument("--tag", default="runs")
         p.add_argument("--mechanics-only", action="store_true")
     sub.add_parser("status")
+    o = sub.add_parser("outcomes")
+    o.add_argument("--tag", default="runs")
     a = ap.parse_args(argv)
     if a.cmd == "blobs":
         for s in a.seeds:
@@ -601,6 +680,8 @@ def main(argv=None):
         cmd_run(a)
     elif a.cmd == "status":
         cmd_status(a)
+    elif a.cmd == "outcomes":
+        cmd_outcomes(a)
     elif a.cmd == "check":
         a.day_turns = a.day_turns if a.day_turns != DAY_TURNS else 12
         a.days = a.days if a.days != 6 else 1

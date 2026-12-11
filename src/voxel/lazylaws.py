@@ -92,7 +92,12 @@ MATTER_PURE = frozenset((
     "_law_conduct", "_law_rise", "_law_outdoors", "_law_o2", "_law_air",
     "_law_radiate", "_law_outdoor", "_law_ground", "_law_climate"))
 # THE LAWS THAT DO NOT WRITE E (heat). The rest end the summary of the heat (`_hot`).
-E_PURE = frozenset()
+# E45 (c): the oxygen law moves oxygen and smoke and nothing else (it reads T, writes `o2` and `smoke`, touches the "gas"
+# bricks), so it ends no summary of the heat: the box, the temperatures and the three answers hold E, the skin and the
+# matter, none of which it writes. It was in no list, so the summary was thrown away after every oxygen pass and made
+# again for the pneumatic law's `_warm_cells_win` (one of about four makes a tick). Audit mode checks the kept summary
+# against a fresh one on every ask (`_hot`), so a law that writes E under this name is caught.
+E_PURE = frozenset(("_law_o2",))
 # A LAW THAT CAN PROVE IT HAS NOTHING TO DO: the method that says so (before it runs), and
 # whether the law is then not called at all (SKIP) or called as it is (the proof keeps the memo).
 PROOFS = {"_law_crack": "_lz_quiet_crack", "_law_boil": "_lz_quiet_boil",
@@ -171,7 +176,7 @@ def _wrap(name, f):
 class _Hot:
     """What the cells that are not at rest say, for the laws that look at them (kept
     until a law that can change them has run; `LazyLawsMixin._hot`)."""
-    __slots__ = ("ebox", "box", "T", "burn_asleep", "skin_quiet", "hot45")
+    __slots__ = ("ebox", "box", "T", "burn_asleep", "skin_quiet", "hot45", "tmax")
 
     def sig(self):
         return (self.ebox, self.box, self.burn_asleep, self.skin_quiet, self.hot45,
@@ -287,6 +292,7 @@ class LazyLawsMixin:
         h.box = box
         h.T = None
         h.burn_asleep, h.skin_quiet, h.hot45 = True, True, False
+        h.tmax = None            # the hottest T of the box when the box holds no skin at all (else None): E45 (d)
         if box is not None:
             T = self._T_of(self.E[box], cap[box])        # the same rounding as World.T() (EA6: E is float64)
             if (getattr(self, "climate", None) is not None
@@ -304,20 +310,27 @@ class LazyLawsMixin:
                     T = t2
             h.T = T
             sk = skin[box] if skin is not None else 0.0     # (no skin field yet: no skin)
-            hi = T + (np.abs(sk) if skin is not None else 0.0)
+            # E45 (c): with no skin in the box (a room that is only warm: the skin is the film of a burning or a boiling
+            # thing) `T + |sk|` and `T + sk` are `T` itself (x + 0.0 == x for every float, a NaN stays a NaN), so
+            # the three passes that made them, and their maxima, are one maximum of `T`. A skin anywhere in the box:
+            # the passes as they were.
+            noskin = skin is None or not sk.any()
+            hi = T if noskin else T + np.abs(sk)
             mat = self.mat[box]
             # A cell that catches is at or above the lowest catching point (`_CATCH_MIN`), so when the
             # hottest cell is under it nothing catches, and the per-cell tests are not needed; the same
             # for the boil and 45 C questions below. (A NaN makes the comparison False: the full tests run.)
-            if _EXACT32 and float(hi.max()) < _CATCH_MIN:
+            tmax = float(T.max()) if noskin else None
+            h.tmax = tmax
+            if _EXACT32 and float(hi.max() if tmax is None else tmax) < _CATCH_MIN:
                 h.burn_asleep = True
             else:
                 warm = (hi >= _IGN_ARR[mat]) & (self.smass[box] > 0)
                 oil = (self.fl[box] == OIL) & (self.fvol[box] > 0) & (hi >= FLUID[OIL][3])
                 h.burn_asleep = not (warm.any() or oil.any())
-            tsk = T + sk
-            h.skin_quiet = True if _EXACT32 and float(tsk.max()) <= BOIL else not (tsk > BOIL).any()
-            h.hot45 = False if _EXACT32 and float(T.max()) <= 45.0 else bool(((T > 45.0) & (mat == AIR)).any())
+            tsk = T if noskin else T + sk
+            h.skin_quiet = True if _EXACT32 and float(tsk.max() if tmax is None else tmax) <= BOIL else not (tsk > BOIL).any()
+            h.hot45 = False if _EXACT32 and float(T.max() if tmax is None else tmax) <= 45.0 else bool(((T > 45.0) & (mat == AIR)).any())
         return h
 
     # ------------------------------------------------------------ proofs of "nothing to do"
@@ -393,12 +406,22 @@ class LazyLawsMixin:
         if (not self._lz_on() or s is None or s.shape != self.shape or _BURN_FLOOR <= AMBIENT):
             return None
         h = self._hot()
-        if h.ebox is not None and box_volume(h.ebox) * 2 > self.E.size:
+        climate = getattr(self, "climate", None) is not None
+        # E45 (d): a world with no climate answers from the summary at any box size. Outside the box E == 0, so T is
+        # AMBIENT there exactly and it is under every threshold (`_BURN_FLOOR > AMBIENT`); inside it `h.T` is the T()
+        # of the cells. Only a climate world, where T() is E / capacity everywhere once the box is most of the world,
+        # still takes the full code (its rest is not 20 C). A room warmed 20-37 C has a box that is most of the world
+        # and nothing that burns: `_burning_scan` read six masks over it 1.8 times a tick for nothing.
+        if climate and h.ebox is not None and box_volume(h.ebox) * 2 > self.E.size:
             return None
-        if getattr(self, "climate", None) is not None and h.box != h.ebox:
+        if climate and h.box != h.ebox:
             return None
         out = np.zeros(self.shape, bool)
         box = h.box
+        if box is not None and _EXACT32 and h.tmax is not None and h.tmax < _BURN_FLOOR:
+            # no skin in the box (`T + s` is `T`) and its hottest cell is under every burning threshold: nothing
+            # burns, and the temperature plus the skin was not worth a pass over a box that is most of the room
+            return audit.check("burning", out, self._burning_scan)
         if box is not None:
             T = h.T + s[box]
             # (every threshold below is at or above `_BURN_FLOOR` and the oil's: a box whose hottest cell is
@@ -461,8 +484,7 @@ class LazyLawsMixin:
             self.heat_capacity()                         # T() asks it,
             self.porosity()                              # and the law asks this before its gate
             if self._o2_asleep_win():
-                memo.state(self).skipbump = True         # it changed nothing: the heat summary stands
-                return
+                return                                   # (it changed nothing)
         return super()._law_o2()
 
     def _o2_asleep_win(self):

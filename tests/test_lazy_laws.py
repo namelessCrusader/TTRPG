@@ -456,3 +456,59 @@ def test_the_coarse_warmth_of_a_climate_world_is_the_full_one_and_is_audited(mon
     assert lazyaudit.COUNTS.get("warm_cells", 0) == n + 1
     assert got.tobytes() == full._warm_cells().tobytes()
     assert float(got.max()) > 0.0           # (the fire is warming the air: this is not the empty case)
+
+
+# ------------------------------------------------------------------ E45 (c), (d)
+def _warm_world(lazy=True, spot=None):
+    """A room warmed all over by 17 K (the box of the unsettled is most of the world), no fire; `spot` (a temperature) heats
+    one wood cell as hot as that."""
+    w = _room(lazy, people=0)
+    cap = w.heat_capacity()
+    w.E[...] = np.where(w.mat == AIR, 17.0 * cap, 0.0)
+    if spot is not None:
+        w.fill(20, 22, 20, 22, 1, 2, WOOD)
+        cap = w.heat_capacity()
+        w.E[20:22, 20:22, 1:2] = (spot - 20.0) * cap[20:22, 20:22, 1:2]
+    _BR.touch_all(w, "E")
+    return w
+
+
+@pytest.mark.parametrize("spot", [None, 120.0, 400.0])
+def test_E45d_burning_in_a_room_warm_all_over_is_the_full_answer(monkeypatch, spot):
+    """E45 (d): the summary answers `burning()` at any box size in a world with no climate (it bailed out when the box
+    was most of the world and ran the six masks over all of it, twice a tick, for a room with nothing hot). The answer is
+    the same cell for cell, with the audit on, with nothing hot, a warm cell under the burning point and a burning one."""
+    monkeypatch.setenv("MARK1_AUDIT_LAZY", "1")
+    lazyaudit.COUNTS.clear()
+    lazy, full = _warm_world(True, spot), _warm_world(False, spot)
+    assert lazy._hot().ebox is not None
+    from src.voxel.window import box_volume
+    assert box_volume(lazy._hot().ebox) * 2 > lazy.E.size, "the box must be most of the world for this test to mean anything"
+    for _ in range(4):
+        _step(lazy)
+        _step(full)
+        assert lazy.burning().tobytes() == full.burning().tobytes()
+    assert lazyaudit.COUNTS.get("burning", 0) > 0
+
+
+@pytest.mark.parametrize("fire", [False, True])
+def test_E45c_the_oxygen_law_leaves_the_summary_of_the_heat_standing_and_the_world_is_the_full_world(monkeypatch, fire):
+    """E45 (c): `_law_o2` writes oxygen and smoke, not E, the skin or the matter (it is named in `E_PURE`), so the summary
+    of the heat made before it is the one after it. With the audit on, the kept summary is compared with a fresh one at
+    every ask, and the lazy world is the full world bit for bit, with an uneven oxygen field (the law really runs) and, in
+    one case, a fire (it eats oxygen in the burn law and the summary must change then)."""
+    monkeypatch.setenv("MARK1_AUDIT_LAZY", "1")
+    lazyaudit.COUNTS.clear()
+    from src.voxel import lazylaws as LL
+    assert "_law_o2" in LL.E_PURE
+    lazy, full = _room(True, fire=fire), _room(False, fire=fire)
+    for w in (lazy, full):
+        w.step()                                   # (the oxygen field is made by the first step)
+        w.o2[8:12, 8:12, 2:5] *= 0.9
+    assert not getattr(type(lazy)._law_o2, "_lz_wrapper", False)
+    for i in range(12):
+        _step(lazy)
+        _step(full)
+        assert _differs(_state(lazy), _state(full)) is None, "tick %d" % i
+    if not fire:                       # (a burning world makes the summary afresh each time: no kept one to audit)
+        assert lazyaudit.COUNTS.get("hot", 0) > 0

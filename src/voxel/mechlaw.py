@@ -98,6 +98,18 @@ def _gap_cells(a, b):
     return int(np.abs(ca[:, None, :] - cb[None, :, :]).max(axis=2).min())
 
 
+class SwingRefused:
+    """A refused swing: falsy, with why ("stop" or "blocked") and the blocker
+    cells (None at a stop). `_start_swing` deposits nothing when it refuses."""
+    __slots__ = ("reason", "cells")
+
+    def __init__(self, reason, cells=None):
+        self.reason, self.cells = reason, cells
+
+    def __bool__(self):
+        return False
+
+
 class MechanismsMixin:
     # the two energy books this mixin owns; instance values appear on first use
     mech_in = 0.0                 # joules booked for releases with no actor
@@ -837,11 +849,15 @@ class MechanismsMixin:
             started = self._start_swing(rec, direction, omega0=imp["omega"],
                                         actor=actor, why=why, ke0=imp["KE_leaf"],
                                         kick_actor=actor)
-            out["swing"] = started
+            out["swing"] = bool(started)
             out["result"] = "swing" if started else "blocked"
+            # E44: ONE depositor. A refused swing deposited nothing; the leaf's
+            # kinetic energy lands here, once: on the blocker cells when a
+            # blocker stopped it, on the hinge cells at a stop (or latch).
             self._book_blow(rec, cell, E0, imp["KE_foot"],
                             imp["KE_leaf"] if started else 0.0, actor, out,
-                            leaf_dissipated=0.0 if started else imp["KE_leaf"])
+                            leaf_dissipated=0.0 if started else imp["KE_leaf"],
+                            leaf_cells=None if started else started.cells)
         else:
             out["impact"] = imp
             out["result"] = "held" if not released else "cracked"
@@ -850,18 +866,22 @@ class MechanismsMixin:
         return out
 
     def _book_blow(self, rec, cell, E0, ke_foot, ke_leaf_pending, actor, out,
-                   leaf_dissipated=0.0):
+                   leaf_dissipated=0.0, leaf_cells=None):
         """Close the striker's joules: contact deformation heat now; the foot's
         rebound and a held leaf's rebound dissipated at once; a leaf set
         swinging keeps its kinetic energy pending (off the ledger, in the
         swing) until the swing ends. Everything is the actor's debit (or
-        mech_in with none)."""
+        mech_in with none). `leaf_cells` names where the dissipated leaf
+        energy lands (the blockers that stopped it); default the hinge cells."""
         heat = E0 - ke_foot - ke_leaf_pending - leaf_dissipated
         c = self._contact_cells(rec, cell)
         if heat > 0.0:
             self.deposit(c, heat, actor=actor)
         if leaf_dissipated > 0.0:
-            self.deposit(self._hinge_cells(rec), leaf_dissipated, actor=actor)
+            lc = None if leaf_cells is None or not len(leaf_cells) \
+                else leaf_cells[:_HEAT_MAX_CELLS]
+            self.deposit(self._hinge_cells(rec) if lc is None else lc,
+                         leaf_dissipated, actor=actor)
         if ke_foot > 0.0:
             fc = self._foot_cells(actor) if actor is not None else c
             self.deposit(fc if fc is not None else c, ke_foot, actor=actor)
@@ -1010,7 +1030,8 @@ class MechanismsMixin:
     def _start_swing(self, rec, direction, omega0=0.0, actor=None, why=None,
                      ke0=0.0, kick_actor=None):
         """Begin a swing. Refused (and 'jams' emitted) when a body or object
-        stands in the sector or the door is already at that limit."""
+        stands in the sector or the door is already at that limit. A refusal is
+        a falsy SwingRefused (reason, blocker cells); it deposits nothing."""
         cells = self._cells_of(rec["leaf"])
         j = rec["joints"][0]
         s_open = rec["s_open"]
@@ -1036,9 +1057,9 @@ class MechanismsMixin:
                 self._ev("jams", actor=None if actor is None else actor["pid"],
                          target=("thing", rec["leaf"]), place=c, result="blocked",
                          cause=why, text="", data=(("by", int(self.eid[c])),))
-            if ke0 > 0.0:                      # a kicked leaf's energy goes as heat
-                self.deposit(block[:_HEAT_MAX_CELLS], ke0, actor=kick_actor)
-            return False
+            # deposits nothing (E44): the caller books the leaf's energy once,
+            # on these cells
+            return SwingRefused("blocked", block)
         rec["jammed"] = False
         I, mass = self._leaf_I(rec, cells)
         rec["swing"] = {"t0": self.tick, "theta": 0.0, "omega": float(omega0),

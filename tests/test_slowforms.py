@@ -1164,3 +1164,37 @@ def test_no_random_module_is_imported_by_the_scheduler_files():
                 assert (node.module or "").split(".")[0] != "random", name
             if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
                 assert not (node.value.id == "np" and node.attr == "random"), name
+
+
+@pytest.mark.parametrize("seed", range(6))
+@pytest.mark.parametrize("rise_max", [None, 0.5])
+@pytest.mark.parametrize("ctl", [False, True])
+def test_E45b_dyn_face_g_and_dyn_eval_are_bit_identical_to_the_per_call_masks(seed, rise_max, ctl):
+    """E45 (b): the faces are split by kind once (`_dyn_pre`); every float operation is the reference's on the same
+    values, so the answer must agree to the last bit, over random nets with all three kinds, faces onto the boundary,
+    both sides, the film on and off, every axis."""
+    rng = np.random.default_rng(4500 + seed)
+    n, nf = 40, 400
+    kind = rng.integers(0, 3, nf)
+    na = rng.integers(0, n, nf)
+    nb = np.where(rng.random(nf) < 0.2, -1, rng.integers(0, n, nf))
+    link = np.where(nb >= 0, rng.integers(0, 300, nf), -1)
+    c = rng.random(nf) * 0.2 + 0.01
+    side = rng.random(nf) < 0.5
+    L = rng.random(nf) * 0.3
+    ax = rng.integers(0, 3, nf)
+    k = dict(dx=0.05, k_air=0.026, eddy=1000.0 * 1.2 / 7500.0, t0=20.0, h_conv=10.0, eps_gas=0.2,
+             sigma=5.670374e-8, grav=9.81, tick_s=T, rise_max=rise_max,
+             nat=(1.42, 0.1, 1.32, 0.14, 0.59), nat_floor=0.5)
+    d = F.NetDyn(kind, link, na, nb, c, side, k, L=L, ax=ax)
+    for _ in range(4):
+        Tn = 20.0 + 60.0 * rng.random(n) - 10.0 * rng.random(n)
+        tb = float(rng.uniform(-5, 30))
+        ref = F.dyn_face_g_ref(d, Tn, tb, ctl)
+        got = F.dyn_face_g(d, Tn, tb, ctl)
+        assert ref.tobytes() == got.tobytes()
+        internal = d.nb >= 0
+        gl = np.bincount(d.link[internal], ref[internal], 300)
+        gbx = np.bincount(d.na[~internal], ref[~internal], n)
+        gl2, gbx2 = F.dyn_eval(d, Tn, tb, 300, n, ctl)
+        assert gl.tobytes() == gl2.tobytes() and gbx.tobytes() == gbx2.tobytes()

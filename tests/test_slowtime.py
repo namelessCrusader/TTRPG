@@ -623,3 +623,61 @@ def test_crosses_is_a_note_until_the_verb_exists():
         assert any(e.verb == "crosses" for e in w.events.since(ids - 1))
     else:
         assert w.events.next_id == ids                                  # no event, no shifted id
+
+
+# ─────────────────────────────────────── E45 (a): the looks while blocked ramp up ──
+def test_E45a_the_looks_while_blocked_start_at_one_tick_double_and_stop_at_the_chunk(monkeypatch):
+    """A room that is blocked looks again after 1, 2, 4, ... ticks up to STEP_CHUNK, not after a fixed 40: a gate that
+    opens one tick after a decision (the grid tick of a quiet room) is found at once. Only the cadence of the question
+    changes; every tick is stepped by the tick laws as before."""
+    w = _room()
+    sched = ST.Scheduler()
+    w.slow = sched
+    sizes, asked = [], []
+
+    def blocked(w_, tier=0, probe_=False, sched=None, pre=None):
+        asked.append(int(w_.tick))
+        return Q.Quiet(False, w_.tick, [Q.Blocker("persons", 0, "awake person")], tier=tier)
+
+    real_step = ST._step
+
+    def step(w_, n, rep, stop_ev=None):
+        sizes.append(n)
+        return real_step(w_, n, rep, stop_ev)
+
+    monkeypatch.setattr(Q, "quiet", blocked)
+    monkeypatch.setattr(ST, "_step", step)
+    w.step()
+    t0 = int(w.tick)
+    ST.advance(w, 1500, approx=True, sched=sched)           # (it asks while more than 2 PERIOD + 4 ticks are left)
+    assert sizes[:7] == [1, 2, 4, 8, 16, 32, 40]
+    assert max(sizes) == ST.STEP_CHUNK and sum(sizes) == 1500 and w.tick == t0 + 1500
+    assert asked[0] == t0 and asked[1] == t0 + 1 and asked[2] == t0 + 3
+
+
+def test_E45a_a_look_that_finds_the_room_quiet_starts_the_ramp_again(monkeypatch):
+    w = _room()
+    sched = ST.Scheduler()
+    w.slow = sched
+    sizes = []
+    calls = [0]
+
+    def alternate(w_, tier=0, probe_=False, sched=None, pre=None):
+        calls[0] += 1
+        if calls[0] in (3, 4):     # quiet, but too near an event to jump: the driver steps and asks again
+            return Q.Quiet(True, w_.tick + 3, (), tier=tier)
+        return Q.Quiet(False, w_.tick, [Q.Blocker("persons", 0, "awake person")], tier=tier)
+
+    real_step = ST._step
+
+    def step(w_, n, rep, stop_ev=None):
+        sizes.append(n)
+        return real_step(w_, n, rep, stop_ev)
+
+    monkeypatch.setattr(Q, "quiet", alternate)
+    monkeypatch.setattr(ST, "_step", step)
+    w.step()
+    ST.advance(w, 1500, approx=True, sched=sched)
+    assert sizes[0] == 1 and sizes[1] == 2          # blocked twice: 1, 2
+    assert sizes[2] == sizes[3] == 6                # two quiet looks near an event: stepped to it (until + 3)
+    assert sizes[4] == 1 and sizes[5] == 2          # the next blocked look starts the ramp again

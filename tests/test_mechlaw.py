@@ -823,25 +823,59 @@ def test_the_smallest_door_swings_open_and_every_heat_deposit_names_a_cell():
 
 
 def test_a_kick_let_go_against_a_one_cell_blocker_books_its_joules_in_that_cell():
-    """_start_swing refused: the kicked leaf's energy goes as heat into
-    block[:_HEAT_MAX_CELLS]. A 1-cell leaf with ONE stone in its sweep is refused
-    by that one blocker (before the 13a fix its own latch jamb refused it)."""
+    """E44 (reply 18 Q7): _start_swing refused deposits NOTHING and returns the
+    blocker cells; _book_blow is the one depositor and lands the leaf's energy on
+    them. (Before E44 both deposited it: +37.5 J from nowhere on a blocked kick.)
+    A 1-cell leaf with ONE stone in its sweep is refused by that one blocker."""
     w, mid, p = _room(W=1, H=1, latch=False)
     rec = w.mechs[mid]
     w.fill(10, 11, WALL_Y - 1, WALL_Y, 1, 2, STONE)      # one stone in the sweep
     seen = _Seen(w)
     e0, m0, wo0 = w.total_energy(), w.mech_in, w.work_out
-    assert w._start_swing(rec, -1, omega0=1.0, ke0=5.0, kick_actor=None) is False
+    r = w._start_swing(rec, -1, omega0=1.0, ke0=5.0, kick_actor=None)
+    assert not r and r.reason == "blocked" and len(r.cells) == 1
+    assert seen.n == [] and w.mech_in == m0 and w.work_out == wo0
+    out = {}
+    w._book_blow(rec, (10, WALL_Y, 1), 5.0, 0.0, 0.0, None, out,
+                 leaf_dissipated=5.0, leaf_cells=r.cells)
     assert seen.n == [(1, 5.0)]
     assert w.mech_in - m0 == 5.0 and w.work_out == wo0
     assert w.total_energy() - e0 == pytest.approx(5.0, rel=1e-6)
     # with the kicker: the same cell, debited from them and credited to work_out
     rec["jammed"] = False
-    assert w._start_swing(rec, -1, omega0=1.0, ke0=3.0, kick_actor=p) is False
+    r = w._start_swing(rec, -1, omega0=1.0, ke0=3.0, kick_actor=p)
+    assert not r and r.reason == "blocked" and len(seen.n) == 1
+    w._book_blow(rec, (10, WALL_Y, 1), 3.0, 0.0, 0.0, p, {},
+                 leaf_dissipated=3.0, leaf_cells=r.cells)
     assert seen.n[-1] == (1, 3.0)
     assert (w.mech_in - m0, w.work_out - wo0) == (5.0, 3.0)
     assert p["_work_J"] == pytest.approx(3.0, rel=1e-12)
     assert w.total_energy() - e0 == pytest.approx(8.0, rel=1e-6)
+
+
+def test_E44_a_blocked_kick_through_the_blow_closes_to_1e6_joules():
+    """The whole blow (blow -> _start_swing refused -> _book_blow): every kick,
+    held, cracked or blocked, lands exactly the joules it was paid. Fails on base37
+    (a blocked kick landed the leaf's energy twice: on the blockers and the hinge)."""
+    w, mid, p = _room(flaw=False)
+    rec = w.mechs[mid]
+    cells = w._cells_of(rec["leaf"])
+    sector = w._swing_sector(rec, cells, rec["s_open"], math.pi / 2.0)
+    leaf = {tuple(c) for c in cells.tolist()}
+    far = [tuple(int(v) for v in c) for c in sector if tuple(int(v) for v in c) not in leaf]
+    x, y, z = max(far, key=lambda c: (abs(c[0] - 10) + abs(c[1] - WALL_Y), c))
+    w.fill(x, x + 1, y, y + 1, z, z + 1, STONE)          # one stone in the sweep
+    blocked = 0
+    for _k in range(400):
+        e0, m0, wo0 = w.total_energy(), w.mech_in, w.work_out
+        r = w.blow(mid, m_s=5.6, v_s=6.0, side="open")
+        paid = (w.mech_in - m0) + (w.work_out - wo0)
+        assert w.total_energy() - e0 == pytest.approx(paid, abs=1e-6)
+        assert paid == pytest.approx(0.5 * 5.6 * 36.0, abs=1e-6)
+        if r["result"] == "blocked":
+            blocked += 1
+            break
+    assert blocked, "no kick released the leaf into the stone"
 
 
 def test_a_swing_stopped_by_one_cell_in_its_way_books_all_its_energy():

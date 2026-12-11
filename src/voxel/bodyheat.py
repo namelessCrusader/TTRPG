@@ -127,6 +127,17 @@ def zones_by_height(cells):
 
 
 # ================================================================ sinks =====
+
+# THE BODY'S EXERTION (w18 mind lane, reply 18 Q2; T10 names fatigue as future, this is its smallest felt part). One state per body record,
+# h["exert_Ms"], in MET-seconds: the leaky integral of the work above rest,
+#     dX/dt = x - X / tau,   x = (MET - 1) + (shiver + billed acts) / (1.22 W/kg x mass)   [MET above the ISO rest of 1 MET]
+# with x constant over a step of dt seconds the closed form is EXACT for any dt:  X1 = X0 e^(-dt/tau) + x tau (1 - e^(-dt/tau)).
+# So the tick path (bh_second, any dt), the night skip (bh_skip, dt = the whole fold) and a slow-time fold all give the same X for the same
+# power history, and a skipped hour is not a different body. It writes no joule: it is a reading of power the law already books.
+# tau = 8 h (u: the recovery of a body from a day's labour is a night's rest; no library number yet, request 2026-12-11-mark1-drink-meal-onset
+# item 3 asks for the optional card). The mind reads it through mindlink (the scale to the inn's rest drive is fixed THERE, not here).
+EXERT_TAU_S = 8.0 * 3600.0
+
 class _WorldSink(OpenWorldSink):
     """The open-world sink bound to the host: heat goes to host.shed, grams and
     litres to host.gone. The tick path and the skip path call the same one."""
@@ -459,6 +470,8 @@ class BodyHeatMixin:
         act_J = float(sum(pend.values()))
         pend.clear()
         P_act_w = act_J / dt
+        if h["alive"]:
+            self.bh_exert(h, dt, max(met - 1.0, 0.0) + (P_shiv + P_act_w) / (EN.MET_W_PER_KG * mass))
         P_demand = P_tissue + P_gait + P_shiv
         if h["alive"]:
             dg = DG.step(st, dt, P_demand, mass_kg=mass)
@@ -761,6 +774,11 @@ class BodyHeatMixin:
         h["T_pool"] = float(BN.temps(nodes)[BN.POOL])
         h["film_g"] = nodes["film_g"].tolist()
 
+    def bh_exert(self, h, dt, x_met):
+        """Advance the body's exertion integral (MET-seconds) by `dt` seconds of a constant work `x_met` MET above rest: the closed form, exact for any dt."""
+        a = math.exp(-dt / EXERT_TAU_S)
+        h["exert_Ms"] = h.get("exert_Ms", 0.0) * a + x_met * EXERT_TAU_S * (1.0 - a)
+
     def bh_skip(self, p, dt, env=None, met=None):
         """The night skip: voxels -> nodes -> advance(dt) -> voxels, with the
         same sink as the ticks."""
@@ -777,6 +795,8 @@ class BodyHeatMixin:
         e["zones"] = {TI.ZONES[z]: {"R_cl": float(R_cl[z]), "f_cl": float(f_cl[z])} for z in range(BN.NZ)}
         out = BN.advance(h, nodes, g, e, dt, met=h["met"] if met is None else met)
         self.bh_from_nodes(p, nodes)
+        if h["alive"]:
+            self.bh_exert(h, dt, max((h["met"] if met is None else met) - 1.0, 0.0))
         h["drip_g"] = h.get("drip_g", 0.0) + out["drip_g"]      # the same book the ticks write
         rad_walls = 0.0
         if room is not None and self._star_credit(h, self._bh_cache()[h["pid"]], out["rad_J"]):

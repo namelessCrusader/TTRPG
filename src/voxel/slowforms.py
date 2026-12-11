@@ -1621,7 +1621,7 @@ class NetDyn:
                               hotter, v = sqrt(g dx dT / T); side = a is the lower node;
                               c = the air's heat capacity of the cell, J/K
     `c` is the face's constant (dx, A af af, or c_air)."""
-    __slots__ = ("kind", "link", "na", "nb", "c", "side", "k", "L", "ax")
+    __slots__ = ("kind", "link", "na", "nb", "c", "side", "k", "L", "ax", "_pre")
 
     def __init__(self, kind, link, na, nb, c, side, k, L=None, ax=None):
         self.kind = np.asarray(kind, np.int8)
@@ -1633,10 +1633,11 @@ class NetDyn:
         self.L = None if L is None else np.asarray(L, float)       # surface faces: the film's length, m
         self.ax = None if ax is None else np.asarray(ax, np.int8)  # and the axis of the face (2 = vertical normal)
         self.k = dict(k)            # constants: dx, k_air, eddy, t0, h_conv, eps_gas, sigma, grav, tick_s, nat
+        self._pre = None            # the faces split by kind (E45 b), made at the first evaluation
 
 
-def dyn_face_g(d, T, tb, ctl=False):
-    """G (W/K) of every dynamic face at node temperatures T and boundary tb. `ctl` reads the surface film as its
+def dyn_face_g_ref(d, T, tb, ctl=False):
+    """THE REFERENCE (every face, masked by kind at each call; the tests hold `dyn_face_g` bit-identical to it). G (W/K) of every dynamic face at node temperatures T and boundary tb. `ctl` reads the surface film as its
     constant h_conv: the step control of `_nl_piece` asks for that, the solve does not."""
     kk = d.k
     Ta = T[d.na]
@@ -1687,13 +1688,97 @@ def dyn_face_g(d, T, tb, ctl=False):
     return G
 
 
+
+
+def _dyn_pre(d):
+    """The faces of `d` split by kind ONCE (E45 b): for each kind the face indices and every constant array the law
+    reads, already gathered, so an evaluation (8 Picard passes and 2 controls per step, about 10 a step) does not redo
+    the masks, the clipping of nb and the constant gathers. The arrays are the ones `dyn_face_g_ref` builds inside
+    each call, so the same float operations run on the same values: bit-identical."""
+    pre = {"n": len(d.kind)}
+    for kd in (0, 1, 2):
+        idx = np.flatnonzero(d.kind == kd)
+        if not len(idx):
+            continue
+        nb = d.nb[idx]
+        e = {"idx": idx, "na": d.na[idx], "has": nb >= 0, "nbc": np.maximum(nb, 0), "c": d.c[idx],
+             "side": d.side[idx]}
+        if kd == 1 and d.L is not None:
+            e["Lf"] = np.maximum(d.L[idx], 1.0e-3)
+            e["horiz"] = d.ax[idx] == 2
+            e["up"] = ~e["side"]
+        pre[kd] = e
+    internal = d.nb >= 0
+    pre["int"] = np.flatnonzero(internal)
+    pre["ext"] = np.flatnonzero(~internal)
+    pre["link_int"] = d.link[pre["int"]]
+    pre["na_ext"] = d.na[pre["ext"]]
+    d._pre = pre
+    return pre
+
+
+def dyn_face_g(d, T, tb, ctl=False):
+    """G (W/K) of every dynamic face at node temperatures T and boundary tb. `ctl` reads the surface film as its
+    constant h_conv: the step control of `_nl_piece` asks for that, the solve does not.
+    Bit-identical to `dyn_face_g_ref` (the faces are split by kind once, `_dyn_pre`)."""
+    kk = d.k
+    pre = d._pre or _dyn_pre(d)
+    G = np.zeros(pre["n"])
+    e = pre.get(0)
+    if e is not None:
+        Ta = T[e["na"]]
+        Tc = np.where(e["has"], T[e["nbc"]], tb)
+        ka = kk["k_air"] + kk.get("eddy", 0.0) * np.maximum(Ta - kk["t0"], 0.0)
+        kc = kk["k_air"] + kk.get("eddy", 0.0) * np.maximum(Tc - kk["t0"], 0.0)
+        G[e["idx"]] = 2.0 * ka * kc / np.maximum(ka + kc, 1e-12) * e["c"]
+    e = pre.get(1)
+    if e is not None:
+        Ta = T[e["na"]]
+        Tc = np.where(e["has"], T[e["nbc"]], tb)
+        ga = e["side"]
+        Tg = np.where(ga, Ta, Tc)
+        Ts = np.where(ga, Tc, Ta)
+        tg, ts = Tg + K0, Ts + K0
+        rad = np.where(Tg > Ts, kk["eps_gas"] * kk["sigma"] * (tg * tg + ts * ts) * (tg + ts), 0.0)
+        if d.L is not None and kk.get("nat") is not None and not ctl:
+            cv, ctv, cu, ctu, cd = kk["nat"]
+            dTs = Ts - Tg                                      # surface minus gas
+            # the film's 1/4 power has an infinite slope at dT = 0 and G = 0 there, which a relinearised implicit step cannot
+            # use: dT is floored for the film only (the flux h dT stays under 2.5 W/m2 per K of dT; u)
+            dd = np.maximum(np.abs(dTs), kk.get("nat_floor", 0.5))
+            horiz = e["horiz"]
+            same = (dTs > 0.0) == e["up"]
+            c1 = np.where(horiz, np.where(same, cu, cd), cv)
+            c2 = np.where(horiz, np.where(same, ctu, 0.0), ctv)
+            hn = np.maximum(c1 * np.sqrt(np.sqrt(dd / e["Lf"])), c2 * np.cbrt(dd))
+            G[e["idx"]] = (hn + rad) * e["c"]
+        else:
+            G[e["idx"]] = (kk["h_conv"] + rad) * e["c"]
+    e = pre.get(2)
+    if e is not None:
+        Ta = T[e["na"]]
+        Tc = np.where(e["has"], T[e["nbc"]], tb)
+        lowa = e["side"]
+        lo = np.where(lowa, Ta, Tc)
+        up = np.where(lowa, Tc, Ta)
+        dT = lo - up
+        v = np.sqrt(kk["grav"] * kk["dx"] * np.maximum(dT, 0.0) / (up + K0))
+        if kk.get("rise_max") is None:               # gas flow on: solved implicitly, no cap
+            G[e["idx"]] = np.where(dT > 0.0, v / kk["dx"] * e["c"], 0.0)
+        else:                                        # gas flow off: the old half cap of `_law_rise`
+            share = np.minimum(v * (kk["tick_s"] / kk["dx"]), kk["rise_max"])
+            G[e["idx"]] = np.where(dT > 0.0, share / kk["tick_s"] * e["c"], 0.0)
+    return G
+
+
 def dyn_eval(d, T, tb, nlinks, n, ctl=False):
     """(g per link, Gb per node): the dynamic part of the net at node
     temperatures T and boundary tb."""
     G = dyn_face_g(d, T, tb, ctl)
-    internal = d.nb >= 0
-    gl = np.bincount(d.link[internal], G[internal], nlinks) if internal.any() else np.zeros(nlinks)
-    gbx = np.bincount(d.na[~internal], G[~internal], n) if (~internal).any() else np.zeros(n)
+    pre = d._pre
+    ii, ee = pre["int"], pre["ext"]
+    gl = np.bincount(pre["link_int"], G[ii], nlinks) if len(ii) else np.zeros(nlinks)
+    gbx = np.bincount(pre["na_ext"], G[ee], n) if len(ee) else np.zeros(n)
     return gl, gbx
 
 

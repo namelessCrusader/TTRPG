@@ -142,6 +142,51 @@ def test_the_blobs_of_the_cached_seeds_exist_for_the_three_persons():
         assert RUN.have_blobs(s), s
 
 
+# ------------------------------------------------------------------ w18 (reply 18 Q5): LEFT is a third outcome
+def _day(left=None, faints=(), dies=(), tick_end=288 * 12000, t0=12000):
+    return dict(t0=t0, tick_end=tick_end, turn_cols=list(RUN.Probe.TURN_COLS) if hasattr(RUN, "Probe") else [], names={"1": "A", "2": "B", "3": "C"},
+                faints=list(faints), dies=list(dies), left=dict(left or {}))
+
+
+def test_the_turn_columns_name_the_safe_flag_and_the_two_new_body_channels_last():
+    assert RUN.Probe.TURN_COLS[-3:] == ("rest", "safety", "safe") and RUN.Probe.TURN_COLS[:16][-2:] == ("alive", "awake")
+    assert RUN.SIGNS == ("hunger", "thirst", "hurt")
+
+
+def test_a_body_that_left_is_LEFT_never_stayed_and_never_lost_and_its_time_after_the_exit_is_out():
+    ex = 12000 + 40 * 12000
+    d1 = _day(left={"2": ex}, tick_end=12000 + 288 * 12000)
+    oc = RUN.body_outcomes([d1])
+    assert oc["2"]["outcome"] == "LEFT" and oc["1"]["outcome"] == "stayed" and oc["3"]["outcome"] == "stayed"
+    assert abs(oc["2"]["room_s"] - 40 * 12000 * RUN.TICK_S) < 1e-9 and abs(oc["1"]["room_s"] - 288 * 12000 * RUN.TICK_S) < 1e-9
+    assert sum(1 for v in oc.values() if v["outcome"] == "stayed") == 2          # the 6-day survivors exclude the body that left
+    # the filter every T-WASTE and X measure applies
+    assert RUN.in_room(d1, "2", ex) and not RUN.in_room(d1, "2", ex + 1) and RUN.in_room(d1, "1", 10 ** 9)
+
+
+def test_LOST_and_LEFT_are_two_outcomes_the_one_that_came_first_wins():
+    f = lambda who, tick, why="thirst": dict(who=who, tick=tick, why=why)
+    # A: a thirst faint, never left -> LOST. B: left first, a (frozen) later faint cannot happen but would not move it. C: fainted, then hauled out -> LOST.
+    d = _day(left={"2": 50000, "3": 90000}, faints=[f("1", 70000), f("3", 80000)], tick_end=400000)
+    oc = RUN.body_outcomes([d])
+    assert [oc[k]["outcome"] for k in "123"] == ["LOST", "LEFT", "LOST"]
+    # a faint that is not from thirst is not LOST (addendum 1); a death is
+    d = _day(faints=[f("1", 70000, "a blow")], dies=[dict(who="2", tick=90000, cause="x", text="")], tick_end=400000)
+    oc = RUN.body_outcomes([d])
+    assert [oc[k]["outcome"] for k in "123"] == ["stayed", "LOST", "stayed"]
+
+
+def test_the_outcomes_are_read_across_the_days_and_left_is_printed_beside_lost():
+    import io
+    from contextlib import redirect_stdout
+    d1 = _day(faints=[dict(who="1", tick=20000, why="thirst")], tick_end=12000 + 288 * 12000)
+    d2 = _day(left={"3": 5_000_000}, tick_end=12000 + 2 * 288 * 12000)
+    oc = RUN.body_outcomes([d1, d2])
+    assert [oc[k]["outcome"] for k in "123"] == ["LOST", "stayed", "LEFT"]
+    src = Path(RUN.__file__).read_text()
+    assert "LOST {t['LOST']}  LEFT {t['LEFT']}  stayed" in src
+
+
 if __name__ == "__main__":
     n = 0
     for k, f in sorted(globals().items()):

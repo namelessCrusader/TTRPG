@@ -4,12 +4,23 @@
     room = R.build(seed=0)            # a dict: w (BodyWorld), persons (3), sids, meta
     R.settle(room)                    # one body-second so each body has its heat record, then the start states are set
 
-Engine APIs used and nothing else: BodyWorld, World.fill, World.add_door, scenes._person (with a bodysheet sheet), the stores mixin
+Engine APIs used and nothing else: BodyWorld, World.fill, World.add_door (with locks.make_lock for the deadbolt), scenes._person (with a bodysheet sheet), the stores mixin
 (add_store), vessel.new_vessel/make_layer/add_layer, digestion stores of the body's heat record. No file under src/ is touched.
 
-THE ROOM (spec section 2): floor 4.0 m x 4.0 m (80 x 80 cells at 5 cm), 2.5 m high (50 cells), stone shell 3 cells (15 cm) on floor, walls and
-roof, one wood door in the south wall, no window, air 20 C, no climate, no fire. Outside the door: 12 cells (0.6 m) of lattice air, so a shut door
-has a side to open to. (u marks a number that is the author's choice, not a source.)
+THE ROOM (spec section 2, TRIMMED 2026-12-11 by reply 18 section 3): floor 3.2 m x 3.2 m (64 x 64 cells at 5 cm), 2.2 m high (44 cells), stone shell
+2 cells (10 cm) on walls and roof (the floor slab is one cell), one wood door in the south wall, no window, air 20 C, no climate, no fire. THE DOOR IS
+FASTENED FROM OUTSIDE AND NO KEY IS INSIDE (reply 18 Q5). The leaf opens OUTWARD (swing -1: `swing_n` points south). Outside the door: 22 cells (1.1 m)
+of lattice air, because the outward leaf is 18 cells wide and needs the clear air to swing (u: one margin cell each side).
+THE FASTENING (`FASTENING`). The reviewer asked for the engine's physical bar on the outside (mechlaw add_door(bar=True): a wood bar thing in two brackets
+on the swing side, on two cleats). BUILT AND TESTED: it does not hold from inside. mechlaw.mech_affords / _work_bar test "within reach" as the horizontal
+gap between the body's cells and the bar's cells (REACH_M 0.7 m), with NOTHING between them considered, so a body standing at the door lifts the bar
+through the 10 cm of stone (measured: body B at gap 0.5 m, operate(p, mid, "bar") -> "lifted", the door unbarred; the menu even shows "unbar_door").
+That is an engine hole (reach has no occlusion), not a room property, and it is the engine lane's to close. Until it is closed the default is the
+engine's DEADBOLT thrown by a lock with NO KEY ANYWHERE in the world (add_door(deadbolt=True, lock=locks.make_lock(...))): `_locked_by` says "locked",
+a body can only turn a key it holds (`use_key` rows exist only for a held key) or work picks it holds, and the room has neither. That is the same
+physical situation (fastened from outside, no key inside) and needs no reach through a wall. `kick_in` may still break the leaf, the keeper or the jamb if
+the physics allows it, and `open` stays on the menu (it jams with the law's word). FASTENING = "bar" or "both" selects the bar when the engine's reach is
+fixed; a test (test_mvp1_channels) records the hole and must be turned over when that happens. (u marks a number that is the author's choice, not a source.)
 WATER (W1): one vessel record of 12 L at 20 C against the north wall (u: 12 L, spec section 3). FOOD: one stock of bread, 8 loaves of 500 g =
 4000 g on the east side (u, spec section 4). BODIES: A adult male, B adult female (other sex, other mass), C low reserve (50 kg, fat 0.10, glycogen
 x0.4, water deficit 1 percent of body mass; spec section 5, (u) numbers). C is a start STATE and DIALS, not a flag.
@@ -25,13 +36,14 @@ from src.voxel.scenes import _person
 from src.voxel.sim import World
 
 VOXEL_CM = 5
-IN_X, IN_Y, IN_Z = 80, 80, 50          # 4.0 x 4.0 x 2.5 m
-WALL = 3                               # 15 cm of stone
-OUT_Y = 12                             # lattice air outside the door (0.6 m)
-NX, NY, NZ = IN_X + 2 * WALL, OUT_Y + IN_Y + 2 * WALL, 1 + IN_Z + WALL     # floor 1, room 50, roof 3
+IN_X, IN_Y, IN_Z = 64, 64, 44          # 3.2 x 3.2 x 2.2 m (reply 18 Q3: the trim)
+WALL = 2                               # 10 cm of stone
+OUT_Y = 22                             # lattice air outside the door (1.1 m): the outward leaf is 18 cells
+NX, NY, NZ = IN_X + 2 * WALL, OUT_Y + IN_Y + 2 * WALL, 1 + IN_Z + WALL     # floor 1, room 44, roof 2
 WATER_ML = 12000.0                     # (u) spec section 3
 LOAVES, LOAF_G = 8, 500.0              # (u) spec section 4
 DOOR_W, DOOR_H = 18, 40                # a 0.9 m x 2.0 m leaf
+FASTENING = "deadbolt"                 # "deadbolt" (default, see the docstring), "bar" or "both": how the door is fastened from outside
 SHEET_C = dict(mass_kg=50.0, fat_frac=0.10)    # (u) the low-reserve body (spec section 5)
 C_FULL, C_DEFICIT_PCT = 0.4, 1.0               # (u) glycogen x0.4, water deficit 1 percent of body mass
 
@@ -55,7 +67,7 @@ def engine_commit(root="."):
     return head
 
 
-def shell(w):
+def shell(w, fastening=None, seed=0):
     """Stone floor, walls and roof; the room hollowed to air; one door gap in the south wall with a wood door (a mechanism record)."""
     y0 = OUT_Y                                          # south wall outer face
     w.fill(0, NX, y0, NY, 0, 1, STONE)                  # floor under the room (outside stays lattice air on the ground slab too)
@@ -66,16 +78,25 @@ def shell(w):
     xh = NX // 2 - DOOR_W // 2                          # hinge cell of the leaf
     w.fill(xh - 1, xh + DOOR_W + 1, y0, y0 + 1, 1, 1 + DOOR_H + 1, AIR)  # the leaf row's opening with its jambs' cells (add_door stamps them)
     w.fill(xh, xh + DOOR_W, y0 + 1, y0 + WALL, 1, 1 + DOOR_H, AIR)       # the two inner cells of the doorway
-    mid = w.add_door((xh, y0), DOOR_W, DOOR_H, swing=+1, along=(1, 0), corner=(-1, 1), name="the door")
+    # swing -1: the leaf opens outward (swing_n = south), which is where a bar would lie (the bar is on the swing side). corner=(-1, 1) as before.
+    fastening = FASTENING if fastening is None else fastening
+    assert fastening in ("deadbolt", "bar", "both"), fastening
+    kw = {}
+    if fastening in ("deadbolt", "both"):
+        from src.voxel import locks
+        kw.update(deadbolt=True, lock=locks.make_lock(seed, lock_id="the room's lock"))      # thrown (the lock's default); no key is made anywhere
+    if fastening in ("bar", "both"):
+        kw["bar"] = True
+    mid = w.add_door((xh, y0), DOOR_W, DOOR_H, swing=-1, along=(1, 0), corner=(-1, 1), name="the door", **kw)
     w.exits = [(xh + DOOR_W // 2, y0)]                  # the way out, as a body that has seen it knows it
     return mid, xh
 
 
-def build(seed=0, body_heat=True, n_bodies=3, water_ml=WATER_ML, loaves=LOAVES):
+def build(seed=0, body_heat=True, n_bodies=3, water_ml=WATER_ML, loaves=LOAVES, fastening=None):
     """The room as a dict. `seed` is carried only as a label (the engine's laws are deterministic; the bodies' dials are the sheet)."""
     w = BodyWorld(NX, NY, NZ, voxel_cm=VOXEL_CM)
     w.body_heat = bool(body_heat)
-    mid, xh = shell(w)
+    mid, xh = shell(w, fastening, seed)
     x_mid = NX // 2
     y_in0, y_in1 = OUT_Y + WALL, NY - WALL
     # the water: against the north wall, centred
@@ -91,7 +112,7 @@ def build(seed=0, body_heat=True, n_bodies=3, water_ml=WATER_ML, loaves=LOAVES):
         p["name"] = name
         persons.append(p)
     return dict(w=w, persons=persons, sids=dict(water=sid_w, food=sid_f), door=mid,
-                meta=dict(seed=seed, shape=(NX, NY, NZ), voxel_cm=VOXEL_CM, water_ml=water_ml, loaves=loaves, loaf_g=LOAF_G))
+                meta=dict(seed=seed, shape=(NX, NY, NZ), voxel_cm=VOXEL_CM, water_ml=water_ml, loaves=loaves, loaf_g=LOAF_G, fastening=FASTENING if fastening is None else fastening))
 
 
 def settle(room, steps=40):

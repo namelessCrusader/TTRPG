@@ -47,7 +47,13 @@ REACH_M = 1.0                    # a person's reach (u): the box a hand can touc
 MARGIN = 2                       # cells: heat + buoyancy reach in ONE tick (pre sees last tick's windows)
 HORIZON_MAX = 1 << 31            # ticks searched for a watchpoint crossing (~1.7 years)
 PROBE_BACKOFF = 400              # ticks before a failed probe is tried again (10 s)
-STEP_CHUNK = 40                  # real ticks per look while blocked
+STEP_CHUNK = 40                  # real ticks per look while blocked (the longest)
+# E45 (a): the looks while blocked start at STEP_CHUNK_FIRST ticks and double up to STEP_CHUNK, and start again when a
+# look finds the room quiet. A body that has just chosen its wait (the grid tick of a quiet room) is "awake person"
+# for ONE tick, and the old fixed 40-tick look stepped 39 ticks (2.6 s of a 4.9 s turn) after the gate had opened. The
+# gate is only asked more often; no tick law and no fold changes. (Which ticks are stepped and which folded differs, so
+# a world is not bit-identical to the old chunking: it is the same fold at its existing budgets, twin-verified.)
+STEP_CHUNK_FIRST = 1
 
 
 # ──────────────────────────────────────────────────────── plain data ──
@@ -858,6 +864,7 @@ def advance(w, ticks=None, *, seconds=None, until=None, who=None, approx=False,
     jumps = []
     next_probe = w.tick
     cap = max_fine_ticks
+    chunk = STEP_CHUNK_FIRST
 
     def done_by_wake():
         return stop_on_wake and _woke(w, wake_pid, first_ev)
@@ -891,6 +898,7 @@ def advance(w, ticks=None, *, seconds=None, until=None, who=None, approx=False,
         if w.tick >= next_probe and left > 2 * Q.PERIOD + 4:
             q = Q.quiet(w, tier, probe_=False, sched=sched)
             if q.ok:
+                chunk = STEP_CHUNK_FIRST
                 until_ = q.until if q.until is not None else target
                 hop = min(until_ - 2, target)
                 if hop - w.tick >= 2 * Q.PERIOD:
@@ -935,7 +943,8 @@ def advance(w, ticks=None, *, seconds=None, until=None, who=None, approx=False,
                 for b in q.blockers[:8]:
                     _remember(seen, b)
         if not stepped_now:
-            k = min(STEP_CHUNK, target - w.tick)
+            k = min(chunk, target - w.tick)
+            chunk = min(chunk * 2, STEP_CHUNK)
             if _step(w, k, rep, lambda ww: done_by_wake()):
                 return finish("woke")
     return finish("target")
