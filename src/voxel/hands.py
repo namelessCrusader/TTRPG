@@ -527,6 +527,8 @@ class HandsMixin:
                                   text=f"{p['name']}'s grip fails and {who} slips away")
                         continue
             held = p.get("held")
+            if not held:
+                self._drop_potential(p)
             if not held or not p["alive"]:
                 continue
             cells = self._held_cells(p)
@@ -544,6 +546,27 @@ class HandsMixin:
                 p["held"] = None
                 self.emit("releases", actor=p["pid"], to=p, site="law_grips:slip",
                           text=f"{p['name']}'s grip fails and the {label} slips from the hand")
+
+    def _drop_potential(self, p):
+        """E47: a lifted thing that is let go (dropped, slipped, snatched away, lost) takes its
+        potential with it. The joules the arm stored in it (`_pe_held_J`, the lift's share of
+        `_pe_J`) wait in work_out; with no hold left nothing will lower them, so they land now
+        as heat at the body's feet, where the thing falls, released through the one deposit
+        (the actor paid at the lift, so the landing releases work_out and E rises by the same
+        joules; nothing is made or lost). (u) the thing lands near the feet, not where it
+        really lands; the joules are exact."""
+        J = float(p.get("_pe_held_J", 0.0))
+        if J <= 0.0 or p.get("heat") is None or not hasattr(self, "_foot_cells") or not hasattr(self, "deposit"):
+            return
+        cells = self._foot_cells(p)
+        if cells is None or not len(cells):
+            return                       # nowhere to land it yet: it stays in the reservoir, still counted
+        J = min(J, float(p.get("_pe_J", 0.0)))
+        p["_pe_held_J"] = 0.0
+        if J <= 0.0:
+            return
+        p["_pe_J"] -= J
+        self.deposit(cells[:12], J, actor=p)
 
     def _book_hold(self, p, r):
         """Pay what a tick of holding burned (`grip.book_static`): the squeeze's metabolic power
@@ -746,6 +769,7 @@ class HandsMixin:
                     got = self.note_work(p, "lower@%d" % self.tick, back, "lower")
                     if got is not None:
                         p["_pe_J"] -= back
+                        p["_pe_held_J"] = max(p.get("_pe_held_J", 0.0) - back, 0.0)
             if d[2] > 0 and p.get("heat") is not None and hasattr(self, "note_work"):
                 # F2 (wave 15): LIFTING IS WORK. Raising a thing of w_N newtons by
                 # d[2] cells is w_N x dh joules: the actor's stores pay it at the
@@ -755,6 +779,7 @@ class HandsMixin:
                 got = self.note_work(p, "lift@%d" % self.tick, J, "lift")
                 if got is not None:
                     p["_pe_J"] = p.get("_pe_J", 0.0) + J * got["scale"]
+                    p["_pe_held_J"] = p.get("_pe_held_J", 0.0) + J * got["scale"]
 
     def _haul_held(self, p):
         """Bring the held THING along, exactly as _haul brings a person: it

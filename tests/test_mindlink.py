@@ -438,6 +438,35 @@ def test_a_STEP_FAILS_after_THREE_DECIDE_PERIODS_with_no_event():
     assert failed[0]["t"] - asked == 3 * WILL["decide_every"]
 
 
+def test_N29_a_STEP_whose_LIMB_is_REFUSED_every_tick_GIVES_UP_after_the_same_window(monkeypatch):
+    """A step whose limb is never allowed (a hands step waiting on a door that
+    was kicked in under it, a hand full) had wake_at = tick + 1 every tick and
+    no end, so its body never folded (w18, 1,018 s a turn). It now fails after
+    the window an asked step has (three decide periods, counted from the first
+    refusal), through the same failure path, and the mind is asked again."""
+    w, a, b, pol = _duel()
+    be = _be(pol)
+    refused, all_limbs = [], mindlink.LIMBS
+    real = be.compile
+
+    def compile_refusing_hands(p, percept, *stage):
+        job = p.get("job")
+        if p is a and job is not None and job.status == "running" and job.state["steps"][job.state["i"]]["limb"] == "hands":
+            monkeypatch.setattr(mindlink, "LIMBS", tuple(x for x in all_limbs if x != "hands"))
+            refused.append(w.tick)
+        try:
+            return real(p, percept, *stage)
+        finally:
+            monkeypatch.setattr(mindlink, "LIMBS", all_limbs)
+    be.compile = compile_refusing_hands
+    _step(w, b, 120)
+    assert refused, "the attacker never reached a hands step"
+    rows = _rows("0", {"rows": pol.mind.rows})
+    failed = [r for r in rows if r["reason"].startswith("failed:no ")]
+    assert failed, [(r["t"], r["reason"]) for r in rows]
+    assert failed[0]["t"] - refused[0] == 3 * WILL["decide_every"], (failed[0]["t"], refused[0])
+
+
 def test_a_LINKED_world_SNAPSHOTS_its_JOBS_and_they_PICKLE():
     w, a, b, pol = _duel()
     _step(w, b, 12)

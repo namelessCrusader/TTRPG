@@ -231,7 +231,7 @@ def test_the_self_state_hands_thirst_and_hunger_as_numbers_not_words():
     # Seen reads them through need()
     seen = Seen(None, None, body)
     assert seen.need("thirst") == 1.0 and seen.need("hunger") == pytest.approx(sig["hunger"])
-    # the words of the felt state follow the same numbers (the catalog's drive threshold, 0.6)
+    # the words of the felt state follow the same numbers (the catalog's drive thresholds on the voxel backend: thirst 0.2, hunger 0.3 since reply 19 Q6; this body's hunger is below 0.3)
     st = be.self_state("0")
     assert "thirsty" in st.feels and "thirst" in st.drives and "hungry" not in st.feels
 

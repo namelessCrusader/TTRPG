@@ -14,8 +14,11 @@ body's pool went 36 C -> 47 C -> 55,406 C and an air cell fell below 0 K (heat.p
      (note_work at the efficiency of muscle, the work_out credit handed back), and what the stores cannot pay lands
      in `mech_in`, the booked flow from nowhere.
 
-The closure here is the one the books keep: lattice + shed + pool + stores + pending acts - mech_in (work_out is a
-credit, not a store). Both tests fail on the committed engine a88c5a5.
+The closure here is the one the books keep: lattice + shed + pool + stores + pending acts + work_out - mech_in,
+work_out being the IN-FLIGHT reservoir (spend_J credits it, the landing joules release it). w19 (E47, reply 19
+catch 1): this closure used to leave work_out out ("a credit, not a store"), which hid the same double count the kick
+had (a paid blow credited work_out twice); it is OUR error and it is in now. Both tests fail on the committed engine
+a88c5a5.
 """
 import numpy as np
 import pytest
@@ -31,7 +34,8 @@ from src.voxel.scenes import _person, _Wants
 def _closure(w):
     """Every joule the world and its bodies hold, less the booked flow from nowhere."""
     t = w.bh_terms()
-    return (super(BodyWorld, w).total_energy() + t["pool_J"] + float(t["stores_J"]) + t["pending_J"] - w.mech_in)
+    return (super(BodyWorld, w).total_energy() + t["pool_J"] + float(t["stores_J"]) + t["pending_J"]
+            + float(t["work_out"]) - w.mech_in)
 
 
 # ============================================================ 1. a person who left =====
@@ -118,10 +122,13 @@ def _push_open_and_wait(w, mid, p):
 def test_a_door_pushed_open_is_paid_for_by_the_pusher_and_the_books_close():
     w, mid, p = _door_room()
     assert p.get("heat") is not None
-    c0, wo0, mi0 = _closure(w), w.work_out, w.mech_in
+    c0, lat0, wo0, mi0 = _closure(w), super(BodyWorld, w).total_energy(), w.work_out, w.mech_in
     s0 = float(w.bh_terms()["stores_J"])
     _push_open_and_wait(w, mid, p)
-    work = w.work_out - wo0                   # the mechanical joules the push delivered
+    # the mechanical joules the push delivered are the joules that landed as heat. (w19/E47: work_out is the
+    # in-flight reservoir, so it is back where it began once they land; it used to be read as a running credit.)
+    work = super(BodyWorld, w).total_energy() - lat0
+    assert w.work_out == pytest.approx(wo0, abs=1e-6), "landed: the reservoir the bill filled is empty again"
     assert 50.0 < work < 1000.0
     # old code: closure +324.5 J, stores untouched. Now the stores pay work / eta and the muscle keeps the waste heat.
     assert abs(_closure(w) - c0) < 1e-3, _closure(w) - c0

@@ -184,7 +184,7 @@ def test_seen_body_gets_the_engines_floats_not_words():
         # numbers, sorted by name; hunger and thirst are the same numbers as before.
         assert body == want and len(body) == 4 and [k for k, _ in body] == ["hunger", "rest", "safety", "thirst"]
         assert all(isinstance(x, float) for _, x in body)
-    # the body C starts with a thirst of 0.25 and a hunger of 0.31 (the continuous numbers): these are not the words' 0.0 and 0.6
+    # the body C starts with a thirst of 0.25 and a hunger of 0.31 (the continuous numbers): these are not the words' 0.0 and the felt level (reply 19 Q6: thirst 0.2, hunger 0.3; this body is already past both)
     c = [dict(b) for who, b, _ in log if who == str(room["persons"][2]["pid"])]
     assert c and any(0.0 < x["thirst"] < 0.6 and 0.0 < x["hunger"] < 0.6 for x in c), c[:2]
     assert sum(a.coarse for a in household.agents.values()) == 0                   # no body fell back to the words

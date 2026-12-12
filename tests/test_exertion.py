@@ -142,5 +142,8 @@ def test_a_kick_is_paid_from_the_body_at_muscle_efficiency():
     r = w.kick(p, mid)
     paid = s0 - DG.stores_J(p["heat"]["stores"])
     assert paid >= E / 0.22 - 1.0                       # the stores gave E / eta
-    assert w.work_out - wo0 == pytest.approx(E, rel=1e-6)   # booked once, not twice
+    # w19/E47: work_out is the in-flight reservoir. The kick credited E when the stores paid and the landing joules
+    # (heat in the contact, the foot, the leaf's rebound) released the same E, so a held kick leaves it where it was.
+    # This line read +E, which was the blow counted twice on E + work_out (the +104.782 J of reply 19).
+    assert w.work_out - wo0 == pytest.approx(0.0, abs=1e-6)
     assert w.mech_in == mi0                             # the actor paid, not nowhere

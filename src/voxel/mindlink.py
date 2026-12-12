@@ -95,6 +95,7 @@ from src.mind.loop import Mind, MindConfig
 from src.mind.record import Recorder
 
 from . import aidlaw, digestion as DG, energetics as EN
+from .physiology import soreness
 from .beliefs import HARM, view, _percept
 from .events import _rid
 from .materials import BODY, CHEST0, FLESH, TICK_S
@@ -179,13 +180,15 @@ BODY_SIGNALS = ("hunger", "thirst")
 # (watch_levels) and the rules chooser read BODY_SIGNALS only (the rules arm reads hunger and thirst only, as before), so adding them changes no
 # score of the rules arm and no fold. THE MAPPING TO THE INN'S SCALE IS FIXED HERE, BEFORE ANY ROOM OUTCOME, and is never tuned on room results
 # (PASS_RULE_MVP1_addendum3_DRAFT.txt). The inn is lab/world2/world.py (drives(): safety = max(fear, (10 - hp)/10, ail), rest = fatigue).
-#   SAFETY. The body's harm is the engine's one combined tissue damage, min(1, p["hurt"] + p["burn"]) (injury.py reads them together against the
-#   same two thresholds). It is matched to the inn's safety by the two events both worlds have: being knocked down (the inn: hp <= 4, safety 0.6;
-#   the engine: faint_burn 0.2) and the inn's safety saturating at hp 0, short of death (hp <= -2) -> the engine's death_burn 0.45. So the map is
-#   the piecewise line through (0, 0), (faint_burn, 0.6), (death_burn, 1.0). Fade: p["hurt"] and p["burn"] never fall (no healing law yet, T10:
-#   "wounds do not heal here"), so a wound's safety stays for the whole run; it is the body's own record, not a decay we made up (u: a bruise
-#   heals in days, so a 6-day run slightly over-keeps a light wound). The inn's FEAR (0.15 a blow, x0.98 a turn) has no voxel body number and is
-#   not modelled; the acute pain (physiology, PAIN_TAU_S) never exceeds the harm it came from, so it adds nothing to the max.
+#   SAFETY. The body's FELT harm, in the engine's harm units: min(1, max(p["hurt"], soreness) + p["burn"]). p["hurt"] and p["burn"] are the engine's
+#   tissue damage (injury.py reads them together against the same two thresholds) and never fall (no healing law yet, T10); SORENESS (E49, reply 19
+#   Q4; physiology.soreness) is the acute felt pain of every absorbed blow and fall, even below the bruise threshold that hurt waits for, in the same
+#   units (1.0 is BODY["hurt_J"] of absorbed joules), fading by one exponential (tau 3 d (u)) read exactly at the tick. Burn is added as before; the
+#   max with hurt keeps the old reading for a body whose soreness has faded below its unhealed hurt. It is matched to the inn's safety by the two
+#   events both worlds have: being knocked down (the inn: hp <= 4, safety 0.6; the engine: faint_burn 0.2) and the inn's safety saturating at hp 0,
+#   short of death (hp <= -2) -> the engine's death_burn 0.45. So the map is the piecewise line through (0, 0), (faint_burn, 0.6), (death_burn, 1.0),
+#   UNCHANGED from w18. (A 130 J kick felt: 0.052 -> safety 0.16, as the inn's one hp of a blow is 0.1.) The inn's FEAR (0.15 a blow, x0.98 a turn) has
+#   no voxel body number and is not modelled.
 #   REST. The body's exertion is h["exert_Ms"] (bodyheat.py: the leaky integral of the MET above rest, tau 8 h (u)). The inn's fatigue is raised by
 #   EXERT per act; its largest per-turn rate is a flight ("flee to": 0.02 for DUR 2 turns of 288 s, lab/world2: 86400 s / 300 turns). The scale is
 #   the one that makes the same exertion raise the same drive: 576 s of running (the engine's own MET at its running threshold, EN.met_of_speed
@@ -197,12 +200,12 @@ REST_PER_METS = INN_FLEE_REST / ((FLEE_MET - 1.0) * INN_FLEE_S)
 HARM_KNOTS = ((0.0, 0.0), (BODY["faint_burn"], 0.6), (BODY["death_burn"], 1.0))
 
 
-def body_feels(p):
-    """(rest, safety) of a person's body on the inn's scale, 0 to 1 floats (the comment above fixes the mapping). A body with no heat record has no
-    exertion: rest 0. Pure: it reads p["heat"]["exert_Ms"], p["hurt"] and p["burn"] and writes nothing."""
+def body_feels(p, tick):
+    """(rest, safety) of a person's body on the inn's scale, 0 to 1 floats (the comment above fixes the mapping), at `tick`. A body with no heat record
+    has no exertion: rest 0. Pure: it reads p["heat"]["exert_Ms"], p["hurt"], p["burn"] and p["sore"] and writes nothing."""
     h = p.get("heat") or {}
     rest = min(1.0, max(0.0, REST_PER_METS * float(h.get("exert_Ms", 0.0))))
-    harm = min(1.0, max(0.0, float(p.get("hurt", 0.0)) + float(p.get("burn", 0.0))))
+    harm = min(1.0, max(0.0, max(float(p.get("hurt", 0.0)), soreness(p, tick)) + float(p.get("burn", 0.0))))
     return float(rest), float(np.interp(harm, *zip(*HARM_KNOTS)))
 # What an 'operated' step counts as done: this body's own act on a mechanism is
 # on the record. 'jams' is not among them: it FAILS the step, with the law's
@@ -836,7 +839,7 @@ class VoxelBackend:
             return ()
         sig = DG.signals(p["heat"]["stores"])
         pairs = [(n, float(sig[n])) for n in BODY_SIGNALS]
-        pairs += list(zip(("rest", "safety"), body_feels(p)))
+        pairs += list(zip(("rest", "safety"), body_feels(p, self.w.tick)))
         return tuple(sorted(pairs))
 
     def _payload(self, who, option):
@@ -1136,6 +1139,11 @@ class VoxelBackend:
                 if step["limb"] is not None and not step["acted"] and step["asked"] is not None \
                         and w.tick - step["asked"] >= PERIODS * WILL["decide_every"]:
                     self._end(p, job, "failed", f"no {step['until']} after asking")
+                elif step["limb"] is not None and not step["acted"] and step["asked"] is None \
+                        and step.get("refused") is not None \
+                        and w.tick - step["refused"] >= PERIODS * WILL["decide_every"]:
+                    # N29: refused for the whole window and never asked
+                    self._end(p, job, "failed", f"no {step['until']} after asking")
                 return
             st["i"] += 1
             if st["i"] >= len(st["steps"]):
@@ -1325,7 +1333,12 @@ class VoxelBackend:
                 elif due and st["limb"] not in allowed:
                     if not (phase == "premove" and st["limb"] == "legs"):
                         intent["wake_at"] = tick + 1  # (the "go" asks the legs)
+                        # N29: a step whose limb is refused with no ask made
+                        # gives up after the same window an asked step has
+                        # (`_test`), whatever the limb
+                        st.setdefault("refused", tick)
                 elif due:
+                    st.pop("refused", None)
                     ask.add(st["limb"])
                     st["last"] = tick
                     if st["asked"] is None or st["until"] in ("in_reach", "in_store_reach"):

@@ -58,6 +58,7 @@ LEAK_CLEAR_MM = {"side": 3.0, "top": 3.0, "under": 12.0}   # a real leaf's fit
 MAX_LEAF_CELL_M = 0.060  # a leaf one cell thick: 4.5 cm real; refuse beyond this
 WAIT_TICKS = 80         # a redraw waits this long for the solver to let go of a cell
 REACH_M = 0.7            # a mechanism within an arm's length of a body is in reach
+SHOULDER_FRAC = 0.82     # (u) the hand reaches out from shoulder height: 0.82 of the body's height (anthropometry, standing)
 # THE TENSION A PERSON CHOOSES when working a lock with picks (locks.py: the
 # bind window is TAU_BIND 0.01 N m to tau_max 0.071 N m, `locks.window_Nm()`;
 # a light turn is in the lower half of it, a firm one in the upper half).
@@ -648,9 +649,9 @@ class MechanismsMixin:
         for, or it is weaker for it:
           - a body with a heat record pays from its stores at the efficiency of
             muscle (energetics.spend_J via note_work): the stores give J / eta, the
-            muscle keeps the waste heat, and the work_out credit is handed back
-            (release_work) because `deposit` credits the joules once when the
-            blow lands. Each strike is its own bill (the tag carries the count of
+            muscle keeps the waste heat, and the mechanical joules wait in
+            work_out, the in-flight reservoir, until the blow lands: `deposit`
+            RELEASES them as they become heat (E47, one meaning for work_out). Each strike is its own bill (the tag carries the count of
             this body's strikes), so a second kick in the same tick is
             billed too. A refused bill pays for nothing (0.0), it never gives
             the strike for free.
@@ -669,9 +670,7 @@ class MechanismsMixin:
         got = self.note_work(p, "%s@%d:%d" % (tag, self.tick, n), J, "swing")
         if got is None:
             return 0.0
-        sc = float(got.get("scale", 1.0))
-        self.release_work(J * sc)
-        return sc
+        return float(got.get("scale", 1.0))
 
     def kick(self, p, mid, cell=None, side=None):
         """The kick act: a blow of the body's kick energy on the leaf at `cell`
@@ -698,6 +697,42 @@ class MechanismsMixin:
         return self.blow(mid, cell=cell, m_s=m_s * sc, v_s=v_s, actor=p, side=side,
                          verb="forces")
 
+    def _reach_clear(self, own, part):
+        """E46: an arm reaches in a STRAIGHT LINE, so a part is in reach only when nothing
+        solid lies between the hand and it. The line runs from the hand (the body's cell
+        nearest the part, at shoulder height, SHOULDER_FRAC of the body's height) to the
+        part's cell nearest that hand; the part's OWN cells and the body's own flesh (and
+        any other flesh, which an arm reaches past) do not block, every other solid cell
+        on the way does (a wall, a leaf, a post). The horizontal gap (REACH_M) still has to hold:
+        this is the second half of "in reach", not a gate on a choice: a bar behind a wall is
+        simply not something the hand can touch from here. Exact (supercover steps of a
+        quarter cell, deterministic)."""
+        own = np.asarray(own, np.int64).reshape(-1, 3)
+        part = np.asarray(part, np.int64).reshape(-1, 3)
+        zlo, zhi = int(own[:, 2].min()), int(own[:, 2].max())
+        hz = zlo + SHOULDER_FRAC * (zhi - zlo + 1)
+        oc, pc = _cols(own), _cols(part)
+        gap = np.abs(oc[:, None, :] - pc[None, :, :]).max(axis=2)
+        i, j = np.unravel_index(int(gap.argmin()), gap.shape)
+        hand = np.array([oc[i, 0], oc[i, 1], hz], np.float64)
+        dz = np.abs(part[:, 2].astype(np.float64) - hz)
+        near = (part[:, 0] == pc[j, 0]) & (part[:, 1] == pc[j, 1])
+        k = int(np.flatnonzero(near)[int(dz[near].argmin())])
+        tgt = part[k].astype(np.float64)
+        n = max(int(np.ceil(4.0 * float(np.abs(tgt - hand).max()))), 1)
+        pts = np.rint(hand[None, :] + (tgt - hand)[None, :] * (np.arange(n + 1) / n)[:, None]).astype(np.int64)
+        nx, ny, nz = self.shape
+        ok = ((pts >= 0) & (pts < (nx, ny, nz))).all(axis=1)
+        pts = np.unique(pts[ok], axis=0)
+        if not len(pts):
+            return True
+        idx = tuple(pts.T)
+        solid = (self.smass[idx] > 0) & (self.mat[idx] != FLESH)
+        if not solid.any():
+            return True
+        mine = set(map(tuple, part.tolist()))
+        return not any(tuple(c) not in mine for c in pts[solid].tolist())
+
     def _work_bar(self, p, rec):
         """Seat a bar the person holds, or lift a seated one out (the person
         must be within reach of the bar). The bar thing is the matter: nothing
@@ -711,7 +746,7 @@ class MechanismsMixin:
         if cells is None or bc is None:
             return {"result": "no bar"}
         d = self._d()
-        if _gap_cells(bc, cells) * d > REACH_M:
+        if _gap_cells(bc, cells) * d > REACH_M or not self._reach_clear(cells, bc):
             return {"result": "out of reach"}
         if self.bar_seated(rec):
             self.lift_bar(rec["mid"])
@@ -1186,8 +1221,8 @@ class MechanismsMixin:
         deposited here, at the end of the swing, so it is paid HERE: a person
         with a body-heat record pays it from the stores at the efficiency of
         muscle (note_work: the stores give J / eta, the muscle keeps the waste
-        heat), and the work_out credit the bill made is handed back
-        (release_work) because `deposit` credits the joules once as they land.
+        heat), and the mechanical joules wait in work_out (the in-flight reservoir)
+        until the deposit below lets them go as they land (E47).
         Before this the pusher's joules were only written on the person
         (`_work_J`, the stopgap nobody reads) while the stores stayed whole: a
         door pushed open made its swing's kinetic energy, 324 J for an ordinary
@@ -1215,7 +1250,6 @@ class MechanismsMixin:
             got = self.note_work(actor, "push@%d:%d" % (self.tick, n), Jp, "swing")
             sc = 0.0 if got is None else min(max(float(got.get("scale", 1.0)), 0.0), 1.0)
             if sc > 0.0:
-                self.release_work(Jp * sc)
                 self.deposit(cells, Jp * sc, actor=actor)
             if sc < 1.0:
                 self.deposit(cells, Jp * (1.0 - sc), actor=None)
@@ -1711,7 +1745,7 @@ class MechanismsMixin:
             if lc is None:
                 continue
             dd = int(np.abs(_cols(lc)[:, None, :] - cb[None, :, :]).max(axis=2).min()) * d
-            if dd <= reach_m:
+            if dd <= reach_m and self._reach_clear(cells, lc):
                 near.append((float(dd), mid, rec))
         near.sort(key=lambda t: (t[0], t[1]))
         return near
@@ -1764,7 +1798,8 @@ class MechanismsMixin:
                 row("seat the bar across %s" % nm, "operate", "operate", "bar")
             elif b and he != b["eid"] and self.bar_seated(rec):
                 bc = self._cells_of(b["eid"])
-                if bc is not None and _gap_cells(bc, cells) * self._d() <= REACH_M:
+                if bc is not None and _gap_cells(bc, cells) * self._d() <= REACH_M \
+                        and self._reach_clear(cells, bc):
                     row("lift the bar from %s" % nm, "operate", "operate", "bar")
             if held and "tool" in held:
                 for tension in ("light", "firm"):

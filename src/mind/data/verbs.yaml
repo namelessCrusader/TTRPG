@@ -94,9 +94,12 @@ capabilities:
 
 # DRIVES that a verb can serve, with the test of "above its threshold" for
 # each backend.
+# The voxel levels are the felt levels of the body (reply 19 Q6, library 2026-12-11 drink-meal-onset): a rested body is due a drink at felt
+# thirst 0.2 and a meal at felt hunger 0.3 (declared, (u): the engine's hunger and thirst signals at the measured onset of a request;
+# before it the hand-set 0.6 sat far above where the measured requests fall). The rooms (inn) levels are the inn's own and unchanged.
 drives:
-  hunger: {rooms: {field: hunger, above: 0.6}, voxel: {body: hunger, above: 0.6}}
-  thirst: {rooms: {field: thirst, above: 0.6}, voxel: {body: thirst, above: 0.6}}
+  hunger: {rooms: {field: hunger, above: 0.6}, voxel: {body: hunger, above: 0.3}}
+  thirst: {rooms: {field: thirst, above: 0.6}, voxel: {body: thirst, above: 0.2}}
   safety: {rooms: {field: fear, above: 0.4},
            voxel: {percept_any: [sees_fire, scorched, chokes, hears_alarm, struck]}}
   harm:   {rooms: {field: anger_max, above: 0.4}, voxel: {sheet: harm}}

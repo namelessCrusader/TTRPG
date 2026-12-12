@@ -11,6 +11,24 @@ from .materials import (AIR, BLEED, BLOOD, BODY, FLESH, GRAVITY, O2_PER_L,
 ENTRY_MIN_R = 0.5
 ENTRY_MIN_PERP = 0.2           # a blade this nearly along the limb has no entry side: keep the cell
 
+# E49 (reply 19 Q4): SORENESS, the felt acute pain of absorbed blows and falls. It is in the units of p["hurt"] (1.0 is BODY["hurt_J"] of absorbed
+# energy) and rises with EVERY joule a body absorbs, even below the bruise threshold (hurt takes only what is beyond it, and never fades). It is
+# the body's own felt level, not tissue damage: hurt and burn are unchanged. It fades by one exponential of the time since it was last added to,
+# kept as p["sore"] = [value, tick] and READ at any tick as value x exp(-(tick - t0) x TICK_S / tau): exact at any tick and across a fold (a
+# fold only moves the tick), and no joule is booked (the energy absorbed was booked when it landed). tau (u) 3 days from the library's proxies
+# (responses 2026-12-11 drink-meal-onset S5.3): a 7.2 kg drop weight on the thigh left pressure tenderness -43 percent at 30 min, -54 at 24 h and
+# -34 at 72 h (PLoS ONE 0277765; n = 8), so about a third of it remains at 72 h (tau = 3 d gives 37 percent); minor ED trauma pain fell about
+# 0.6 of 10 a day from 6.57 (Chapman 2012; tau about 7 d, a bigger injury). The seconds-to-minutes shape is unmeasured.
+SORE_TAU_S = 3.0 * 86400.0
+
+
+def soreness(p, tick):
+    """The felt soreness of a person at `tick`, 0 to 1, from the stored (value, tick). PURE; 0.0 for a body never struck."""
+    s = p.get("sore")
+    if not s:
+        return 0.0
+    return float(s[0]) * float(np.exp(-max(float(tick) - float(s[1]), 0.0) * TICK_S / SORE_TAU_S))
+
 
 class _TView:
     """The lattice temperature, AMBIENT + E / heat capacity, read ONLY where it is asked (an
@@ -211,6 +229,7 @@ class PhysiologyMixin:
                     spread = a * WOUND["mail_spread"]
                 a = max(a, spread)
                 armour = "turned"
+        self._sore(p, e)                            # E49: what reaches the body is felt, below the bruise too
         wound = {"bone": bone, "tick": self.tick, "joules": round(e, 2),
                  "area_m2": a, "depth_m": 0.0, "length_m": 0.0,
                  "armour": armour, "open": False, "through": False}
@@ -600,6 +619,7 @@ class PhysiologyMixin:
         later faint or death is blamed on."""
         if q is None or not q["alive"]:
             return
+        self._sore(q, joules)                       # E49: the faller's own flesh took the landing, felt below the bruise too
         got = IJ.landing_effects(q, joules, pose, contact, shares, self.tick,
                                  ground=self._ground_under(pose, contact))
         if got is None:
@@ -653,6 +673,13 @@ class PhysiologyMixin:
         p["held"] = None
         self._reflex_fire(p, "withdraw", "releases", result="withdrew",
                           text=f"{p['name']} snatches the hot {label} out of the hand")
+
+    def _sore(self, p, joules):
+        """E49: add the absorbed `joules` to the person's soreness (closed form, zero joules booked)."""
+        if p is None or not p["alive"] or joules <= 0.0:
+            return
+        v = min(soreness(p, self.tick) + float(joules) / BODY["hurt_J"], 1.0)
+        p["sore"] = [v, int(self.tick)]
 
     def _wound(self, p, joules):
         """Impact energy a body absorbed beyond what tissue takes whole.

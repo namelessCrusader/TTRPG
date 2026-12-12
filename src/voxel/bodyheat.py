@@ -779,6 +779,22 @@ class BodyHeatMixin:
         a = math.exp(-dt / EXERT_TAU_S)
         h["exert_Ms"] = h.get("exert_Ms", 0.0) * a + x_met * EXERT_TAU_S * (1.0 - a)
 
+    def _bh_lattice_rad(self, h):
+        """Joules ONE tick of the lattice's radiation seam (`_env_radiation`, the law of the ticks) takes from this body's
+        cells at their state now (float64). The seam is asked on the body's box, and only the body's own cells are summed
+        (the wall or floor in the box belongs to the net)."""
+        c = np.asarray(h["cells"], np.int64)
+        lo, hi = c.min(axis=0), c.max(axis=0) + 1
+        sl = tuple(slice(max(int(lo[i]) - 1, 0), min(int(hi[i]) + 1, self.shape[i])) for i in range(3))
+        u = self._surfaces(sl)
+        sc, _fc = self._mix_window(sl)
+        eps = self._eps_over(_mix_pick(self.mixes, "eps", self._emiss_table()[u.mat], sc), sl)
+        loss = self._env_radiation(u, eps, sl)
+        self._rad_parts = None                      # the climate seam's per-call parts belong to the tick law's own call
+        off = np.array([s.start for s in sl])
+        cc = c - off
+        return float(loss[tuple(cc.T)].sum(dtype=np.float64))
+
     def bh_skip(self, p, dt, env=None, met=None):
         """The night skip: voxels -> nodes -> advance(dt) -> voxels, with the
         same sink as the ticks."""
@@ -793,6 +809,8 @@ class BodyHeatMixin:
         if room is not None:                       # the radiant node of the shut room (shutroom.py)
             e["T_rad"] = self._star_ref(room, fresh=True)
         e["zones"] = {TI.ZONES[z]: {"R_cl": float(R_cl[z]), "f_cl": float(f_cl[z])} for z in range(BN.NZ)}
+        lattice = room is None and hasattr(self, "_surfaces")       # a host with no lattice (a slab world) has no radiation seam
+        L0 = self._bh_lattice_rad(h) if lattice else 0.0
         out = BN.advance(h, nodes, g, e, dt, met=h["met"] if met is None else met)
         self.bh_from_nodes(p, nodes)
         if h["alive"]:
@@ -801,9 +819,27 @@ class BodyHeatMixin:
         rad_walls = 0.0
         if room is not None and self._star_credit(h, self._bh_cache()[h["pid"]], out["rad_J"]):
             rad_walls = out["rad_J"]               # what the body radiated went to the walls it sees
-        deliver(self._airsink(), vapour_g=out["vapour_g"], latent_J=out["latent_J"],
-                sensible_J=out["sensible_J"] - rad_walls, o2_l=-out["o2_l"], co2_l=out["co2_l"])
-        self.shed += 0.0
+        rad_shed = 0.0
+        if lattice:
+            # THE OPEN-WORLD RADIATION (E48). With no shut room the lattice radiates the body's surface cells to the fixed
+            # world (heat._env_radiation) and that heat LEAVES the world (`shed`); the ticks do it cell by cell, so the night
+            # skip must too, or the body's radiation would be handed to the room's air (three bodies' radiation, about 335 W,
+            # was kept in the room). The lattice's own seam is asked, at the cells' state
+            # before and after the step (the surface temperature moves slowly), times the ticks of the step. The body gave
+            # the room its whole sensible heat (convection + radiation + breath, the compact law's); the part the lattice
+            # radiates leaves, the rest warms the air, so every joule the body gave is booked once.
+            rad_shed = 0.5 * (L0 + self._bh_lattice_rad(h)) * (dt / TICK_S)
+        sink = self._airsink()
+        if rad_shed:
+            deliver(sink, vapour_g=out["vapour_g"], latent_J=out["latent_J"], o2_l=-out["o2_l"], co2_l=out["co2_l"])
+            deliver(sink, sensible_J=out["sensible_J"] - rad_shed)
+            self.shed += rad_shed
+            ob = getattr(self, "outside_booked", None)
+            if ob is not None:                     # a climate world books its radiation by cause: this is the `rad` part
+                ob["rad"] += rad_shed
+        else:
+            deliver(sink, vapour_g=out["vapour_g"], latent_J=out["latent_J"],
+                    sensible_J=out["sensible_J"] - rad_walls, o2_l=-out["o2_l"], co2_l=out["co2_l"])
         h["tick_last"] = int(self.tick)
         return out
 

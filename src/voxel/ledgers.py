@@ -291,7 +291,9 @@ class LedgersMixin:
     def deposit(self, cells, J, actor=None):
         """THE ONE-FLOW RULE. Turn J joules into heat in `cells` and book them
         ONCE: with an `actor` (a person's dict) they were delivered by that
-        person, who pays for them, and they are credited to `work_out`; with
+        person, who pays for them (an actor with a heat record paid through energetics.spend_J, which
+        credited `work_out`, the in-flight reservoir: these landing joules RELEASE it, E47; a bare actor is the
+        pure-test stopgap and credits it here); with
         none they came from nowhere that is booked (a spring let go, a door
         slamming from its stored swing, a burnt jamb) and go to `mech_in`. It
         returns the name of the book, or "none" for no joules (a negative
@@ -306,5 +308,9 @@ class LedgersMixin:
         if J == 0.0:
             return "none"
         from . import mechanisms                  # the one writer of the books
+        # an actor with a heat record paid through energetics.spend_J (work_out is the in-flight
+        # reservoir): the landing joules release it (E47); a bare actor is the pure-test stopgap
+        paid = actor is not None and actor.get("heat") is not None and hasattr(self, "release_work")
         return mechanisms.deposit(self, cells, J, actor=actor, heat=self._heat_cells,
-                                  debit=self._debit)
+                                  debit=self._debit, work_out=(lambda j: self.release_work(-j)) if paid else None,
+                                  paid=paid)

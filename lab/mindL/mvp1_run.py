@@ -261,7 +261,7 @@ class Probe:
         sig = DG.signals(st)
         gut = sum(it["water0"] * it["rem"] for it in st["gut"]) + st["si"].get("water", 0.0)
         b = st["books"]
-        rest, safety = MLINK.body_feels(p)
+        rest, safety = MLINK.body_feels(p, self.w.tick)
         return [round(float(sig["thirst"]), 9), round(float(sig["hunger"]), 9), float(DG.deficit_pct(st)), float(DG.deficit_tbw_pct(st)), float(st["water_ml"]),
                 float(st["bladder_ml"]), float(gut), float(st["glyc_g"]), float(st["fat_g"]), float(st["lean_g"]), float(b["GE_in"]), float(b["heat_J"]),
                 float(b["urine_J"]), float(b["faeces_J"]), int(bool(p["alive"])), int(bool(p["awake"])),
@@ -306,7 +306,7 @@ class Probe:
             x = str(q["pid"])
             n = self.numbers(q) if x != who and q["alive"] and q["awake"] and not q.get("safe") else None
             if n is not None:
-                now[x] = SA.reading(self.seed, self.w.tick, who, x, dict(zip(SIGNS, (n[1], n[0], MLINK.body_feels(q)[1]))))
+                now[x] = SA.reading(self.seed, self.w.tick, who, x, dict(zip(SIGNS, (n[1], n[0], MLINK.body_feels(q, self.w.tick)[1]))))
         return now, acts
 
 

@@ -11,16 +11,15 @@ THE ROOM (spec section 2, TRIMMED 2026-12-11 by reply 18 section 3): floor 3.2 m
 2 cells (10 cm) on walls and roof (the floor slab is one cell), one wood door in the south wall, no window, air 20 C, no climate, no fire. THE DOOR IS
 FASTENED FROM OUTSIDE AND NO KEY IS INSIDE (reply 18 Q5). The leaf opens OUTWARD (swing -1: `swing_n` points south). Outside the door: 22 cells (1.1 m)
 of lattice air, because the outward leaf is 18 cells wide and needs the clear air to swing (u: one margin cell each side).
-THE FASTENING (`FASTENING`). The reviewer asked for the engine's physical bar on the outside (mechlaw add_door(bar=True): a wood bar thing in two brackets
-on the swing side, on two cleats). BUILT AND TESTED: it does not hold from inside. mechlaw.mech_affords / _work_bar test "within reach" as the horizontal
-gap between the body's cells and the bar's cells (REACH_M 0.7 m), with NOTHING between them considered, so a body standing at the door lifts the bar
-through the 10 cm of stone (measured: body B at gap 0.5 m, operate(p, mid, "bar") -> "lifted", the door unbarred; the menu even shows "unbar_door").
-That is an engine hole (reach has no occlusion), not a room property, and it is the engine lane's to close. Until it is closed the default is the
-engine's DEADBOLT thrown by a lock with NO KEY ANYWHERE in the world (add_door(deadbolt=True, lock=locks.make_lock(...))): `_locked_by` says "locked",
-a body can only turn a key it holds (`use_key` rows exist only for a held key) or work picks it holds, and the room has neither. That is the same
-physical situation (fastened from outside, no key inside) and needs no reach through a wall. `kick_in` may still break the leaf, the keeper or the jamb if
-the physics allows it, and `open` stays on the menu (it jams with the law's word). FASTENING = "bar" or "both" selects the bar when the engine's reach is
-fixed; a test (test_mvp1_channels) records the hole and must be turned over when that happens. (u marks a number that is the author's choice, not a source.)
+THE FASTENING (`FASTENING`, default "bar", w19 E46). The reviewer asked for the engine's physical bar on the outside (mechlaw add_door(bar=True): a wood bar
+thing in two brackets on the swing side, on two cleats) and a STOUT door (reply 19 Q3). Reach used to have no occlusion (a body at the door lifted the bar
+through 10 cm of stone), so w18 used a keyless deadbolt instead, which a 154 J kick broke (strike screws). E46 is closed: a part is in reach only along a
+clear straight line from the hand (shoulder height) to it, so a body inside cannot touch a bar outside (the menu has no "lift the bar" row for it). The door is
+the engine's own parts and sizes, nothing tuned: a 5 cm wood leaf (4.5 cm real), three pinned hinges, a latch whose keeper jamb is STUDDED (add_door stud=True:
+t_e 30 mm behind the keeper instead of 12), and the 38 x 89 mm pine bar in two cleated brackets on the outside. `open` stays on the menu (it jams, "barred") and
+so does `kick_in`; if a body ever breaks something the physics allows it, and the runner counts it as LEFT. Margins (tests/test_w19_door_bar.py, a tiny world of the
+same door with 40 kicks in a row at 150 J, 200 J and 300 J): no link breaks, the worst Miner damage is the keeper's split. The deadbolt options stay selectable.
+FASTENING = "deadbolt" or "both" selects them (u marks a number that is the author's choice, not a source.)
 WATER (W1): one vessel record of 12 L at 20 C against the north wall (u: 12 L, spec section 3). FOOD: one stock of bread, 8 loaves of 500 g =
 4000 g on the east side (u, spec section 4). BODIES: A adult male, B adult female (other sex, other mass), C low reserve (50 kg, fat 0.10, glycogen
 x0.4, water deficit 1 percent of body mass; spec section 5, (u) numbers). C is a start STATE and DIALS, not a flag.
@@ -43,7 +42,7 @@ NX, NY, NZ = IN_X + 2 * WALL, OUT_Y + IN_Y + 2 * WALL, 1 + IN_Z + WALL     # flo
 WATER_ML = 12000.0                     # (u) spec section 3
 LOAVES, LOAF_G = 8, 500.0              # (u) spec section 4
 DOOR_W, DOOR_H = 18, 40                # a 0.9 m x 2.0 m leaf
-FASTENING = "deadbolt"                 # "deadbolt" (default, see the docstring), "bar" or "both": how the door is fastened from outside
+FASTENING = "bar"                      # "bar" (default, see the docstring), "deadbolt" or "both": how the door is fastened from outside
 SHEET_C = dict(mass_kg=50.0, fat_frac=0.10)    # (u) the low-reserve body (spec section 5)
 C_FULL, C_DEFICIT_PCT = 0.4, 1.0               # (u) glycogen x0.4, water deficit 1 percent of body mass
 
@@ -67,6 +66,19 @@ def engine_commit(root="."):
     return head
 
 
+def door_kwargs(fastening, seed=0):
+    """The add_door arguments of the room's door: ONE place, so the room and the tiny-world kick tests build the same door. A STOUT door is the engine's own
+    stud option (the jamb behind the keeper 30 mm, not 12); the bar is the engine's bar (38 x 89 mm pine in two cleated brackets on the swing side)."""
+    assert fastening in ("deadbolt", "bar", "both"), fastening
+    kw = {"stud": True}
+    if fastening in ("deadbolt", "both"):
+        from src.voxel import locks
+        kw.update(deadbolt=True, lock=locks.make_lock(seed, lock_id="the room's lock"))      # thrown (the lock's default); no key is made anywhere
+    if fastening in ("bar", "both"):
+        kw["bar"] = True
+    return kw
+
+
 def shell(w, fastening=None, seed=0):
     """Stone floor, walls and roof; the room hollowed to air; one door gap in the south wall with a wood door (a mechanism record)."""
     y0 = OUT_Y                                          # south wall outer face
@@ -80,14 +92,7 @@ def shell(w, fastening=None, seed=0):
     w.fill(xh, xh + DOOR_W, y0 + 1, y0 + WALL, 1, 1 + DOOR_H, AIR)       # the two inner cells of the doorway
     # swing -1: the leaf opens outward (swing_n = south), which is where a bar would lie (the bar is on the swing side). corner=(-1, 1) as before.
     fastening = FASTENING if fastening is None else fastening
-    assert fastening in ("deadbolt", "bar", "both"), fastening
-    kw = {}
-    if fastening in ("deadbolt", "both"):
-        from src.voxel import locks
-        kw.update(deadbolt=True, lock=locks.make_lock(seed, lock_id="the room's lock"))      # thrown (the lock's default); no key is made anywhere
-    if fastening in ("bar", "both"):
-        kw["bar"] = True
-    mid = w.add_door((xh, y0), DOOR_W, DOOR_H, swing=-1, along=(1, 0), corner=(-1, 1), name="the door", **kw)
+    mid = w.add_door((xh, y0), DOOR_W, DOOR_H, swing=-1, along=(1, 0), corner=(-1, 1), name="the door", **door_kwargs(fastening, seed))
     w.exits = [(xh + DOOR_W // 2, y0)]                  # the way out, as a body that has seen it knows it
     return mid, xh
 

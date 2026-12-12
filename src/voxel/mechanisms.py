@@ -220,12 +220,22 @@ def _n_cells(cells):
     return len(cells)
 
 
-def deposit(w, cells, joules, actor=None, heat=None, debit=None, work_out=None):
+def deposit(w, cells, joules, actor=None, heat=None, debit=None, work_out=None, paid=False):
     """Turn `joules` into heat in `cells` and book them, ONCE.
 
     With an `actor` (a person's record) the joules were delivered by them:
     `debit(actor, J)` takes them from the actor's stores and `work_out(J)`
-    credits the work_out book; `w.mech_in` is NOT touched. With no actor the
+    credits the work_out book; `w.mech_in` is NOT touched.
+
+    ONE MEANING FOR work_out (E47). In a world with body stores work_out is the
+    IN-FLIGHT reservoir (bodyheat: E + shed + pool + stores + work_out = const):
+    energetics.spend_J credits it when the actor's stores pay for an act and
+    the joules leaving it as heat release it. `paid=True` says the actor
+    already paid through spend_J (it has a heat record): the landing joules
+    RELEASE the reservoir (`work_out(-J)`: a negative credit, default w.work_out -= J), so E rises by J and
+    work_out falls by J, net 0 on E + work_out; no debit is made (the stores
+    paid) and nothing is credited twice. Only an actor with no stores (the
+    pure-test stopgap, `paid=False`) is debited here and credits work_out. With no actor the
     joules came from nowhere that is booked (a spring let go, a door slamming
     from its stored swing, a burnt jamb): they are booked in `w.mech_in`.
 
@@ -248,6 +258,12 @@ def deposit(w, cells, joules, actor=None, heat=None, debit=None, work_out=None):
     if actor is None:
         w.mech_in = float(getattr(w, "mech_in", 0.0)) + J
         return "mech_in"
+    if paid:
+        if work_out is not None:
+            work_out(-J)
+        elif hasattr(w, "work_out"):
+            w.work_out = float(w.work_out) - J
+        return "work_out"
     if debit is not None:
         debit(actor, J)
     else:

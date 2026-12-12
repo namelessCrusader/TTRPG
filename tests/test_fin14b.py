@@ -48,7 +48,9 @@ def test_a_second_kick_in_the_same_tick_is_billed_too():
     assert r1.get("result") != "spent" and r2.get("result") != "spent"
     paid = s0 - DG.stores_J(p["heat"]["stores"])
     assert paid >= 2.0 * E / 0.22 - 2.0          # the stores gave both kicks, E / eta each
-    assert w.work_out - wo0 == pytest.approx(2.0 * E, rel=1e-6)      # and both were booked once
+    # w19/E47: work_out is the in-flight reservoir: both kicks were credited as the stores paid them and both landed as
+    # heat, so it is back where it began (this line read +2E, the two blows counted twice on E + work_out)
+    assert w.work_out - wo0 == pytest.approx(0.0, abs=1e-6)
     assert w.mech_in == mi0
 
 
@@ -162,7 +164,10 @@ def test_a_swing_is_paid_as_it_is_done_and_every_joule_lands_as_heat_credited_on
     J = sum(x[0] for x in booked)
     assert booked[0][0] == pytest.approx(booked[0][1], rel=1e-6)     # the work paid is the arm's kinetic energy
     assert s0 - DG.stores_J(p["heat"]["stores"]) >= J / 0.22 - 1.0     # the stores gave it at the efficiency of muscle
-    assert w.work_out - wo0 == pytest.approx(J, rel=1e-6)            # booked once, by the actor
+    # w19/E47: work_out is the IN-FLIGHT reservoir (the swing's joules were credited as the muscle paid them and are
+    # released as they land as heat), so after the swing it is back where it began. This line read it as a running
+    # credit (+J) and so counted the swing twice on E + work_out.
+    assert w.work_out - wo0 == pytest.approx(0.0, abs=1e-6)
     assert w.mech_in == mi0                                           # and never also as mech_in
 
 

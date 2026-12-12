@@ -60,7 +60,10 @@ def test_coarse_needs_from_words():
     a = SA.Learner("Ann")
     need = a.needs(Seen(M, SelfState("Ann", feels=("thirsty", "hurt"))))
     D = a.D.DRIVES
-    assert need[D.index("thirst")] == 0.6 and need.sum() == 0.6 and a.coarse == 1
+    # reply 19 Q6 (declared wiring change): a word stands for the level the catalog says it at on the voxel backend (thirst 0.2, hunger 0.3), not the
+    # old 0.6 of both; the number is read from the catalog, so the test follows the catalog.
+    assert need[D.index("thirst")] == SA.felt_level("thirsty") == 0.2 and need.sum() == 0.2 and a.coarse == 1
+    assert SA.felt_level("hungry") == 0.3
 
 
 def test_constants_are_b3u():

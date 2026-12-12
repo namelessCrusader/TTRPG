@@ -54,7 +54,7 @@ def test_a_body_that_works_gets_tired_and_a_still_one_does_not_and_the_books_are
     E0 = w.total_energy()
     h["exert_Ms"] = 0.0
     w.bh_exert(h, 576.0, mindlink.FLEE_MET - 1.0)                    # 576 s of running
-    rest, safety = mindlink.body_feels(p)
+    rest, safety = mindlink.body_feels(p, w.tick)
     assert abs(rest - mindlink.INN_FLEE_REST) < 0.02 * mindlink.INN_FLEE_REST and safety == 0.0     # +0.02 (less the 576 s of leak, 1 percent)
     assert w.total_energy() == E0                                    # a reading of power the law already books: it writes no joule
     h["exert_Ms"] = 0.0
@@ -73,7 +73,7 @@ def test_the_mapping_constants_are_the_inns_and_fixed_before_any_room_outcome():
 
 
 def test_safety_is_the_combined_tissue_damage_through_the_two_events_both_worlds_have():
-    f = lambda **k: mindlink.body_feels(dict(heat={}, **k))[1]
+    f = lambda **k: mindlink.body_feels(dict(heat={}, **k), 0)[1]
     assert f(hurt=0.0, burn=0.0) == 0.0
     assert abs(f(hurt=BODY["faint_burn"], burn=0.0) - 0.6) < 1e-12                  # knocked down (inn hp 4 -> safety 0.6) = the engine's faint line
     assert abs(f(hurt=0.0, burn=BODY["faint_burn"]) - 0.6) < 1e-12                  # a burn reads the same (one combined damage)
@@ -128,18 +128,19 @@ def test_the_door_is_on_the_south_wall_swings_out_and_is_fastened_from_outside_w
     r = room()
     w = r["w"]
     rec = w.mechs[r["door"]]
-    assert R.FASTENING == "deadbolt" and r["meta"]["fastening"] == "deadbolt"
+    assert R.FASTENING == "bar" and r["meta"]["fastening"] == "bar"      # w19/E46: the engine's own bar, outside; the deadbolt stays selectable
     assert rec["swing_n"][1] == -1.0 and rec["swing_n"][0] == 0.0                         # the leaf opens OUTWARD, south
     assert w.exits and w.exits[0][1] == R.OUT_Y                                           # the south wall's outer face
-    assert not rec.get("bar") and w._locked_by(rec) == "locked" and rec["locks"] and rec["locks"][0]["thrown"]
+    assert rec.get("bar") and w.bar_seated(rec) and not rec["locks"]                      # the bar is seated, in brackets OUTSIDE the wall
+    assert all(c[1] < R.OUT_Y for c in rec["bar"]["brackets"])
     assert not any("key" in t or "tool" in t for t in w.things.values())                  # no key and no pick exists anywhere in the world
     assert not any("key" in (p.get("held") or {}) for p in r["persons"]) and not any(p.get("held") for p in r["persons"])
     # `open` from inside: the engine's own word, the bolt stays thrown, nobody is gated
     p = r["persons"][0]
     out = w.operate(p, r["door"], "open")
     print("  open ->", out["result"], out.get("why"))
-    assert out["result"] == "jammed" and out["why"] == "locked", out
-    assert w._locked_by(rec) == "locked"
+    assert out["result"] == "jammed" and out["why"] == "barred", out
+    assert w.bar_seated(rec)
     w.operate(p, r["door"], "release")
     # the menu still offers open and kick_in, and nothing that undoes the fastening (no use_key, no unbar_door)
     from src.mind.loop import Mind, MindConfig
@@ -152,16 +153,17 @@ def test_the_door_is_on_the_south_wall_swings_out_and_is_fastened_from_outside_w
     assert {"open", "kick_in"} <= verbs and not ({"use_key", "unbar_door", "bar_door", "pick_lock"} & verbs), verbs
 
 
-def test_KNOWN_ENGINE_LIMIT_the_physical_bar_can_be_lifted_from_inside_through_the_wall():
-    """TRIPWIRE, not a wish: mechlaw reach (REACH_M 0.7 m, the horizontal gap between cell sets) has no occlusion, so a bar on the outside of a 10 cm
-    wall is liftable by a body at the door. While this holds the room's default is the deadbolt with no key. When the engine lane closes the reach hole
-    this test FAILS on purpose: turn it over (a lift from inside must be 'out of reach' or refused) and the room can go back to FASTENING = "bar"."""
+def test_E46_the_physical_bar_cannot_be_lifted_from_inside_through_the_wall():
+    """TURNED OVER (w19): this was the tripwire test_KNOWN_ENGINE_LIMIT, which said it would fail on purpose when the engine closed the reach hole.
+    E46 (reply 19 Q3) landed: mechlaw reach is a clear-of-solid line, so a bar on the outside of the 10 cm wall is out of reach of a body inside.
+    The room's default fastening is now the stout outside bar (w19 books lane, mvp1_room.door_kwargs)."""
     r = R.settle(R.build(fastening="bar"))
     w = r["w"]
     rec = w.mechs[r["door"]]
     assert rec["swing_n"][1] == -1.0 and w.bar_seated(rec) and all(c[1] < R.OUT_Y for c in rec["bar"]["brackets"])      # the bar IS outside the wall
+    assert not any(row["op"] == "bar" for q in r["persons"] for row in w.mech_affords(q))   # and the menu offers no lift to anyone inside
     out = w.operate(r["persons"][1], r["door"], "bar")                                    # body B, inside, at the door
-    assert out["result"] == "lifted" and not w.bar_seated(rec)                           # ... and lifts it through the stone
+    assert out["result"] == "out of reach" and w.bar_seated(rec)                          # the stone is in the way: it stays seated
     _ROOM.pop("pol", None)
 
 

@@ -128,7 +128,10 @@ def test_t2_an_unknown_op_is_not_a_push():
 def test_t2_bar_lifts_a_seated_bar_and_does_not_shove_the_door():
     w, mid = _world(bar=True, flaw=False)
     rec = w.mechs[mid]
-    p = _person(w, 20, 20)
+    # w19/E46: reach is a clear straight line, so the person stands on the BAR's side (north, the swing side),
+    # beside the leaf's arc (the leaf swings from x = 10 to the east). This test stood at (20, 20), south of the wall,
+    # and lifted the bar through the stone: the hole E46 closed.
+    p = _person(w, 4, 28)
     assert w.bar_seated(rec)
     assert any(r["op"] == "bar" for r in w.mech_affords(p))
     r = w.operate(p, mid, "bar")
@@ -144,8 +147,14 @@ def test_t2_bar_lifts_a_seated_bar_and_does_not_shove_the_door():
 def test_t2_a_bar_in_the_hand_is_seated_and_the_door_is_held_again():
     w, mid = _world(bar=True, flaw=False)
     rec = w.mechs[mid]
-    p = _person(w, 20, 20)
+    # w19/E46: reach is a clear straight line, so the person stands on the BAR's side (north, the swing side),
+    # beside the leaf's arc (the leaf swings from x = 10 to the east). This test stood at (20, 20), south of the wall,
+    # and lifted the bar through the stone: the hole E46 closed.
+    p = _person(w, 4, 28)
     w.operate(p, mid, "bar")                        # lift it
+    # the lifted bar comes to rest on the floor on the room side (south); the person who seats it stands there
+    # (w19/E46: a hand reaches along a clear line, not through the wall)
+    p = _person(w, 20, 20)
     assert not w.bar_seated(rec)
     bc = w._cells_of(rec["bar"]["eid"])
     c = tuple(int(v) for v in bc[0])

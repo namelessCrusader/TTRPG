@@ -51,8 +51,14 @@ from src.mind.seam import Seen
 B3U_CFG = dict(f1=True, f2=True, f3=True, f4=True, f5=True, f3_keep=True, f3_neg=True, f4_k=0.0, watch_icpt=True)
 # the adult learner's option set (childhood.LEARNER without concerns), so a carried blob has the same matrices
 ADULT = dict(drives2="SCBDW", d2={"dial": True}, watch_age=True, taste=True, concerns=False)
-THRESHOLD = 0.6            # the catalog's "above" for hunger and thirst (src/mind/data/verbs.yaml)
 FEELS = {"hungry": "energy", "thirsty": "thirst"}
+DRIVE_OF = {"hungry": "hunger", "thirsty": "thirst"}
+
+
+def felt_level(word):
+    """The level the catalog feels a need at on the voxel backend (src/mind/data/verbs.yaml: hunger 0.3, thirst 0.2 since reply 19 Q6; read, never copied)."""
+    from src.mind.core import catalog
+    return float(catalog().drive_test(DRIVE_OF[word], "voxel")["above"])
 TURN_S = 86400.0 / 300.0     # the inn's turn (lab/world2: 300 turns a day): the unit of dt in the TD error
 TICK_S = 0.025               # the voxel engine's tick (src/voxel/materials.TICK_S)
 WATCH_WINDOW_TURNS = 40      # mind.py _watch: a watched act counts only if the last reading of the other is at most 40 turns old
@@ -144,7 +150,7 @@ class Learner:
             self.coarse += 1
             for word in seen.state.feels:
                 if word in FEELS:
-                    v[names[FEELS[word]]] = THRESHOLD
+                    v[names[FEELS[word]]] = felt_level(word)
         return v
 
     def encode(self, seen):
