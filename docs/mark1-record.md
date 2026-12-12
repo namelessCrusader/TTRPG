@@ -1132,3 +1132,37 @@ Source: references/mark_1_reply_18.md, answering docs/review-context-9.md (c713c
 4. Body channels and unmapped scalars in the adapter, the barred door, LEFT, the trim and Addendum 3.
 5. One full room-day on seed 10, then the audited seed-10 smoke check, then MVP-1 (10 seeds x 3 arms x 6 room-days, 4 parallel).
 6. After MVP-1: the dynamic E and gas check, the magic ports, M1.
+
+
+## 25. Reviewer reply 19: audit of packet 10, the work_out catch, answers, the final pre-MVP-1 gate (2026-12-11)
+
+Source: references/mark_1_reply_19.md, answering docs/review-context-10.md (db55ba3), with commit 85156b0 audited. E44, E45, the body channels, the unmapped scalars, LEFT, the trimmed room (1.6x accepted) and the watch wording are verified clean.
+
+**The catches, and the main session's check.**
+1. **E47's root cause: work_out has two meanings (CONFIRMED).**
+   - energetics.spend_J credits books.work_out with the mechanical joules and release_J debits them. That makes work_out an in-flight reservoir, and the ledger in bodyheat.py (E_sum + shed + pool_J + stores_J + work_out = constant) counts it.
+   - mechanisms.deposit with an actor also adds the joules to w.work_out as it puts them into E.
+   - So a paid blow does three things: _pay_strike (note_work, then release_work) and _book_blow (deposit with the actor). The net is E + J and work_out + J, which counts the blow twice.
+   - OUR ERROR: E43's door-push fix used the same pattern (note_work, release_work, deposit with the actor), and tests/test_w17_door_energy.py's _closure leaves work_out out ("a credit, not a store"). The test therefore could not see the same double count on pushes.
+2. **E48, a clue.** 99 kJ over 300 s is 330 W, about three bodies' heat. Look at the twin's split: in BodyHeatTwin, radiation goes to the walls through the star and sensible and latent heat go to the air sink. Compare that with the fine path (_env_radiation), as well as the outer walls, roof, floor and outside strip. Checked in the code: the twin delivers sensible minus radiated heat to _airsink() and credits the radiation to the walls it sees.
+3. **E49.** physiology raises harm only for blow energy above BODY["bruise_kJm2"] x contact area (12 kJ/m2, about 120-240 J at 0.01-0.02 m2). So 65-154 J bare-hand blows can sit below it. Confirm e against b_hit on the 8 hits. CONFIRMED in the code: `if e > b_hit: self._wound(p, e - b_hit)`.
+
+**Answers, adopted as decisions.**
+1. **E48:** decompose the boundary loss term by term over one turn from the same checkpoint, including the star and the air sink. Fix the under-shedding boundary, and make the per-turn boundary shed twin-verified. The budget is 1 percent of the turn's heat flow and at most 0.05 K of mean air drift per 300 s turn.
+2. **E47:** one meaning for work_out, the in-flight reservoir, everywhere. deposit never credits work_out for an act already paid through spend_J (the landing joules release it), and every closure test includes work_out, test_w17_door_energy._closure among them. Audit every non-lattice work path: whiffed swings (the kinetic energy goes to the limb and the air), body-on-body strikes, and dropped lifts (hands.py _pe_J). Every spend_J needs a matching release when the mechanical energy becomes heat.
+3. **E46:** reach by a clear-of-solid line in mech_affords and _work_bar, excluding the part's own cells. The MVP-1 room gets a stout door and a bar outside that survive a bare human kick of about 150 J. This is room data, not a gate: open and kick_in stay on the menu, and a real break-out is LEFT.
+4. **E49:** confirm e against b_hit first. Then add an acute felt pain, or soreness, feeding safety. It rises with absorbed blow energy, even below bruising. It is separate from tissue damage (hurt and burn stay until a healing law). It decays by an exact closed-form exponential (zero joules booked, exact across folds; hours to days, (u)), and is written into Addendum 3 before the run.
+5. **N29:** after the existing retry and give-up window, give up and re-decide, for EVERY limb-refusal loop, not only the hands.
+6. **The felt levels.**
+   - The rules arm is deficit-only at thirst 0.2 and hunger 0.3, declared an isolated eater and drinker, after the independent 1 MJ carbohydrate and fat check (65 +- 15 and 126 +- 21 min).
+   - NO hydrated thirst floor for learners before MVP-1: B3U was trained with hydrated thirst at 0, and an offset only in the room would confound the transfer verdict. Revisit after MVP-1.
+7. **Throughput:** 2 parallel seeds. Then the 900-tick tail after each act (the 204-tick eye sweep and the 600-tick probe) is the next exact lever, once N29 lands. The reviewer projects 12-18 wall-hours at 2 parallel.
+8. **E45 (a)** is accepted (+479 J of 83 kJ, 0.011 K, books identical).
+
+**Next (reply 19 section 3):**
+1. Close N29, E47, E46, E49 and E48.
+2. Run the 1 MJ check, then finalise a dated Addendum 3: rules at 0.2 and 0.3, an isolated eater and drinker, 2 parallel seeds, the felt-pain mapping, the stout barred door.
+3. Cut the post-act tail if still needed, then time one full room-day on seed 10.
+4. Run the audited seed-10 smoke check (per-writer E audit on, closure under 1e-6 J including work_out).
+5. Run MVP-1: 10 seeds x 3 arms x 6 room-days, 2 parallel.
+6. After MVP-1: the dynamic E and gas check, the magic ports, M1.
