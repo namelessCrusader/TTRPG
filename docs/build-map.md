@@ -209,6 +209,56 @@ Tier estimate (physicist): tier 1 passes about 60 percent of the cases, tier 2 a
 
 **Not scheduled to a lane (u):** E16 (backward-Euler Fick), E17 (potential energy as a state function), E28 (the four invariant tests), the library request for the cited mind research (N28).
 
+**Deferred until after MVP-1: the small things (owner 2026-12-12; reviewer reply 20's scope cap). Each points at its row or source.**
+- **Heat and radiation (E48, E50):**
+  - The fold's mean-air budget of 0.05 K: up to about 0.3 K steady is accepted. The air-to-wall film term (about +14 kJ a turn) is unreconciled.
+  - Left for C6:
+    - RAD_VIEW and the R1 measurement;
+    - wall-to-wall and wall-to-outside enclosure radiation;
+    - merging the sealed star into the ray seam;
+    - ray quadrature and the reciprocity residual;
+    - the clothed-zone partition by ray count;
+    - climate worlds;
+    - the heat net's own boundary radiation.
+  - The fixed 20 C "outside" that rays through an opening go to.
+- **Digestion (E42):**
+  - The glucose and insulin rebound: the 1 MJ miss (264 min against 65 and 126). Do it when non-bread foods enter a validation milestone, from the library's Dalla Man meal model.
+  - Satiety at 60 mL/min comes at 870 mL against 450. The accommodation rate is the likely lever.
+  - FED_CLOCK_KCAL 3000 is fitted.
+  - hunger()'s fallback to t_empty_s for old snapshots.
+  - thermoreg.heat_signals_from keeps a stale thirst twin (tests only).
+- **Felt needs:**
+  - The learners' hydrated thirst floor (measured 15-43 of 100; reply 19 Q6).
+  - The elderly's thirst: a lower deficit-to-thirst gain and a higher baseline osmolality, not only oral_gain (library 12-11 S1.5).
+  - The rules baseline's meal and habit drinks and its clock and social eating triggers (library S2.4, S4.5): not adopted. MVP-1 declares an isolated eater and drinker.
+  - The felt word "hurt" ignores soreness.
+- **Body:**
+  - A healing law (T10): hurt and burn never fall.
+  - Soreness's tau of 3 days (u). The seconds-to-minutes shape of pain and the recovery time of fatigue are unmeasured (library S5).
+- **Reach (E46):**
+  - A straight line cannot bend around a post.
+  - The shoulder height of 0.82 and the overhead reach of 1.25 are (u).
+  - mechlaw keeps its own horizontal gap beside the shared line test, and bodycontact keeps its own ray.
+- **Room and exits:** will.py's arrival rule is the nearest body cell within 12 cm in 2-D, ignoring walls and height. The room data made it safe, but the rule itself is crude.
+- **Folding:**
+  - hold_is_still needs the grip law off; the grip's fatigue clock has no twin.
+  - The heat net's nonlinear piece runs about 400 evaluations a turn (the keep band).
+  - _law_o2's whole-field scans in a breathed-down room have no exact skip.
+- **Books:**
+  - The rescue fact (E51 item 4), if w21 leaves it open.
+  - work_out's wander in a busy arm (over-released swing joules; held climb potential on bodies that left).
+  - The suite's 3 unnamed xpasses.
+- **The learner (lab):**
+  - A dead body's last step closes with reward 0 when no body() reader exists (packet 9).
+  - A memory of mistakes (brain v4, ideas memory), if repeated wrong picks persist after MVP-1.
+- **Already scheduled after MVP-1 (replies 16-20):**
+  - the general dynamic E and gas per-writer check;
+  - walks to loose objects;
+  - the magic ports (E14), then slice M1 with references/mark_1_magic_v154_proposal.md;
+  - E39 illness, E13 cached extraction;
+  - M-Lab 3a and CR9 (until M5);
+  - lime carbonation in code (D8: the front depth, X_max(aw), the lime D_eff, the two golden tests).
+
 ---
 
 ## 6. THE STANDING RULE
