@@ -306,6 +306,37 @@ class ConstSourceTwin(Twin):
 WAIT_STILL_TICKS = 13        # will.WILL_TRAIL + 1: the trail must show the body in one place this long
 
 
+def hold_is_still(w, p):
+    """(ok, why not): is the thing in this body's hand a STILL one, so that a held thing adds nothing to what an idle
+    wait writes each tick? (W20 item 3.) With the grip law off, a hold costs the tick laws nothing but what they
+    read: the thing is where the hand put it (the cell is that thing's, the solver has not taken it), nobody drags
+    it, and the one per-tick law that reads a hold is the pain withdrawal (physiology `_withdraw`), which is silent
+    while the interface temperature of skin and thing hurts at 0. The grip law's fatigue clock (`grip_law`) runs
+    every tick and is not carried by any twin, so a world with it on keeps the body ticking. Read only."""
+    if getattr(w, "grip_law", False):
+        return False, "the grip law's fatigue clock runs"
+    held = p.get("held")
+    cell = held.get("cell")
+    if cell is None:
+        return False, "a hold with no cell"
+    x, y, z = (int(v) for v in cell)
+    nx, ny, nz = w.shape
+    if not (0 <= x < nx and 0 <= y < ny and 0 <= z < nz):
+        return False, "the held cell is off the lattice"
+    if w.moving[x, y, z] or int(w.mat[x, y, z]) != held.get("mat"):
+        return False, "the held thing is in flight or gone"
+    e = held.get("eid")
+    if e and int(w.eid[x, y, z]) != int(e):
+        return False, "the held thing is not the grip's"
+    if any(b.get("owner") == p["name"] for b in w.bodies):
+        return False, "an arm in the air"
+    from . import injury as IJ
+    T = w.T_at((np.array([x]), np.array([y]), np.array([z])))
+    if IJ.hold_pain(int(w.mat[x, y, z]), float(T[0])) > 0.0:
+        return False, "the held thing hurts the hand"
+    return True, ""
+
+
 def idle_wait(w, p):
     """(ok, why not): is this awake person on an idle wait, a body the fold may carry as it carries a sleeper?
     Read only. A walk, an act in hand, a goal, a flight, a fall, a carried body or a trail that shows it moved
@@ -329,8 +360,12 @@ def idle_wait(w, p):
     # for the whole of the wait that followed a meal (w16/folds)
     if p.get("goal") is not None:
         return False, "walking"
-    if p.get("emergency") or p.get("fleeing") or p.get("falling") or p.get("dragging") or p.get("held"):
-        return False, "an emergency, a fall or a hold"
+    if p.get("emergency") or p.get("fleeing") or p.get("falling") or p.get("dragging"):
+        return False, "an emergency, a fall or a drag"
+    if p.get("held"):
+        ok, why = hold_is_still(w, p)
+        if not ok:
+            return False, why
     if (p.get("intent") or {}).get("flee"):
         return False, "fleeing"
     eye, last = p.get("_eye"), p.get("_met_at")

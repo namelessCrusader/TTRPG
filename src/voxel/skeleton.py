@@ -3,6 +3,19 @@ import numpy as np
 from . import grip as _grip
 from .materials import (BODY, CHEST0, FLESH, _SIX)
 
+SHOULDER_FRAC = 0.82     # (u) the hand reaches out from shoulder height: 0.82 of the body's height (anthropometry, standing)
+OVERHEAD_FRAC = 1.25     # (u) and, arm raised, from overhead: about 1.25 of the body's height (functional overhead reach of a standing adult)
+
+
+def _cols(a):
+    """The distinct (x, y) columns of a set of cells, as an (n, 2) int array
+    (a leaf is 40 cells tall over 20 columns: the gap needs only the columns).
+    Sorted by (x, y), and found on one integer key, which is much faster than
+    a unique over rows."""
+    a = np.asarray(a, np.int64)
+    k = np.unique(a[:, 0] * 65536 + a[:, 1])
+    return np.stack((k // 65536, k % 65536), -1)
+
 
 class SkeletonMixin:
 
@@ -537,8 +550,53 @@ class SkeletonMixin:
             a0, a1 = float(mine[:, ax].min()), float(mine[:, ax].max())
             b0, b1 = float(theirs[:, ax].min()), float(theirs[:, ax].max())
             gap = max(gap, b0 - a1, a0 - b1)   # 0 if the boxes overlap on this
-        return gap <= reach_v if reach_v is not None else \
-            gap <= BODY["reach_m"] / max(0.1 * self.scale, 1e-9)
+        if gap > (reach_v if reach_v is not None else
+                  BODY["reach_m"] / max(0.1 * self.scale, 1e-9)):
+            return False
+        # W20 (E46): AND THE ARM MUST HAVE A CLEAR LINE. Near is not reachable
+        # behind stone; this is the one occlusion test every reach uses.
+        return self._reach_clear(mine, theirs)
+
+    def _reach_clear(self, own, part):
+        """E46: an arm reaches in a STRAIGHT LINE, so a part is in reach only when nothing
+        solid lies between the hand and it. The line runs from the hand (the body's cell
+        nearest the part, at shoulder height, SHOULDER_FRAC of the body's height, or the arm raised
+        overhead, OVERHEAD_FRAC) to the part's cell nearest that hand; the part's OWN cells and the body's own flesh (and
+        any other flesh, which an arm reaches past) do not block, every other solid cell
+        on the way does (a wall, a leaf, a post). The distance still has to hold (each caller's own
+        number: the arm's `_in_reach` box gap, a mechanism's REACH_M): this is the second half of "in reach", not a gate on a choice: a bar behind a wall is
+        simply not something the hand can touch from here. Exact (supercover steps of a
+        quarter cell, deterministic)."""
+        own = np.asarray(own, np.int64).reshape(-1, 3)
+        part = np.asarray(part, np.int64).reshape(-1, 3)
+        zlo, zhi = int(own[:, 2].min()), int(own[:, 2].max())
+        hz = min(zlo + SHOULDER_FRAC * (zhi - zlo + 1), float(zhi))   # a hand (one cell) is its own height
+        oc, pc = _cols(own), _cols(part)
+        gap = np.abs(oc[:, None, :] - pc[None, :, :]).max(axis=2)
+        i, j = np.unravel_index(int(gap.argmin()), gap.shape)
+        near = (part[:, 0] == pc[j, 0]) & (part[:, 1] == pc[j, 1])
+        mine = set(map(tuple, part.tolist()))
+        nx, ny, nz = self.shape
+        # THE ARM CAN BE RAISED: from the shoulder, or reaching up overhead (OVERHEAD_FRAC of the body's height). A man at the
+        # foot of a ledge as tall as it takes the ankle of the man at its lip over the edge (tests/test_voxel.py: the pull off
+        # a ledge, the one caught at the lip): a straight shoulder line grazes the ledge's top corner cell, the raised arm does not.
+        overhead = zlo + OVERHEAD_FRAC * (zhi - zlo + 1) - 1.0
+        for hand_z in ((hz, overhead) if overhead > hz else (hz,)):
+            hand = np.array([oc[i, 0], oc[i, 1], hand_z], np.float64)
+            dz = np.abs(part[:, 2].astype(np.float64) - hand_z)
+            k = int(np.flatnonzero(near)[int(dz[near].argmin())])
+            tgt = part[k].astype(np.float64)
+            n = max(int(np.ceil(4.0 * float(np.abs(tgt - hand).max()))), 1)
+            pts = np.rint(hand[None, :] + (tgt - hand)[None, :] * (np.arange(n + 1) / n)[:, None]).astype(np.int64)
+            ok = ((pts >= 0) & (pts < (nx, ny, nz))).all(axis=1)
+            pts = np.unique(pts[ok], axis=0)
+            if not len(pts):
+                return True
+            idx = tuple(pts.T)
+            solid = (self.smass[idx] > 0) & (self.mat[idx] != FLESH)
+            if not solid.any() or all(tuple(c) in mine for c in pts[solid].tolist()):
+                return True
+        return False
 
     @staticmethod
     def _span_xy(cells):

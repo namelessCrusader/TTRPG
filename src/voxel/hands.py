@@ -226,6 +226,9 @@ class HandsMixin:
                 bulk.update(map(tuple, where))
                 continue                  # the flood cap: that is the world,
                                           # not a thing to pick up
+            if not self._reach_clear(cells, where):
+                continue                  # W20 (E46): near, but behind stone: the
+                                          # one reach test (`_in_reach`, skeleton)
             _lift, drag_N = self._effort(where)
             if drag_N > strength:
                 continue                  # could not even shift it: not a thing
@@ -1079,7 +1082,18 @@ class HandsMixin:
         for t in map(tuple, tgt):
             if t not in own and int(self.mat[t]) != AIR:
                 return False
-        self._put(tuple(tgt.T), self._lift(tuple(cells.T)))   # all of it
+        # THE AIR IT DISPLACES GOES WHERE THE THING WAS (w20, closure). Putting the thing over the cells it arrives in
+        # destroyed what those cells held (the air's heat, any trace of a fluid or a gas) and left the cells it
+        # vacated empty: a take that moved a thing from cool air into the warm room lost that air's joules
+        # (carried (a') turn 4: -9.65 J; rules turn 13: -25.8 J; one take, -6.737 J on the first tick). A swap
+        # (as `lift_bar` does it): the arriving air is lifted out and put into the vacated cells, in sorted order.
+        ent = sorted(t for t in map(tuple, tgt) if t not in own)
+        vac = sorted(t for t in own if t not in {tuple(c) for c in tgt})
+        body = self._lift(tuple(cells.T))
+        shoved = self._lift(tuple(np.array(ent, np.int64).T)) if ent else None
+        self._put(tuple(tgt.T), body)                         # all of it
+        if shoved is not None:
+            self._put(tuple(np.array(vac, np.int64).T), shoved)
         self._torque_solid = None
         self._slack_mat = None
         return True

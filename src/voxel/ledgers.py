@@ -310,7 +310,14 @@ class LedgersMixin:
         from . import mechanisms                  # the one writer of the books
         # an actor with a heat record paid through energetics.spend_J (work_out is the in-flight
         # reservoir): the landing joules release it (E47); a bare actor is the pure-test stopgap
-        paid = actor is not None and actor.get("heat") is not None and hasattr(self, "release_work")
+        counts = hasattr(self, "release_work")        # a world whose books count work_out (BodyWorld)
+        paid = actor is not None and actor.get("heat") is not None and counts
+        if actor is not None and counts and not paid:
+            # W20 (the books lane's residual): an actor with NO heat record in a world that counts work_out
+            # (a body before its first body second, or body_heat off) paid nobody: the old stopgap credit
+            # (+J to work_out as well as +J to E) made the books gain J. Its joules came from nowhere that is
+            # booked, like a spring's: mech_in.
+            actor = None
         return mechanisms.deposit(self, cells, J, actor=actor, heat=self._heat_cells,
                                   debit=self._debit, work_out=(lambda j: self.release_work(-j)) if paid else None,
                                   paid=paid)

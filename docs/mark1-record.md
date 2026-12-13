@@ -1166,3 +1166,19 @@ Source: references/mark_1_reply_19.md, answering docs/review-context-10.md (db55
 4. Run the audited seed-10 smoke check (per-writer E audit on, closure under 1e-6 J including work_out).
 5. Run MVP-1: 10 seeds x 3 arms x 6 room-days, 2 parallel.
 6. After MVP-1: the dynamic E and gas check, the magic ports, M1.
+
+**Owner decisions, 2026-12-12 (after the w19 round).**
+1. **The 1 MJ miss (option a): launch, and state the miss in Addendum 3.**
+   - The miss: hunger returns to 0.3 at 264 min after both 1 MJ drinks, against Melanson's 65 +- 15 min (sugar) and 126 +- 21 min (fat).
+   - Why it misses: E42's meal clock is calorie-only, with no glucose and insulin rebound.
+   - Why launching is acceptable: the MVP-1 room has bread only, meal-sized loads match the Callahan fit, and all arms share the same digestion.
+   - A glucose and insulin model comes after MVP-1, from the library's Dalla Man meal model.
+2. **E50 (the fold's mean air after one turn is 0.47 K colder than real ticks): a conditional rule on a 4-turn side-by-side measurement.** It prints, per turn, the air offset, the wall-temperature offset and the bodies' water-loss difference.
+   - A roughly flat offset, with room and wall heat tracking within about 0.35 percent, is a partition offset. It is accepted, and its daily sweat and water effect is stated in Addendum 3.
+   - An offset that grows turn over turn is a cumulative wattage mismatch. The two body laws are then reconciled before MVP-1.
+3. **E50, decided by the owner 2026-12-12: option (A), fix the physics.** The 4-turn measurement (w20/heat) fell on the reconcile branch:
+   - The air offset was -0.47, -0.01, -0.30 and -0.42 K, unsettled; a crude extrapolation gives about -0.8 K.
+   - The fold's walls gained 12-19 kJ less per turn, -29.6 kJ over 4 turns: a lasting 8-10 W per body.
+   - The root, CONFIRMED in shutroom.room_of: the engine sends body radiation to the room's surfaces (the star) only when the room is air-tight. Our room has a gap under the door, so both paths radiate the bodies to a fixed 20 C outside world at view 1.0 (RAD_VIEW, a placeholder "until C6 measures R1"). About 330 W leave the room at once instead of landing on the walls.
+   - The decision: radiation goes to the surfaces each body sees (the engine's ray machinery), whatever the air-tightness. Only the share that sees through an opening leaves. The fold uses the same rule, and the twin is re-verified to 1 percent of the turn's heat flow and 0.05 K of air.
+   - This changes the reference physics, so the golden cases with bodies in unsealed rooms will move and are to be declared. A fold-only patch was rejected because it would keep the room cold for the wrong reason.

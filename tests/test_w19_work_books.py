@@ -163,6 +163,16 @@ def test_an_actor_with_a_heat_record_who_paid_releases_and_one_without_stays_the
     assert w.deposit(cells, 10.0 * got["scale"], actor=p) == "work_out"
     assert w.work_out == pytest.approx(0.0, abs=1e-9)
     assert abs(closure(w) - c0) < 1e-6
-    q = {"name": "bare"}                            # no heat record: nobody paid through spend_J (the pure-test stopgap)
-    w.deposit(cells, 3.0, actor=q)
-    assert q["_work_J"] == 3.0 and w.work_out == pytest.approx(3.0)
+    # w20 (the residual closed): an actor with NO heat record in a world that counts work_out (BodyWorld) paid nobody, so its
+    # joules are "from nowhere that is booked", mech_in, and work_out is not credited (this line used to assert the stopgap,
+    # `_work_J` and +3 on work_out, which made the books gain 3 J). The stopgap stays on a world that does not count work_out.
+    q = {"name": "bare"}
+    wo0, mi0, c1 = w.work_out, w.mech_in, closure(w)
+    assert w.deposit(cells, 3.0, actor=q) == "mech_in"
+    assert "_work_J" not in q and w.work_out == wo0 and w.mech_in == pytest.approx(mi0 + 3.0)
+    assert abs(closure(w) - c1) < 1e-6
+    from src.voxel.sim import World
+    plain = World(8, 8, 8, voxel_cm=5)               # a base world: total_energy leaves work_out out; the stopgap is its book
+    q2 = {"name": "bare"}
+    assert plain.deposit(np.array([[2, 2, 2]], np.int64), 3.0, actor=q2) == "work_out"
+    assert q2["_work_J"] == 3.0 and plain.work_out == pytest.approx(3.0)

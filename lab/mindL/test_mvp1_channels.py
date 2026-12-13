@@ -130,7 +130,7 @@ def test_the_door_is_on_the_south_wall_swings_out_and_is_fastened_from_outside_w
     rec = w.mechs[r["door"]]
     assert R.FASTENING == "bar" and r["meta"]["fastening"] == "bar"      # w19/E46: the engine's own bar, outside; the deadbolt stays selectable
     assert rec["swing_n"][1] == -1.0 and rec["swing_n"][0] == 0.0                         # the leaf opens OUTWARD, south
-    assert w.exits and w.exits[0][1] == R.OUT_Y                                           # the south wall's outer face
+    assert w.exits and w.exits[0][1] == R.OUT_Y - R.EXIT_BEYOND                           # w20: the exit is a place OUTSIDE, beyond the leaf's whole swing (not the leaf)
     assert rec.get("bar") and w.bar_seated(rec) and not rec["locks"]                      # the bar is seated, in brackets OUTSIDE the wall
     assert all(c[1] < R.OUT_Y for c in rec["bar"]["brackets"])
     assert not any("key" in t or "tool" in t for t in w.things.values())                  # no key and no pick exists anywhere in the world

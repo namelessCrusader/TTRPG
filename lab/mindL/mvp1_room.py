@@ -42,6 +42,7 @@ NX, NY, NZ = IN_X + 2 * WALL, OUT_Y + IN_Y + 2 * WALL, 1 + IN_Z + WALL     # flo
 WATER_ML = 12000.0                     # (u) spec section 3
 LOAVES, LOAF_G = 8, 500.0              # (u) spec section 4
 DOOR_W, DOOR_H = 18, 40                # a 0.9 m x 2.0 m leaf
+EXIT_BEYOND = DOOR_W + 2               # the exit cell lies this many cells outside the wall's outer face: past the whole swing of the leaf (u: 2 cells margin)
 FASTENING = "bar"                      # "bar" (default, see the docstring), "deadbolt" or "both": how the door is fastened from outside
 SHEET_C = dict(mass_kg=50.0, fat_frac=0.10)    # (u) the low-reserve body (spec section 5)
 C_FULL, C_DEFICIT_PCT = 0.4, 1.0               # (u) glycogen x0.4, water deficit 1 percent of body mass
@@ -93,7 +94,11 @@ def shell(w, fastening=None, seed=0):
     # swing -1: the leaf opens outward (swing_n = south), which is where a bar would lie (the bar is on the swing side). corner=(-1, 1) as before.
     fastening = FASTENING if fastening is None else fastening
     mid = w.add_door((xh, y0), DOOR_W, DOOR_H, swing=-1, along=(1, 0), corner=(-1, 1), name="the door", **door_kwargs(fastening, seed))
-    w.exits = [(xh + DOOR_W // 2, y0)]                  # the way out, as a body that has seen it knows it
+    # THE WAY OUT IS A PLACE OUTSIDE (w20): arrival is "within 12 cm of the exit cell" (will.py), so an exit on the leaf made standing at a shut,
+    # barred door count as LEFT (w19 integration, finding 1: all three bodies LEFT in turn 2 with the door held). The exit cell is on the ground
+    # beyond the leaf's whole swing (EXIT_BEYOND cells south of the wall: the leaf is DOOR_W long, plus a margin of 2 cells (u)), so it is
+    # reached only through an open doorway: the bar lifted, the leaf swung or broken.
+    w.exits = [(xh + DOOR_W // 2, y0 - EXIT_BEYOND)]
     return mid, xh
 
 
