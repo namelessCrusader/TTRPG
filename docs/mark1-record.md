@@ -1182,3 +1182,47 @@ Source: references/mark_1_reply_19.md, answering docs/review-context-10.md (db55
    - The root, CONFIRMED in shutroom.room_of: the engine sends body radiation to the room's surfaces (the star) only when the room is air-tight. Our room has a gap under the door, so both paths radiate the bodies to a fixed 20 C outside world at view 1.0 (RAD_VIEW, a placeholder "until C6 measures R1"). About 330 W leave the room at once instead of landing on the walls.
    - The decision: radiation goes to the surfaces each body sees (the engine's ray machinery), whatever the air-tightness. Only the share that sees through an opening leaves. The fold uses the same rule, and the twin is re-verified to 1 percent of the turn's heat flow and 0.05 K of air.
    - This changes the reference physics, so the golden cases with bodies in unsealed rooms will move and are to be declared. A fold-only patch was rejected because it would keep the room cold for the wrong reason.
+
+
+## 26. Reviewer reply 20: audit of packet 11, a pre-launch scope cap, answers (2026-12-12)
+
+Source: references/mark_1_reply_20.md, answering docs/review-context-11.md (5334a69), with 18457be and ab1d180 audited. w19 and w20 are verified clean, and the rules arm is ready.
+
+**The scope cap, adopted.**
+- **Before launch:**
+  - N30 (learners rest);
+  - E51's core (swept flight, the 19 stone cells, the -482.6 J busy-arm leak);
+  - E50's routing;
+  - the w21 speed cuts.
+- **Not before launch:**
+  - the 0.05 K air budget, once total energy and wall heat close within 1 percent;
+  - a B3U childhood re-run;
+  - the rescue fact, once its sign is checked;
+  - a glucose and insulin model.
+
+**Answers, adopted as decisions.**
+1. **N30: (a) and (b) together, stated in Addendum 3 before the run. No childhood re-run.**
+   - **(a) Effort at a real scale.** REST_PER_METS (mindlink.py line 199, CONFIRMED: 0.02 / ((FLEE_MET - 1) x 576 s), about 4.6e-6 per MET-second) makes a 2-second kick move rest by about 5e-5, invisible under the softmax. The reviewer's reading of the perceived-exertion data is that 10 minutes of hard work at 8 MET moves rest by about 0.4-0.5, so the scale is about 20-25 times stronger. Library card 2026-12-11 S5.1 gives RPE rising about 0.15-0.35 units a minute at constant power, with people stopping near the ceiling. The scale is (u) and is written before any run.
+   - **(b) An innate least-effort rest default:** general, applied the same in every arm, stated as innate and carried over.
+   - **The check:** a seed-10 smoke check that the learners now rest and fold when sated, and still drink at thirst and eat at hunger.
+   - MAIN-SESSION NUANCE: (b) must not be a per-verb bias. The general form is each option's own expected physical effort (the engine's act energy) as a prior cost, with continued stillness costing about nothing.
+2. **E50:**
+   - The ray routing is agreed.
+   - Cache each body's view factors keyed on its pose cells and the matter epoch, so a still body costs about nothing extra.
+   - **The gate:** total room energy change and wall heat each within 1 percent of the turn's heat flow. The mean air offset is reported, and up to about 0.3 K steady is accepted.
+   - (Passed to the running rad lane.)
+3. **E51:**
+   - Swept collision as physics for every flight.
+   - Sweep the body's full footprint, not one centre ray.
+   - A mid-flight impact's kinetic energy goes through the paid blow path, closing E and work_out to 1e-6 J.
+   - (Passed to the running bugs lane.)
+4. **The rescue fact.** The likely cause is sign cancellation: the old _shove destroyed the displaced air's heat, which hid part of a pre-existing positive drift. Check the signed drift before and after ab1d180. If the swap only unmasked it, with no new leak, declare and re-record the fact. (The reviewer's "+0.02 percent" is the absolute change, 0.000205 of the total energy; the relative change of the fact is +14 percent.)
+5. **The 1 MJ miss.** The glucose and insulin rebound is deferred until non-bread foods enter a validation milestone. Not before MVP-1 or M1.
+6. **Throughput.** After N30 and the w21 cuts, time one full 6-day seed (all three arms) with its peak RSS. If turns are mostly folded (1-3 s) and memory stays under 70 percent, go to 3 parallel seeds, or 4 if memory bandwidth allows.
+
+**Path to launch:**
+1. Finish w21: E50, E51 and the speed cuts.
+2. N30 (a) and (b), then a final, dated Addendum 3.
+3. The audited seed-10 smoke check: the learners rest, no door leaps, closure under 1e-6 J, and one-seed timing.
+4. MVP-1.
+5. Then the M1 magic lane, with references/mark_1_magic_v154_proposal.md.
