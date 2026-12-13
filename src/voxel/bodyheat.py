@@ -52,7 +52,7 @@ from . import shutroom as SR
 from . import tissue as TI
 from .airsink import OpenWorldSink, deliver
 from .heat import _mix_pick
-from .materials import TICK_S, _FEMISS_ARR
+from .materials import AIR, TICK_S, _FEMISS_ARR
 from . import bricks as _BR
 
 try:                                     # clothes are optional: a nude body needs none
@@ -73,6 +73,7 @@ HOT_BAND = ((39.0, 1.0), (40.0, 0.9), (41.5, 0.4), (43.0, 0.0))
 _RAY_DIRS = np.array([(a, b, c) for a in (-1, 0, 1) for b in (-1, 0, 1) for c in (-1, 0, 1)
                       if (a, b, c) != (0, 0, 0)], dtype=np.float64)
 _RAY_DIRS /= np.linalg.norm(_RAY_DIRS, axis=1)[:, None]
+_RAY_GROUPS = [(_RAY_DIRS @ np.asarray(n)) > 1e-9 for n in BN._FACES]     # the rays of each of the 6 outward-normal groups
 _RAY_STEP = 0.5                           # voxels per ray step
 RAY_REFRESH_S = 120.0                     # where the rays end is looked at again this often, sim seconds
 
@@ -170,7 +171,10 @@ class BodyHeatMixin:
         the class below (the open world's fixed 20 C, or the cold world's own star)."""
         room = SR.room_of(self)
         if room is None:
-            return super()._env_radiation(u, eps, sl)
+            loss = super()._env_radiation(u, eps, sl)
+            if self._bh_ray_landing():
+                self._bh_cache()["pend"] = (loss, sl)          # `_radiated` (right after, same tick) lands it on the surfaces the bodies see
+            return loss
         rad_from = (u.solid | u.wet) & (u.n_gas > 0)
         sel = np.flatnonzero(rad_from)              # the surfaces only: a few thousand cells of a quarter million
         loss = np.zeros(rad_from.shape, self.E.dtype)
@@ -233,6 +237,142 @@ class BodyHeatMixin:
         np.add.at(self.E, np.unravel_index(idx, self.shape), J * cnt / cnt.sum())
         _BR.touch_index(self, "E", np.unravel_index(idx, self.shape))
         return True
+
+    # ---------------------------------------- E50: the radiation lands on what each body sees ------
+    # In a room that is not sealed (a door gap, a window) there is no star, and the lattice's radiation seam takes every
+    # surface cell's radiation to the FIXED 20 C world (view 1). A body's radiation lands, instead, on the surfaces its own
+    # rays hit (the cached ray table `_bh_rays`): per ray the exchange is eps sigma (Ts^4 - T4_ray) / N of its face group;
+    # the share whose ray leaves the lattice through an opening is the only part that leaves the world (`shed`); the rest
+    # lands, joule for joule, in the cells that ray hit (a wall, another body, the body's own other zone). The air never
+    # receives radiation. One table (`_bh_view`) and one router (`_rad_route`) serve the tick seam (`_radiated`), the body
+    # second's view correction (`bh_second`) and the night fold (`bh_skip`). Sealed rooms keep their star; a climate world
+    # keeps its own books (E50 design, owner decision A, 2026-12-12).
+    bh_ray_landing = True                 # False: the old law (the seam to the fixed world, the air pays the view difference)
+
+    def _bh_ray_landing(self):
+        """True when the E50 landing is the law: switched on, bodies with heat, no climate."""
+        if not self.bh_ray_landing or not hasattr(self, "_surfaces"):       # a host with no lattice (a slab world) has no radiation seam
+            return False
+        clim = getattr(self, "_clim", None)
+        if clim is not None and clim() is not None:
+            return False
+        return any(q.get("heat") is not None and not q.get("safe") for q in self.persons)
+
+    def _bh_view(self, h, ent):
+        """The landing table of a body, cached against the ray table and the cell list (so it is rebuilt when the rays are
+        recast every 2 sim minutes or the body moved): per (zone, face group) the rays that belong to it and the class each
+        ray lands in (0 outside, 1 another zone of this body, 2 a solid cell), plus where the classes land."""
+        rc = self._bh_rays(h, ent)
+        got = ent.get("view")
+        if got is not None and got[0] is rc and got[1] is h["cells"]:
+            return got[2]
+        kind, val, _dirs = rc
+        nr = len(_RAY_DIRS)
+        cells = np.asarray(h["cells"], np.int64)
+        zone = np.asarray(h["zone"], np.int64)
+        n_open, _pi, _pj, od = BN.cell_layout(cells, zone)
+        sf = od.sum(axis=1) > 0
+        have = np.bincount(zone, minlength=BN.NZ) > 0
+        pg, pr = [], []
+        for z in range(BN.NZ):
+            if not have[z]:
+                continue
+            for k in range(6):
+                r = z * nr + np.nonzero(_RAY_GROUPS[k])[0]
+                pg.append(np.full(len(r), z * 6 + k, np.int64))
+                pr.append(r)
+        pg, pr = np.concatenate(pg), np.concatenate(pr)
+        nk = np.array([g.sum() for g in _RAY_GROUPS], dtype=np.float64)
+        w = 1.0 / nk[pg % 6]
+        kp, vp = kind[pr], val[pr]
+        wmask = kp == 2
+        wcell, pdw = np.unique(vp[wmask], return_inverse=True)
+        flat = np.ravel_multi_index(cells.T, self.shape)
+        spread = np.zeros((BN.NZ, len(cells)))                      # where a ray that hits zone y lands: its open faces
+        for y in range(BN.NZ):
+            m = zone == y
+            if m.any():
+                wt = np.where(m, n_open, 0).astype(np.float64)
+                spread[y] = wt / wt.sum() if wt.sum() > 0 else m / m.sum()
+        vw = {"pg": pg, "pr": pr, "w": w, "kp": kp, "m0": kp == 0, "m1": kp == 1, "m2": wmask,
+              "pdw": pdw, "wix": tuple(np.unravel_index(wcell, self.shape)) if len(wcell) else None, "nw": len(wcell),
+              "yv": vp[kp == 1], "spread": spread, "cix": tuple(cells.T),
+              "sc": cells[sf], "sz": zone[sf], "sW": od[sf] / od[sf].sum(axis=1)[:, None]}
+        ent["view"] = (rc, h["cells"], vw)
+        return vw
+
+    def _rad_route(self, vw, a_p, sign):
+        """Move the joules `a_p` (per ray-and-group pair, positive = what the body radiates along that ray) into the
+        cells the rays hit: E += sign * a on walls and on the body's own cells. A hit cell that is no standing solid NOW (a door
+        leaf swung off it, a thing in flight: the rays are only recast every 2 sim minutes) takes nothing, and its share counts as
+        leaving, like a ray that goes out an opening; so no joule is put where the books do not count it. Returns
+        (leaving, moved): `leaving` the joules not placed in a cell, `moved` the float64 sum of the E actually changed (so the
+        caller books exactly what moved, float rounding included)."""
+        E = self.E
+        leaving = float(a_p[vw["m0"]].sum())
+        moved = 0.0
+        if vw["nw"]:
+            wj = np.bincount(vw["pdw"], weights=a_p[vw["m2"]], minlength=vw["nw"])
+            ix = vw["wix"]
+            ok = (self.mat[ix] != AIR) & ~self.moving[ix]
+            if not ok.all():
+                leaving += float(wj[~ok].sum())
+                ix = tuple(a[ok] for a in ix)
+                wj = wj[ok]
+            if len(wj):
+                before = np.asarray(E[ix], np.float64)
+                E[ix] += (sign * wj).astype(E.dtype, copy=False)
+                moved += float((np.asarray(E[ix], np.float64) - before).sum())
+                _BR.touch_index(self, "E", ix)
+        if vw["m1"].any():
+            zy = np.bincount(vw["yv"], weights=a_p[vw["m1"]], minlength=BN.NZ)
+            oj = zy @ vw["spread"]
+            ix = vw["cix"]
+            ok = ~self.moving[ix]
+            if not ok.all():
+                leaving += float(oj[~ok].sum())
+                ix = tuple(a[ok] for a in ix)
+                oj = oj[ok]
+            before = np.asarray(E[ix], np.float64)
+            E[ix] += (sign * oj).astype(E.dtype, copy=False)
+            moved += float((np.asarray(E[ix], np.float64) - before).sum())
+            _BR.touch_index(self, "E", ix)
+        return leaving, moved
+
+    def _radiated(self, gone):
+        """After the tick's radiation is taken (heat._law_conduct): the share of each body's surface-cell radiation whose
+        rays hit a solid lands in those cells, and only the share that leaves the lattice stays in `shed`."""
+        rt = self.__dict__.get("_bh_runtime")        # never made here: a world with no body has no runtime (test_w13_mixins)
+        pend = rt.pop("pend", None) if rt is not None else None
+        if pend is not None and self._bh_ray_landing():
+            loss, sl = pend
+            off = np.array([s.start or 0 for s in sl], np.int64)
+            shp = np.array(loss.shape, np.int64)
+            cache = self._bh_cache()
+            for p in self.persons:
+                h = p.get("heat")
+                if h is None or p.get("safe"):
+                    continue
+                ent = cache.get(h["pid"])
+                if ent is None:
+                    continue
+                vw = self._bh_view(h, ent)
+                key = (tuple(off), tuple(shp))                  # a still body in the same window: the gather is cached with the view
+                got = vw.get("gather")
+                if got is None or got[0] != key:
+                    rel = vw["sc"] - off
+                    ok = ((rel >= 0) & (rel < shp)).all(axis=1)
+                    got = vw["gather"] = (key, ok, tuple(rel[ok].T), vw["sz"][ok][:, None] * 6 + np.arange(6), vw["sW"][ok])
+                _k, ok, relt, gidx, W = got
+                if not ok.any():
+                    continue
+                S = np.asarray(loss[relt], np.float64)
+                if not S.any():
+                    continue
+                a_g = np.bincount(gidx.ravel(), weights=(S[:, None] * W).ravel(), minlength=BN.NZ * 6)
+                _out, moved = self._rad_route(vw, a_g[vw["pg"]] * vw["w"], 1.0)
+                self.shed -= moved
+        super()._radiated(gone)
 
     # ---------------------------------------------------------------- setup -
     def _bh_cache(self):
@@ -449,7 +589,7 @@ class BodyHeatMixin:
         floor = EN.rest_floor_w(P_tissue, mass, sheet.height_m, not h["asleep"])
         P_gait = EN.p_gait(met, mb, mass, floor) if h["alive"] else 0.0
         P_shiv = ctl.shiver_w
-        zw = {TI.ZONES[z]: float(C[(zi == z)].sum()) for z in range(BN.NZ)}
+        zw = {TI.ZONES[z]: float(C[(zi == z)].sum()) for z in range(BN.NZ) if (zi == z).any()}   # a zone with no voxel now (an arm swung off the lattice) takes no share
         work_v = np.zeros(n)                          # gait + shiver + continuous effort, W per voxel
         for power, row in ((P_gait, "gait"), (P_shiv, "shiver")):
             if power <= 0.0:
@@ -462,13 +602,16 @@ class BodyHeatMixin:
         # discrete acts: the joules billed since the last second, deposited exactly
         pend = h["work"]["pending_zone_J"]
         act_v = np.zeros(n)
+        act_J = 0.0
         for zn, J in list(pend.items()):
             z = TI.ZONE_INDEX[zn]
             m = zi == z
             if m.any():
                 act_v[m] += J / dt * C[m] / C[m].sum()
-        act_J = float(sum(pend.values()))
-        pend.clear()
+                act_J += J
+                del pend[zn]
+            # else: a zone with no voxel on the lattice now (its arm is a free body in the air, mid-swing) has nowhere to put the
+            # joules: they stay billed (bh_terms counts them as pending) until its flesh is back, never dropped (E51: -0.03 J a swing)
         P_act_w = act_J / dt
         if h["alive"]:
             self.bh_exert(h, dt, max(met - 1.0, 0.0) + (P_shiv + P_act_w) / (EN.MET_W_PER_KG * mass))
@@ -531,7 +674,8 @@ class BodyHeatMixin:
         # forced convection beyond the face law (bare zones) and the radiant correction
         gain_J = 0.0
         self._bh_fself(h, g, ent)
-        Tmrt4 = self._bh_mrt(p, h, g, ent, zsk, env)
+        t4ray = self._bh_ray_T4(h, ent, zsk, env)
+        Tmrt4 = self._bh_group_mean(t4ray)
         Ts_s = Ts[surf]
         zs = zi[surf]
         As = Av[surf] * a_z[zs]
@@ -563,10 +707,24 @@ class BodyHeatMixin:
         gain_J += float(Q_forced.sum() + q_rad.sum()) * dt
         # in a shut room the radiative exchange is with the WALLS the rays hit, not the air
         rad_walls = 0.0
+        landing = False
         if room is not None:
             rad_walls = float(q_rad.sum()) * dt
             if not self._star_credit(h, ent, -rad_walls):
                 rad_walls = 0.0
+        elif self._bh_ray_landing():
+            # E50: no star, so each ray's exchange is paid by the class that ray hits (a wall, another body, this body's other zone, or
+            # the world past an opening); the air pays nothing for radiation. The cells it is taken from are written after `_bh_write`.
+            landing = True
+            vw = self._bh_view(h, ent)
+            odn = od / np.maximum(od.sum(axis=1), 1)[:, None]
+            gi = (zs[:, None] * 6 + np.arange(6)).ravel()
+            c_zk = np.bincount(gi, weights=np.where(bare[:, None], od * (face_a * a_z[zs])[:, None], 0.0).ravel(),
+                               minlength=BN.NZ * 6) * (BA.EMISS_SKIN * BN.RAD_VIEW * SIGMA)
+            q_zk = np.bincount(gi, weights=(np.where(bare, 0.0, q_rad)[:, None] * odn).ravel(), minlength=BN.NZ * 6)
+            ref4 = (ref_c + 273.15) ** 4
+            x_p = (c_zk[vw["pg"]] * (t4ray[vw["pr"]] - ref4) + q_zk[vw["pg"]]) * vw["w"] * dt
+            rad_walls = float(q_rad.sum()) * dt
         # dermal perfusion with the vessel reflex
         w_skin = np.array([zp[z].w_b_skin for z in TI.ZONES])
         vess = np.array([h["ctl"]["vessel"][z] for z in TI.ZONES])
@@ -594,6 +752,9 @@ class BodyHeatMixin:
         s1 = np.zeros(n)
         s1[surf] = Tn[n:] - Tm1[surf]
         self._bh_write(idx, E1, s1)
+        if landing:
+            x_out, x_moved = self._rad_route(vw, x_p, -1.0)       # what the body gained along each ray, paid by the ray's class
+            self.shed -= rad_walls + x_moved                       # the world past an opening paid x_out; x_moved is NEGATIVE (cells lost it)
         h["T_pool"] = float(Tp1)
         h["film_g"] = new_film.tolist()
         # ---- what the room is given, through the one sink ----
@@ -726,15 +887,11 @@ class BodyHeatMixin:
             g["f_self"][z] = f / tot
         ent["fself_done"] = True
 
-    def _bh_mrt(self, p, h, g, ent, zsk, env):
-        """T^4 (K^4) that each of the 6 outward-normal groups of each zone sees:
-        26 rays from each zone's centroid, each ray skips its own zone, then
-        hits the first solid (a body zone at its skin temperature, any other
-        solid at its own) or leaves the lattice and sees the world. Where the
-        rays go is cached against the body's shape; only the temperatures at
-        their ends are read each second."""
+    def _bh_ray_T4(self, h, ent, zsk, env):
+        """T^4 (K^4) at the END of each cached ray (NZ*26 of them): the world past the lattice edge for a ray that
+        leaves, the zone's skin temperature `zsk` (C, per zone) for a ray that hits another zone of this body, the cell's
+        own temperature for any other solid. The ONE reading the tick correction (`_bh_mrt`) and the night fold use."""
         kind, val, dirs = self._bh_rays(h, ent)
-        nr = len(_RAY_DIRS)
         T = np.empty(len(kind))
         e = kind == 0
         if e.any():
@@ -746,7 +903,26 @@ class BodyHeatMixin:
             Cap = np.asarray(self.heat_capacity(), dtype=np.float64).reshape(-1)
             Ef = np.asarray(self.E, dtype=np.float64).reshape(-1)
             T[c2] = BN.AMBIENT + Ef[val[c2]] / Cap[val[c2]]
-        t4 = ((T + 273.15) ** 4).reshape(BN.NZ, nr)
+        return (T + 273.15) ** 4
+
+    @staticmethod
+    def _bh_group_mean(t4ray):
+        """(NZ, 6) mean of the per-ray T^4 over each outward-normal group's rays."""
+        t4 = np.asarray(t4ray).reshape(BN.NZ, len(_RAY_DIRS))
+        out6 = np.zeros((BN.NZ, 6))
+        for k in range(6):
+            out6[:, k] = t4[:, _RAY_GROUPS[k]].mean(axis=1)
+        return out6
+
+    def _bh_mrt(self, p, h, g, ent, zsk, env):
+        """T^4 (K^4) that each of the 6 outward-normal groups of each zone sees:
+        26 rays from each zone's centroid, each ray skips its own zone, then
+        hits the first solid (a body zone at its skin temperature, any other
+        solid at its own) or leaves the lattice and sees the world. Where the
+        rays go is cached against the body's shape; only the temperatures at
+        their ends are read each second."""
+        nr = len(_RAY_DIRS)
+        t4 = self._bh_ray_T4(h, ent, zsk, env).reshape(BN.NZ, nr)
         out6 = np.zeros((BN.NZ, 6))
         for k, nrm in enumerate(FACES):
             sel = (_RAY_DIRS @ nrm) > 1e-9
@@ -791,16 +967,30 @@ class BodyHeatMixin:
         eps = self._eps_over(_mix_pick(self.mixes, "eps", self._emiss_table()[u.mat], sc), sl)
         loss = self._env_radiation(u, eps, sl)
         self._rad_parts = None                      # the climate seam's per-call parts belong to the tick law's own call
+        rt = self.__dict__.get("_bh_runtime")
+        if rt is not None:
+            rt.pop("pend", None)                     # and the E50 landing waits for the tick law's own `_radiated`
         off = np.array([s.start for s in sl])
         cc = c - off
         return float(loss[tuple(cc.T)].sum(dtype=np.float64))
+
+    def _bh_face_area(self, g):
+        """(NZ*6,) the open face area of each (zone, normal group) in lattice units of the body: sum over the zone's cells of
+        open-face x face area x the zone's area factor. The weight the correction (bh_second) and the fold share."""
+        v = g["vox"]
+        af = np.sqrt(np.clip(v["C_v"] / (BN.RHOC_FLESH * self._bh_dx() ** 3), 1e-6, 1.0))
+        face_a = self._bh_dx() ** 2 * af
+        zi = v["zone"]
+        gi = (zi[:, None] * 6 + np.arange(6)).ravel()
+        return np.bincount(gi, weights=(v["open_dir"] * (face_a * g["a_z"][zi])[:, None]).ravel(), minlength=BN.NZ * 6)
 
     def bh_skip(self, p, dt, env=None, met=None):
         """The night skip: voxels -> nodes -> advance(dt) -> voxels, with the
         same sink as the ticks."""
         h = p["heat"]
         g = self._bh_geom(p, h)
-        self._bh_fself(h, g, self._bh_cache()[h["pid"]])
+        ent = self._bh_cache()[h["pid"]]
+        self._bh_fself(h, g, ent)
         nodes = self.bh_to_nodes(p)
         e = self._bh_env(p) if env is None else env
         R_cl, f_cl = self._bh_clothing(h, e.get("v", 0.0))
@@ -810,27 +1000,54 @@ class BodyHeatMixin:
             e["T_rad"] = self._star_ref(room, fresh=True)
         e["zones"] = {TI.ZONES[z]: {"R_cl": float(R_cl[z]), "f_cl": float(f_cl[z])} for z in range(BN.NZ)}
         lattice = room is None and hasattr(self, "_surfaces")       # a host with no lattice (a slab world) has no radiation seam
-        L0 = self._bh_lattice_rad(h) if lattice else 0.0
+        land = lattice and self._bh_ray_landing()
+        if land:
+            # E50: the compact law sees what the ticks' correction sees, zone by zone: each face group's rays end on a wall, another
+            # zone of this body (at its skin temperature now) or the world past an opening; the area-weighted T^4 is the zone's T_mrt.
+            vw = self._bh_view(h, ent)
+            sk0, _ = BN.zone_means(nodes)
+            t4ray = self._bh_ray_T4(h, ent, sk0, e)
+            a_zk = self._bh_face_area(g)
+            t4zk = self._bh_group_mean(t4ray).reshape(-1)
+            a_z6, t_z6 = a_zk.reshape(BN.NZ, 6), (a_zk * t4zk).reshape(BN.NZ, 6)
+            for z in range(BN.NZ):
+                if a_z6[z].sum() > 0:
+                    e["zones"][TI.ZONES[z]]["T_mrt"] = float((t_z6[z].sum() / a_z6[z].sum()) ** 0.25 - 273.15)
+        elif lattice:
+            L0 = self._bh_lattice_rad(h)               # a climate world keeps the E48 law (its radiation is booked by cause)
         out = BN.advance(h, nodes, g, e, dt, met=h["met"] if met is None else met)
         self.bh_from_nodes(p, nodes)
         if h["alive"]:
             self.bh_exert(h, dt, max((h["met"] if met is None else met) - 1.0, 0.0))
         h["drip_g"] = h.get("drip_g", 0.0) + out["drip_g"]      # the same book the ticks write
         rad_walls = 0.0
-        if room is not None and self._star_credit(h, self._bh_cache()[h["pid"]], out["rad_J"]):
+        if room is not None and self._star_credit(h, ent, out["rad_J"]):
             rad_walls = out["rad_J"]               # what the body radiated went to the walls it sees
         rad_shed = 0.0
-        if lattice:
-            # THE OPEN-WORLD RADIATION (E48). With no shut room the lattice radiates the body's surface cells to the fixed
-            # world (heat._env_radiation) and that heat LEAVES the world (`shed`); the ticks do it cell by cell, so the night
-            # skip must too, or the body's radiation would be handed to the room's air (three bodies' radiation, about 335 W,
-            # was kept in the room). The lattice's own seam is asked, at the cells' state
-            # before and after the step (the surface temperature moves slowly), times the ticks of the step. The body gave
-            # the room its whole sensible heat (convection + radiation + breath, the compact law's); the part the lattice
-            # radiates leaves, the rest warms the air, so every joule the body gave is booked once.
+        landed = 0.0
+        if land:
+            # The compact law's net radiation `rad_J` is shared out by the per-ray flux (Ts^4 - T4_ray) at the zone's mean skin
+            # over the step: the share whose rays leave through an opening is `shed`, the share whose rays hit a solid lands in
+            # that solid, the share between this body's own zones stays in the sensible heat (it nets to nothing but the
+            # reciprocity residual). Every joule the body gave is booked once.
+            sk1, _ = BN.zone_means(nodes)
+            ts4 = 0.5 * ((sk0 + 273.15) ** 4 + (sk1 + 273.15) ** 4)
+            c_zk = a_zk * (BA.EMISS_SKIN * BN.RAD_VIEW * SIGMA)
+            f_p = c_zk[vw["pg"]] * vw["w"] * (ts4[vw["pg"] // 6] - t4ray[vw["pr"]])
+            F = float(f_p.sum())
+            if abs(F) > 1e-9 * max(float(np.abs(f_p).sum()), 1e-300):
+                a_p = np.where(vw["m1"], 0.0, f_p) * (out["rad_J"] / F)
+                rad_shed, landed = self._rad_route(vw, a_p, 1.0)
+        elif lattice:
+            # THE OPEN-WORLD RADIATION OF A CLIMATE WORLD (E48): the lattice radiates the body's cells to the fixed world and that
+            # heat LEAVES (`shed`): the seam is asked at the cells' state before and after the step, times the ticks of the step.
             rad_shed = 0.5 * (L0 + self._bh_lattice_rad(h)) * (dt / TICK_S)
         sink = self._airsink()
-        if rad_shed:
+        if land:
+            deliver(sink, vapour_g=out["vapour_g"], latent_J=out["latent_J"], o2_l=-out["o2_l"], co2_l=out["co2_l"])
+            deliver(sink, sensible_J=out["sensible_J"] - rad_shed - landed)
+            self.shed += rad_shed
+        elif rad_shed:
             deliver(sink, vapour_g=out["vapour_g"], latent_J=out["latent_J"], o2_l=-out["o2_l"], co2_l=out["co2_l"])
             deliver(sink, sensible_J=out["sensible_J"] - rad_shed)
             self.shed += rad_shed

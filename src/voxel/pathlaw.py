@@ -394,6 +394,39 @@ class PathingMixin:
             return int(dz), int(k)
         return None
 
+    def _give_back_climb(self, p, drop_J, cells):
+        """A LANDING GIVES BACK WHAT THE CLIMB STORED (w21, E51: "work_out drifts").
+        A climb put m g dz into work_out and `p["_pe_J"]` and only a walked descent
+        (`step_along`) gave it back: a fall, a topple or a leap landing never did, so
+        the potential stayed in work_out for ever (210-320 J in the MVP-1 room).
+        On any landing the body that dropped `drop_J` (m g x the fall of its
+        centre of mass) releases min(drop_J, `_pe_J`) from work_out as heat, by the
+        walked descent's own rule: the same soles / floor split
+        (`stairs.DESCENT_HEAT_SPLIT`) in the cells it lands on. The rest of the drop
+        (a body that began up there) has no booked source: as before. Returns the
+        joules given back."""
+        if p.get("heat") is None or not hasattr(self, "release_work") or len(cells) == 0:
+            return 0.0
+        back = min(float(drop_J), float(p.get("_pe_J", 0.0)))
+        if back <= 1e-12:
+            return 0.0
+        cells = np.asarray(cells, np.int64).reshape(-1, 3)
+        zmin = int(cells[:, 2].min())
+        soles = cells[cells[:, 2] == zmin]
+        floor = soles.copy()
+        floor[:, 2] -= 1
+        floor = floor[(floor[:, 2] >= 0) & (self.mat[tuple(floor.T)] != AIR)]
+        self.release_work(back)
+        p["_pe_J"] = float(p.get("_pe_J", 0.0)) - back
+        p["_pe_held_J"] = min(float(p.get("_pe_held_J", 0.0)), p["_pe_J"])
+        sp = stairs.DESCENT_HEAT_SPLIT
+        if len(floor):
+            self._heat_cells(soles, back * sp["feet"])
+            self._heat_cells(floor, back * sp["floor"])
+        else:
+            self._heat_cells(soles, back)
+        return back
+
     def step_along(self, p, cells, sx, sy):
         """One stride's step with its books closed: `_step_to`, then the
         person's own deed shifted (`_carry_own`), the TIME the move takes (from

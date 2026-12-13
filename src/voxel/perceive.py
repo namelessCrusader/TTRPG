@@ -34,6 +34,10 @@ from .policy import LINES, WILL
 
 # `_owners`' last answer per world, beside it and not in it (`_owners`).
 _OWNERS = weakref.WeakKeyDictionary()
+_RAYS = weakref.WeakKeyDictionary()      # world -> {key: entry}: `rays` answers kept for the cells they were worked out over (w21 speed1 b)
+RAYS_KEPT = 512                          # answers kept per world; the table is emptied when it is full
+RAYS_COUNTS = {"hit": 0, "miss": 0}
+RAYS_ON = True                           # False: every answer is worked out, nothing is kept (a test's reference; a switch for finding a fault)
 
 # FIRES ARE KEPT AS BOXES, by place (design prototype fire_proto.py). A lit
 # cell within FIRE_GROW cells of a fire's box is part of that fire and grows
@@ -666,11 +670,54 @@ class PerceiveMixin(BeliefsMixin):
         m = len(A)
         if not m:
             return np.ones(0, bool)
+        # KEPT FOR THE CELLS IT WAS WORKED OVER (w21 speed1 b). The answer is a function of the two ends, the skips
+        # and the lit flags, whose flesh each person's `_own` is (kept by identity, as `_owners` keeps it), the
+        # smoke light, and the matter and smoke in the cells the rays pass through. The entry holds those cells and
+        # what was in them, read again and compared on every use, so it holds exactly while the answer would be
+        # the same number (a cell changed by any writer, or by hand, is seen at once).
+        key = None
+        owns = None
+        try:
+            if not RAYS_ON:
+                raise ValueError
+            skb = None if skip is None else np.asarray(skip, np.int64).reshape(-1, 2)
+            lib = None if lit is None else np.asarray(lit, bool)
+            owns = tuple(q.get("_own") for q in self.persons)
+            key = (A.tobytes(), B.tobytes(), None if skb is None else skb.tobytes(),
+                   None if lib is None else (lib.shape, lib.tobytes()), float(self.vox_l), float(self.scale),
+                   tuple(self.shape), float(self._smoke_sight_ext()), tuple(id(o) for o in owns))
+        except (TypeError, ValueError):
+            key = None
+        if key is not None:
+            table = _RAYS.get(self)
+            ent = None if table is None else table.get(key)
+            if ent is not None and len(ent["owns"]) == len(owns) and all(a is b for a, b in zip(ent["owns"], owns)):
+                idx = ent["idx"]
+                if idx is None or (np.array_equal(self.mat[idx], ent["mat"]) and np.array_equal(self.smass[idx], ent["sm"])
+                                   and np.array_equal(self.smoke[idx], ent["smoke"])):
+                    RAYS_COUNTS["hit"] += 1
+                    return ent["out"].copy()
+            out, idx = self._rays_full(A, B, skip, lit)
+            RAYS_COUNTS["miss"] += 1
+            if table is None:
+                table = _RAYS[self] = {}
+            elif len(table) >= RAYS_KEPT:
+                table.clear()
+            table[key] = {"owns": owns, "idx": idx, "out": out.copy(),
+                          "mat": None if idx is None else self.mat[idx].copy(),
+                          "sm": None if idx is None else self.smass[idx].copy(),
+                          "smoke": None if idx is None else self.smoke[idx].copy()}
+            return out
+        return self._rays_full(A, B, skip, lit)[0]
+
+    def _rays_full(self, A, B, skip=None, lit=None):
+        """`rays`, worked out: (answer, the cells it read, or None when it read none). A and B are (m, 3) float32, m >= 1."""
+        m = len(A)
         n = np.ceil(np.abs(B - A).max(axis=1)).astype(np.int64) + 1
         k = np.where(n > 2, n - 2, 0)              # points between the ends
         tot = int(k.sum())
         if not tot:
-            return np.ones(m, bool)
+            return np.ones(m, bool), None
         ray = np.repeat(np.arange(m), k)
         j = np.arange(tot) - np.repeat(np.cumsum(k) - k, k) + 1
         ts = j * (1.0 / (np.repeat(n, k) - 1))      # == np.linspace's points
@@ -702,7 +749,7 @@ class PerceiveMixin(BeliefsMixin):
         if lit is not None:
             smk = np.where(np.broadcast_to(np.asarray(lit, bool), (m,)), smk * SEE_LIT_SMOKE, smk)
         tau = np.bincount(ray, opaque, m) + smk
-        return (np.bincount(ray, minlength=m) == 0) | (tau < SEE_TAU)
+        return (np.bincount(ray, minlength=m) == 0) | (tau < SEE_TAU), idx
 
     # ── what the percept chain of `_law_will` came from ─────────────────────
     def _last_act(self, pid, verb, result=None, back=512):

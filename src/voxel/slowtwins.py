@@ -706,3 +706,38 @@ def replay_attention(w, n, persons):
             if t0 == t_s and was and q in was:
                 now[q] = was[q]
     return k
+
+
+# THE HORIZON MEMO (w21 speed1, a). `quiet.horizon` asks every twin when something will next cross a watchpoint, and
+# the body twin answers by PROJECTING a copy of the stores 6 hours ahead in 60 s steps (`slowbody.watch_horizon`, 360
+# steps of the digestion law, about 20 ms). The driver asks it again every few ticks while a body is awake, and the
+# answer is the same until the stores, the rate the body law last measured, or what the mind reads change (the
+# stores move once a body second, every 40 ticks). A twin that registers a KEY here (`HORIZON_KEYS[name](w, p, ctx)`:
+# a bytes object that holds every input its `horizon` reads, or None for "do not memoize") has its answer kept by
+# `quiet.horizon` for exactly the state that key names, per body, outside the world (like the lazy memo). A hit is
+# EXACT: the projection is a deterministic function of its inputs, and the key is their exact bytes (floats pickled
+# whole). With MARK1_AUDIT_LAZY=1 every hit is also worked out by the twin and a difference raises.
+# tests/test_w21_speed1.py reads the names `watch_horizon` uses and fails if a new input appears that the key lacks.
+HORIZON_KEYS = {}
+
+
+def _body_heat_horizon_key(w, p, ctx):
+    """Everything `slowbody.watch_horizon` reads: the stores (a copy is projected), the body's mass, the rate it last
+    lost (`last`, or `p_total_w` when there is none), and the needs the mind reads (`need_levels`)."""
+    if not ctx.get("active"):
+        return None
+    h = p.get("heat")
+    if h is None:
+        return None
+    from . import slowbody
+    import pickle
+    last = h.get("last") or {}
+    lv = slowbody.need_levels(w, p)
+    return pickle.dumps((h["stores"], h["sheet"]["mass_kg"],
+                         float(last.get("dt") or 1.0),
+                         float(last.get("P_total_w", h.get("p_total_w", 100.0))),
+                         last.get("sweat_g", 0.0), last.get("latent_J", 0.0), last.get("breath_lat_J", 0.0),
+                         sorted(lv.items())), 4)
+
+
+HORIZON_KEYS["body_heat"] = _body_heat_horizon_key

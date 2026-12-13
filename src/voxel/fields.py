@@ -2,7 +2,7 @@
 import weakref
 
 import numpy as np
-from .kernels import HAVE_NUMBA
+from .kernels import HAVE_NUMBA, njit
 from .window import box_volume
 from . import lazyaudit as _audit
 from . import matterchange as _MC
@@ -30,6 +30,18 @@ class _Seen:
     versions, `epoch` the matter counter, all as of that look. A snapshot copies it and a restore puts it back,
     so a world restored to a moment is judged against what that moment last saw, as it always was."""
     __slots__ = ("chk", "seen", "epoch")
+
+
+@njit(cache=True, error_model="numpy")
+def _t_of_k(E, cap, amb, out):
+    """`out = amb + E / cap` in one pass, the same operations as the numpy expression (the division in float64 whatever the
+    capacity's own width, a float64 sum, then ONE rounding to `out`'s width): w21 speed1, the temperature of a box was two
+    passes and a temporary of the box's size, made 6 times a tick. A zero capacity gives numpy's inf or NaN, not an error."""
+    nx, ny, nz = E.shape
+    for i in range(nx):
+        for j in range(ny):
+            for k in range(nz):
+                out[i, j, k] = amb + E[i, j, k] / cap[i, j, k]
 
 
 # Below this, the cells of fuel catch no flame: even a fuel with the lowest
@@ -363,8 +375,14 @@ class FieldsMixin:
         the dtype of E (float64 since the owner's EA6, so a small drain is not rounded away first) and the
         result is rounded ONCE to the dtype float32 gave it before (`_T_dtype`), so every law that reads the
         temperature, compiled or numpy, sees the same type."""
+        dt = self._T_dtype()
+        if (HAVE_NUMBA and self.fused and E.dtype == np.float64 and E.ndim == 3 and E.shape == cap.shape
+                and cap.dtype in (np.float32, np.float64) and dt in (np.float32, np.float64)):
+            out = np.empty(E.shape, dt)
+            _t_of_k(E, cap, float(AMBIENT), out)
+            return out
         t = AMBIENT + E / cap
-        return t if t.dtype == self._T_dtype() else t.astype(self._T_dtype())
+        return t if t.dtype == dt else t.astype(dt)
 
     def _T_dtype(self):
         """The type of a temperature field: what `AMBIENT + float32 E / heat_capacity` comes out as. A

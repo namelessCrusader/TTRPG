@@ -78,6 +78,7 @@ EXEMPT = {
     ("outside", "_relax_nb"): "a pure kernel on the array it is handed: its caller (outside_world) reports",
     ("fluids", "_swap_layers"): "the compiled swap: `_touch_wet_box` reports the box after it",
     ("gasflow", "_gf_place_nb"): "a kernel on the slab it is handed: `_gf_place` reports the slab",
+    ("heat", "_rise_k"): "the compiled buoyant rise on the window it is handed: `_law_rise` reports the window right after it",
 }
 TOUCH_E = {"touch", "touch_cells", "touch_index", "touch_all"}
 

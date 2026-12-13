@@ -30,10 +30,12 @@ leaves out, with "why harmless" and what a jump must do about it.
 import hashlib
 import math
 import struct
+import weakref
 from collections import namedtuple
 
 import numpy as np
 
+from . import lazyaudit as audit
 from . import slowtwins
 from .materials import SMOKE_STILL, TICK_S, _REACTIVE
 
@@ -403,11 +405,20 @@ THERMAL_BOOKS = ("shed", "_hrr", "pcell", "vcell")
 _SKIP_TYPES = (type(len), type(math), type(lambda: 0))
 
 
+_EXC_MEMO = {}                 # path -> is it in EXCLUDE (a function of the table and the path only); w21 speed1: the
+_EXC_FOR = [None]              # digest asks about ~10,000 paths and the same ones every time, 30 table rows each
+
+
 def _excluded(path, extra=()):
-    for ex in EXCLUDE:
-        if ex.matches(path):
-            return True
-    return path in extra
+    if _EXC_FOR[0] is not EXCLUDE:          # (the table is replaced as a whole by a test: its answers are then asked again)
+        _EXC_MEMO.clear()
+        _EXC_FOR[0] = EXCLUDE
+    hit = _EXC_MEMO.get(path)
+    if hit is None:
+        hit = _EXC_MEMO[path] = any(ex.matches(path) for ex in EXCLUDE)
+        if len(_EXC_MEMO) > 100000:
+            _EXC_MEMO.clear()
+    return hit or path in extra
 
 
 def _hash_obj(h, obj, path, seen, excl):
@@ -573,9 +584,36 @@ def horizon(w, plan=(), sched=None):
                 out.append((exp, f"chose:{tag}"))
     for p, twins in plan:
         for _name, tw, ctx in twins:
-            for k, tag in tw.horizon(w, p, ctx):
+            for k, tag in _twin_horizon(w, p, _name, tw, ctx):
                 out.append((now + k, f"{tag}:{p['pid']}"))
     return sorted(out)
+
+
+_HZ = weakref.WeakKeyDictionary()          # world -> {(pid, twin name): (key bytes, answer)}  (beside the world, no part of its state)
+HZ_COUNTS = {"hit": 0, "miss": 0}
+
+
+def _twin_horizon(w, p, name, tw, ctx):
+    """`tw.horizon(w, p, ctx)`, kept for the exact inputs the twin's registered key (`slowtwins.HORIZON_KEYS`) names.
+    A twin with no key, or a key of None, is asked every time as it always was."""
+    kf = slowtwins.HORIZON_KEYS.get(name)
+    key = kf(w, p, ctx) if kf is not None else None
+    if key is None:
+        return tw.horizon(w, p, ctx)
+    memo = _HZ.get(w)
+    if memo is None:
+        memo = _HZ[w] = {}
+    slot = (p["pid"], name)
+    hit = memo.get(slot)
+    if hit is not None and hit[0] == key:
+        HZ_COUNTS["hit"] += 1
+        if audit.enabled():
+            audit.check("horizon", list(hit[1]), lambda: list(tw.horizon(w, p, ctx)))
+        return list(hit[1])
+    HZ_COUNTS["miss"] += 1
+    ans = tuple(tw.horizon(w, p, ctx))
+    memo[slot] = (key, ans)
+    return list(ans)
 
 
 # ─────────────────────────────────────────────────────────── THE ASK ──

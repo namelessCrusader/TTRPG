@@ -51,12 +51,14 @@ with a gas flow (its own law) and a world with mixes (no matter memo).
 """
 import functools
 import types
+import weakref
 
 import numpy as np
 
 from . import heat as H
 from . import lazyaudit as audit
 from . import lazymemo as memo
+from . import bricks as _BR
 from .fields import _BURN_FLOOR
 from .kernels import _any_in
 from .window import box_volume
@@ -98,6 +100,13 @@ MATTER_PURE = frozenset((
 # again for the pneumatic law's `_warm_cells_win` (one of about four makes a tick). Audit mode checks the kept summary
 # against a fresh one on every ask (`_hot`), so a law that writes E under this name is caught.
 E_PURE = frozenset(("_law_o2",))
+# w21 speed1 (c): THE ENGINE LAWS THAT WRITE E AND DO NOT REPORT IT TO THE BRICKS (found by the audit: golden case `flee`,
+# MARK1_AUDIT_LAZY=1, `_hot_epoch` mismatch). The body-second law of a world with body heat (`BodyWorld._law_life` ->
+# `bh_second`) moves a few tenths of a joule between the air cells round a body (63 cells, +-0.3 J) with no `touch`, so the
+# bricks' E epoch does not move and a summary kept under the epochs would be one second stale. Such a law is treated as
+# a test's own law is (`_wrap`): nothing kept under the epochs lives through it. (The owner of bodyheat.py should have
+# the write report; the entry goes when it does. The occupancy box `refresh_occ_E` keeps is as old as the same write.)
+UNREPORTED_E = frozenset(("_law_life",))
 # A LAW THAT CAN PROVE IT HAS NOTHING TO DO: the method that says so (before it runs), and
 # whether the law is then not called at all (SKIP) or called as it is (the proof keeps the memo).
 PROOFS = {"_law_crack": "_lz_quiet_crack", "_law_boil": "_lz_quiet_boil",
@@ -142,12 +151,28 @@ def _wrap(name, f):
     writes = name not in MATTER_PURE
     heats = name not in E_PURE
     proof = PROOFS.get(name)
+    # w21 speed1 (c): a law of the engine reports every write of E and matter to the bricks (`_BR.touch*`, the same
+    # reports `refresh_occ_E` already trusts), so the summary kept under the epochs (`_hot`) stays good across it when
+    # nothing was reported. A law defined anywhere else (a test's own `_law_x` writing `w.E` by hand) is not trusted
+    # to report: the kept summary is forgotten when it ends.
+    trusted = str(getattr(f, "__module__", "")).startswith(__package__ or "voxel") and name not in UNREPORTED_E
 
     @functools.wraps(f)
     def law(self, *a, **k):
         st = memo.get(self)
         if st is None or not st.live:
             return f(self, *a, **k)
+        if not trusted:                       # (its own writes are not reported: nothing kept under the epochs lives through it)
+            _HOTK.pop(self, None)
+            _UNTRUSTED[self] = _UNTRUSTED.get(self, 0) + 1
+            try:
+                return _run(self, st, f, a, k)
+            finally:
+                _UNTRUSTED[self] -= 1
+                _HOTK.pop(self, None)
+        return _run(self, st, f, a, k)
+
+    def _run(self, st, f, a, k):
         quiet = False
         if proof is not None and st.wdepth == 0 and self._lz_on() and _plain_chain(type(self), name):
             quiet = getattr(self, proof)()
@@ -171,6 +196,10 @@ def _wrap(name, f):
                     st.hot = None
     law._lz_wrapper = True
     return law
+
+
+_UNTRUSTED = weakref.WeakKeyDictionary()  # world -> how many laws that do not report their writes are open
+_HOTK = weakref.WeakKeyDictionary()      # world -> (the epochs the summary was made at, the summary), beside the world like the memo
 
 
 class _Hot:
@@ -263,10 +292,39 @@ class LazyLawsMixin:
             if audit.enabled():
                 audit.check("hot", True, lambda: self._same_hot(h, self._hot_make()))
             return h
+        # w21 speed1 (c): KEPT UNDER THE EPOCHS. What the summary reads (E, the skin, the matter, the heat capacity
+        # that follows the matter) is written only by laws that report their writes to the bricks, so a summary made
+        # at the epochs now is the summary now, inside a writer law too (the person's cells lifted by `_lift` are
+        # reported when they leave and again when they are put back, so an ask in between has its own key). Made
+        # again, and the audit compares the two, whenever any epoch has moved, a different array stands in a
+        # field, or the tick is another.
+        key = self._hot_key(st)
+        if key is not None:
+            kept = _HOTK.get(self)
+            if kept is not None and kept[0] == key:
+                h = kept[1]
+                if audit.enabled():
+                    audit.check("hot_epoch", True, lambda: self._same_hot(h, self._hot_make()))
+                if st.live and st.wdepth == 0:
+                    st.hot = h
+                return h
         h = self._hot_make()
         if st.live and st.wdepth == 0:
             st.hot = h
+        if key is not None and self._hot_key(st) == key:        # (the make itself reported nothing)
+            _HOTK[self] = (key, h)
         return h
+
+    def _hot_key(self, st):
+        """The epochs `_hot` can be kept under, or None where it is not kept: no tick open past the particles, a climate
+        (its rest moves with the clock), or no bricks yet."""
+        if not st.live or getattr(self, "climate", None) is not None or _UNTRUSTED.get(self):
+            return None
+        b = _BR.state(self)
+        skin = getattr(self, "skin", None)
+        return (int(self.tick), id(b), b.epoch["E"], b.epoch["matter"], b.body_gen,
+                _BR._Who(self.E), _BR._Who(self.mat), _BR._Who(self.smass), _BR._Who(self.fl), _BR._Who(self.fvol),
+                None if skin is None else _BR._Who(skin))
 
     @staticmethod
     def _same_hot(a, b):

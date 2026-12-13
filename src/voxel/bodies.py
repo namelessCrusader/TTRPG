@@ -910,6 +910,7 @@ class BodiesMixin:
                         j = 0.0
                         break
             if j < have:
+                b["handed_J"] = b.get("handed_J", 0.0) + (have - j)   # what a stage took (`_book_swing`)
                 share = j / len(cells)
                 for c in cells:
                     left[c] = share
@@ -980,9 +981,57 @@ class BodiesMixin:
             m = BodiesMixin._MOVES[key] = g[o]
         return m
 
+    def _enter_clear(self, pose, step):
+        """Can a body at `pose` (whole cells, (n, 3)) take ONE whole-cell step
+        `step` (one axis, +-1)? Only the cells the step ENTERS (those of the
+        moved pose that the pose was not already in) must be air inside the
+        world: the cells it already stands in are not asked again, so a pose
+        that grazes something can still slide off it, and a pose can never
+        slide INTO a solid, however thin."""
+        nx, ny, nz = self.shape
+        pose = np.asarray(pose, np.int64)
+        new = pose + np.asarray(step, np.int64)
+        key = lambda a: (a[:, 0] * ny + a[:, 1]) * nz + a[:, 2]
+        enter = new[~np.isin(key(new), key(pose))]
+        if not len(enter):
+            return True
+        if ((enter < 0) | (enter >= (nx, ny, nz))).any():
+            return False
+        return not (self.mat[tuple(enter.T)] != AIR).any()
+
+    def _swept_clear(self, pose, mv):
+        """Is the move `mv` (a whole-cell vector) a SLIDE a body at `pose` can
+        make: every one-cell step along the way (a diagonal split into its
+        axes) enters only air? A body is moved by a relocation when it lands
+        or settles (`_clear_move`, the slump down a wall), and a relocation
+        that only asked where the body ENDS UP carried it through a wall one
+        cell thick: the MVP-1 room (w20 integrate, seed 10): a man wedged
+        against the barred door was "slumped back" eighteen cells, out
+        through the leaf, because every pose between was in the way and only
+        the first clear one was looked for. Matter does not pass through
+        matter; a flight, a fall and a slide are all swept the same way."""
+        mv = np.asarray(mv, np.int64)
+        n = int(np.abs(mv).max())
+        if n == 0 or int(np.count_nonzero(mv)) == 1 and n == 1:
+            return True                    # (a single axis step ends in air: the end was asked)
+        at = np.zeros(3, np.int64)
+        pose = np.asarray(pose, np.int64)
+        for t in range(1, n + 1):
+            goal = np.rint(mv * (t / n)).astype(np.int64)
+            for ax in range(3):
+                while at[ax] != goal[ax]:
+                    st = np.zeros(3, np.int64)
+                    st[ax] = 1 if goal[ax] > at[ax] else -1
+                    if not self._enter_clear(pose + at, st):
+                        return False
+                    at = at + st
+        return True
+
     def _clear_move(self, pose, moves, ok=None):
         """The first of `moves` that puts every cell of `pose` in air inside
-        the world, and that `ok` (if given) accepts; None if none does."""
+        the world, that `ok` (if given) accepts, and that the body can SLIDE
+        to without entering a solid on the way (`_swept_clear`); None if none
+        does."""
         nx, ny, nz = self.shape
         pose = np.asarray(pose, np.int64)
         hi = np.array((nx, ny, nz))
@@ -993,7 +1042,7 @@ class BodiesMixin:
             c = np.minimum(np.maximum(at, 0), hi - 1)
             free = inb & (self.mat[c[..., 0], c[..., 1], c[..., 2]] == AIR)
             for k in np.flatnonzero(free.all(axis=1)):
-                if ok is None or ok(mv[k]):
+                if (ok is None or ok(mv[k])) and self._swept_clear(pose, mv[k]):
                     return mv[k]
         return None
 
@@ -1080,7 +1129,12 @@ class BodiesMixin:
             for d in range(1, reach + 1):
                 r = rest(q + back * d)
                 if self._in_the_way(r) == 0:
-                    return r
+                    # THE SLUMP IS A SLIDE (w21, E51): the first clear pose is
+                    # taken only if he can get there along the floor he is
+                    # lifted onto, every cell entering air. It used to be the
+                    # first clear pose, however many walls lay between.
+                    base = q + np.array([0, 0, int(r[:, 2].min() - (q[:, 2].min()))], np.int64)
+                    return r if self._swept_clear(base, back * d) else q
             return q
 
         start = pieces(at(0.0))
@@ -1149,8 +1203,15 @@ class BodiesMixin:
     def _book_swing(self, b, at):
         """The swing is over (the arm landed, or the thing was let go): every joule
         its muscle was billed for becomes heat where it stopped, credited once to the
-        person who did the work (the one-flow rule: the actor, not mech_in)."""
-        J = float(b.get("paid_J", 0.0))
+        person who did the work (the one-flow rule: the actor, not mech_in).
+
+        `b["handed_J"]` (w21, E51) is what the blow seam already took of those joules: a thing
+        with a mechanism (a door leaf) is handed the blow and books it itself
+        (`mechlaw.blow` -> `_book_blow` -> `deposit(actor)`), RELEASING the actor's
+        work_out. Booking the same joules here again released them twice: work_out
+        fell below zero (-4.7 J after the first strike on the door, dips of -40.9 J)
+        and the world got `handed` joules of heat nobody paid for, every blow."""
+        J = max(float(b.get("paid_J", 0.0)) - float(b.pop("handed_J", 0.0)), 0.0)
         b["paid_J"] = 0.0
         who = next((q for q in self.persons if q["name"] == b.get("owner")), None)
         if J <= 0.0 or who is None:
@@ -1162,6 +1223,14 @@ class BodiesMixin:
         if not len(cells):                       # off the lattice: where the body is
             cells = np.round(np.asarray(b.get("body_at", (0, 0, 0)), np.float64)).astype(np.int64).reshape(-1, 3)
         self.deposit(cells, J, actor=who)
+
+    def _offers_stage(self, struck):
+        """Will the blow seam hand any struck cell to a stage (`_through_stages`: a struck thing that is not flesh,
+        in a world that has stages)? Only then does the swing's booking wait for what the stage takes."""
+        if not self._blow_stages():
+            return False
+        return any(int(self.mat[int(x), int(y), int(z)]) != FLESH and int(self.eid[int(x), int(y), int(z)])
+                   for x, y, z in struck)
 
     def _land_body(self, b, theta, struck=None):
         """Demote: rasterize the body back onto the grid at its landing pose.
@@ -1177,7 +1246,10 @@ class BodiesMixin:
         # cost alchemist 862 saved frames instead of 130 and nothing else.
         if theta is not None and theta < 0.7:    # a flying body has no lean to
             self._torque_sleep = max(self._torque_sleep, 20)   # be wedged at
-        if b.get("paid_J"):
+        # A SWING THAT STRIKES BOOKS ITS JOULES AFTER THE BLOW HAS TAKEN ITS SHARE (w21, E51)
+        late = bool(b.get("paid_J")) and bool(b.get("part")) and struck is not None \
+            and len(struck) > 0 and self._offers_stage(struck)
+        if b.get("paid_J") and not late:
             self._book_swing(b, b["cells"] if struck is None or not len(struck) else struck)
         if b.get("part"):
             # A LIMB IS HELD AT ITS JOINT. Rasterising it wherever the swing
@@ -1298,6 +1370,8 @@ class BodiesMixin:
         bruise = BODY["bruise_kJm2"] * 1000.0 * vox_m ** 2
         if struck is not None and len(struck):
             self._spend(b, struck, joules)
+            if late:
+                self._book_swing(b, struck)
         if b.get("part"):
             # the blow has already been spent on what stopped it. An arm does
             # take the same impulse back — Newton's third — but paying the
@@ -1400,6 +1474,17 @@ class BodiesMixin:
                         self._shatter(dx, dy, dz, e_per / thr_i)
                 elif "damage" in self.mat_laws:      # and a landing that did not break it cracked it
                     matlaws.impact_damage(self, (dx, dy, dz), float(e_per), vox_m ** 2)
+        if b.get("owner") is not None and not b.get("part") and put \
+                and hasattr(self, "_give_back_climb"):
+            # W21 E51: WHAT THE BODY CLIMBED IS GIVEN BACK WHEN IT FALLS. The drop of its
+            # centre of mass (the same dh the blow reads) times m g is released from the owner's
+            # climb potential as heat in his feet and the floor, as a walked descent does.
+            who_l = next((q for q in self.persons if q["name"] == b["owner"]), None)
+            if who_l is not None and who_l.get("_pe_J", 0.0) > 0.0:
+                dh_l = float(((b["masses"] * b["cells"][:, 2]).sum()
+                              - (b["masses"] * pose[:, 2].astype(np.float32)).sum()) / mtot) * vox_m
+                if dh_l > 0.0:
+                    self._give_back_climb(who_l, dh_l * 9.81 * (mtot / 1000.0), np.asarray(put, np.int64))
         if b.get("owner") is not None and not b.get("part"):
             # A FALL HURTS. _land_body always paid 1/2 m v² against what a body
             # STRUCK and nothing against the body — a man dropped onto stone

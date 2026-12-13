@@ -1094,6 +1094,17 @@ def _o2_factor(health, lim):
     return np.clip((health - lim) / (0.25 * (1.0 - lim)), 0.0, 1.0)
 
 
+_SCRATCH = weakref.WeakKeyDictionary()  # world -> one reusable window-sized buffer (never part of its state)
+
+
+def _scratch(w, shape, dtype):
+    """A reusable array of this shape and dtype for `w`, contents undefined: the caller writes all of it first."""
+    got = _SCRATCH.get(w)
+    if got is None or got.shape != shape or got.dtype != dtype:
+        got = _SCRATCH[w] = np.empty(shape, dtype)
+    return got
+
+
 class _Surf:
     """What `_surfaces` works out about a block of cells: which are solid,
     liquid or gas, how open each is, and its skin."""
@@ -1108,7 +1119,106 @@ _GEO_FIELDS = ("mat", "smass", "fl", "fvol", "C", "solid", "wet", "gas", "n_out"
                "afx", "afy", "afz", "Lc", "kcl")
 
 
+# ── THE FUSED PER-CELL LAWS (w21 speed2) ─────────────────────────────────────
+# Three expressions of the tick that were whole-window NumPy chains, each compiled as ONE pass with every
+# float operation the same, in the same order, on the same dtype as the NumPy it replaces (that NumPy stays in
+# this file as the reference, `_env_radiation_np`, `_cond_prep_np`, `_law_rise_np`, and a test holds the two to
+# the bit on random and on real states):
+#   `_rad_loss_k`   the default radiation seam, worked on the surface cells only;
+#   `_cond_prep_k`  the conductivity, the face kind and the "burning" flag of every cell;
+#   `_rise_k`       the buoyant rise, one pass per column.
+# The temperature field is float32 in a plain world and float64 in a body world; the constants are handed in
+# already cast to its dtype, so each operation promotes as NumPy's did (a float32 scalar against a float64
+# temperature is float64, against a float32 one stays float32), and the compiled pass is specialised per dtype.
+# No fast-math, so no operation is fused or reordered. A window with a mix, a per-cell rest temperature or an
+# odd dtype runs the NumPy reference (`_fused_cells_ok`).
+
+@njit(cache=True, error_model="numpy")
+def _rad_loss_k(solid, wet, n_gas, Ts, eps, femiss, fl, af, Csur, loss, k0, tinf, tinf2, sig, A, dt, clipf, amb):
+    """`k0`, `tinf`, `tinf2`, `amb` come in as the temperature's dtype; `sig`, `A`, `dt`, `clipf` as float32."""
+    nx, ny, nz = Ts.shape
+    for i in range(nx):
+        for j in range(ny):
+            for l in range(nz):
+                if not ((solid[i, j, l] or wet[i, j, l]) and n_gas[i, j, l] > 0):
+                    continue
+                t = Ts[i, j, l]
+                if solid[i, j, l]:
+                    e = eps[i, j, l]
+                else:
+                    e = femiss[fl[i, j, l]]
+                tk = t + k0
+                fourth = (tk * tk + tinf2) * (tk + tinf) * (t - amb)
+                x = e * sig
+                x = x * A
+                x = x * af[i, j, l]
+                x = x * np.float32(n_gas[i, j, l])
+                x = x * dt
+                lo = (clipf * Csur[i, j, l]) * abs(t - amb)
+                v = x * fourth
+                nlo = -lo
+                m = v if (v >= nlo or v != v) else nlo       # np.maximum
+                m = m if (m <= lo or m != m) else lo         # np.minimum
+                loss[i, j, l] = np.float32(m)
+
+
+@njit(cache=True, error_model="numpy")
+def _cond_prep_k(solid, gas, mat, fl, smass, Ts, T, ks, flk, ign, oil_ts, oil, eddy, ecoef, kair, amb, zero, k, kind, lit):
+    """`k` (float32), `kind` (0 solid, 1 gas, 2 liquid) and `lit` of every cell. `eddy`: the gas flow is off, so a
+    gas cell's k carries the eddy term ecoef * max(T - amb, 0), in the dtype NumPy promoted it to. `oil_ts`, `amb`, `zero`
+    come in as the temperature's dtype, `ecoef` and `kair` as float32."""
+    nx, ny, nz = Ts.shape
+    for i in range(nx):
+        for j in range(ny):
+            for l in range(nz):
+                if solid[i, j, l]:
+                    k[i, j, l] = ks[mat[i, j, l]]
+                    kind[i, j, l] = 0
+                    lit[i, j, l] = (Ts[i, j, l] >= ign[mat[i, j, l]]) and (smass[i, j, l] > 0)
+                else:
+                    k[i, j, l] = flk[fl[i, j, l]]
+                    kind[i, j, l] = 1 if gas[i, j, l] else 2
+                    lit[i, j, l] = (fl[i, j, l] == oil) and (Ts[i, j, l] >= oil_ts)
+                if gas[i, j, l]:
+                    if eddy:
+                        d = T[i, j, l] - amb
+                        ed = ecoef * (d if (d >= zero or d != d) else zero)
+                        k[i, j, l] = np.float32(kair + ed)
+                    else:
+                        k[i, j, l] = kair
+
+
+@njit(cache=True, error_model="numpy")
+def _rise_k(E, mat, C, air, gd, vs, rmax, cair, amb):
+    """`_law_rise` over the window, per column: every pair of air cells whose lower one is warmer hands up
+    its share, worked from the temperatures BEFORE any pair moved; then each cell takes its loss (to the cell
+    above) and its gain (from the cell below), in that order, as `E[lo] -= q; E[up] += q` did."""
+    nx, ny, nz = E.shape
+    q = np.zeros(nz, np.float32)
+    for i in range(nx):
+        for j in range(ny):
+            for l in range(nz - 1):
+                q[l] = 0.0
+                if mat[i, j, l] == air and mat[i, j, l + 1] == air:
+                    t0 = amb + np.float64(E[i, j, l]) / np.float64(C[i, j, l])
+                    t1 = amb + np.float64(E[i, j, l + 1]) / np.float64(C[i, j, l + 1])
+                    dT = t0 - t1
+                    if dT > 0.0:
+                        v = np.sqrt(gd * dT / (t1 + 273.15))
+                        sh = v * vs
+                        sh = sh if sh <= rmax else rmax
+                        q[l] = np.float32(sh * cair * dT)
+            for l in range(nz):
+                e = E[i, j, l]
+                if l < nz - 1:
+                    e = e - q[l]
+                if l > 0:
+                    e = e + q[l - 1]
+                E[i, j, l] = e
+
+
 class HeatMixin:
+    fused_cells = True                   # False: the NumPy references of the per-cell laws (`_cond_k_np`, `_env_radiation_np`, `_law_rise_np`), for tests
     _flame_T = _T_FREE                   # the flame's temperature, °C (`_burn_cells`)
     film_cols = False                    # D4: read the surface-film DATA COLUMNS of the
                                          # material row (`_HNAT_ARR`, `_EMISS_FILM_ARR`)
@@ -1828,16 +1938,12 @@ class HeatMixin:
         # (T1) reads the mix's k and emissivity; with no mix in the world the
         # pick returns the pure table's array itself (`_mix_pick`).
         sc, fc = self._mix_window(sl)
-        k = np.where(solid, _mix_pick(self.mixes, "k", _KSOLID_ARR[mat], sc),
-                     _mix_pick(self.mixes, "k", _FLK_ARR[fl], fc))
-        if self.gas_flow:
-            k = np.where(gas, _KSOLID_ARR[AIR], k).astype(np.float32)   # still air: the flow carries the rest
+        kind = lit = None
+        ref = None if self.gas_flow else self._rest_ref(sl)       # cold (T8): warm against the cell's own rest
+        if ref is None and self._fused_cells_ok(u, sc, fc):
+            k, kind, lit = self._cond_prep_fast(u, sl)   # one compiled pass: k, kind, lit (`_cond_prep_k`)
         else:
-            # gas flow off (3r): the old eddy conductivity of hot air stands in for the convection
-            ref = self._rest_ref(sl)       # cold (T8): warm against the cell's own rest
-            eddy = (f32(0.0) if self.gas_momentum else f32(1000.0 * AIR_C / EDDY)) * np.maximum(
-                T - AMBIENT if ref is None else T - (AMBIENT + ref), 0.0)
-            k = np.where(gas, _KSOLID_ARR[AIR] + eddy, k).astype(np.float32)
+            k = self._cond_k_np(u, sc, fc, ref)
         h_liq = _FK_ARR[fl]
         eps = _mix_pick(self.mixes, "eps", self._emiss_table()[mat], sc)
         eps = self._eps_over(eps, sl)                    # T3: what is on the faces
@@ -1845,8 +1951,9 @@ class HeatMixin:
         # gets as q_fl (`_law_burn`): the hot gas beside it does not ALSO heat
         # it, or the flame would be counted twice (it can still lose heat to
         # gas cooler than itself)
-        lit = np.where(solid, (Ts >= _IGN_ARR[mat]) & (u.smass > 0),
-                       (fl == OIL) & (Ts >= FLUID[OIL][3]))
+        if lit is None:
+            lit = np.where(solid, (Ts >= _IGN_ARR[mat]) & (u.smass > 0),
+                           (fl == OIL) & (Ts >= FLUID[OIL][3]))
         afd = (u.afx, u.afy, u.afz)                      # the area factor of a face of each axis (shapeclass)
         Lc, kcl = u.Lc, u.kcl
         gsp = self._gas_speed(sl)                        # the gas speed per cell, None when the gas is still
@@ -1869,7 +1976,8 @@ class HeatMixin:
                              f"the cells it is used on are {Ts.shape}")
         flux = []                                        # face by face, if asked (env.ff)
         if self.fused and HAVE_NUMBA:
-            kind = np.where(solid, 0, np.where(gas, 1, 2)).astype(np.uint8)
+            if kind is None:
+                kind = np.where(solid, 0, np.where(gas, 1, 2)).astype(np.uint8)
             for di, dj, dl in ((1, 0, 0), (0, 1, 0), (0, 0, 1)):
                 fq = _face_heat(Ts, Tb, u.Csur, u.Ccor, k, h_liq, kind, lit, void, eps, afd[dj + 2 * dl],
                                 bc, eff, qs, qc, dx, dt, A, f32(H_CONV), _EPSIG, _FOURSIG, _K0,
@@ -1983,7 +2091,9 @@ class HeatMixin:
             loss = self._env_radiation(u, eps, sl)
         else:
             loss = np.zeros(E.shape, np.float32)
-        E += qs + qc
+        buf = _scratch(self, E.shape, E.dtype)           # qs + qc without a window-sized temporary each tick
+        np.add(qs, qc, out=buf)
+        E += buf
         if radiates:
             was = float(E.sum(dtype=np.float64))
             E -= loss
@@ -2009,6 +2119,41 @@ class HeatMixin:
             skin[...] = 0.0
         if flux:
             self._face_flux(sl, flux)
+
+    def _cond_k_np(self, u, sc, fc, ref):
+        """THE REFERENCE for the conductivity of each cell's half of a face (float32): the pure tables (or the
+        mix's rows), still air where the gas flow carries the rest, else the eddy term on hot gas."""
+        f32 = np.float32
+        solid, gas, T, mat, fl = u.solid, u.gas, u.T, u.mat, u.fl
+        k = np.where(solid, _mix_pick(self.mixes, "k", _KSOLID_ARR[mat], sc),
+                     _mix_pick(self.mixes, "k", _FLK_ARR[fl], fc))
+        if self.gas_flow:
+            return np.where(gas, _KSOLID_ARR[AIR], k).astype(np.float32)   # still air: the flow carries the rest
+        # gas flow off (3r): the old eddy conductivity of hot air stands in for the convection
+        eddy = (f32(0.0) if self.gas_momentum else f32(1000.0 * AIR_C / EDDY)) * np.maximum(
+            T - AMBIENT if ref is None else T - (AMBIENT + ref), 0.0)
+        return np.where(gas, _KSOLID_ARR[AIR] + eddy, k).astype(np.float32)
+
+    def _fused_cells_ok(self, u, sc, fc):
+        """True when the compiled per-cell passes (`_cond_prep_k`, `_rad_loss_k`) stand for the NumPy
+        reference to the bit: numba on, no mix in the window, float32 or float64 temperatures (a plain world's, a body world's) and float64 E,
+        (the caller also requires no per-cell rest temperature, a cold world's `_rest_ref`)."""
+        return (self.fused and self.fused_cells and HAVE_NUMBA and sc is None and fc is None and self.E.dtype == np.float64
+                and u.Ts.dtype == u.T.dtype and u.Ts.dtype in (np.float32, np.float64) and u.mat.dtype == np.uint8
+                and u.fl.dtype == np.uint8 and u.af.dtype == np.float32 and u.Csur.dtype == np.float32)
+
+    def _cond_prep_fast(self, u, sl):
+        f32 = np.float32
+        shp = u.Ts.shape
+        k = np.empty(shp, np.float32)
+        kind = np.empty(shp, np.uint8)
+        lit = np.empty(shp, np.bool_)
+        tt = u.Ts.dtype.type                             # the temperature's scalar type
+        eddy = not self.gas_flow
+        ecoef = f32(0.0) if self.gas_momentum else f32(1000.0 * AIR_C / EDDY)
+        _cond_prep_k(u.solid, u.gas, u.mat, u.fl, u.smass, u.Ts, u.T, _KSOLID_ARR, _FLK_ARR, _IGN_ARR,
+                     tt(FLUID[OIL][3]), OIL, eddy, ecoef, _KSOLID_ARR[AIR], tt(AMBIENT), tt(0.0), k, kind, lit)
+        return k, kind, lit
 
     def _face_env(self, sl):
         """THE SEAM for the face-environment bundle (faceenv.py): what the
@@ -2131,6 +2276,25 @@ class HeatMixin:
         it with a per-cell environment temperature and a radiant node per room.
         `u` is the `_surfaces` block of the cells of `sl`, `eps` the emissivity
         of each cell's solid."""
+        sc, fc = self._mix_window(sl)
+        if (sc is None and self._fused_cells_ok(u, sc, fc) and eps.dtype == np.float32
+                and u.n_gas.dtype == np.int8):
+            return self._rad_loss_fast(u, eps)
+        return self._env_radiation_np(u, eps, sl)
+
+    def _rad_loss_fast(self, u, eps):
+        """`_env_radiation_np` worked on the surface cells in one compiled pass (`_rad_loss_k`), to the bit."""
+        f32 = np.float32
+        dx, dt = f32(0.1 * self.scale), f32(TICK_S)
+        loss = np.zeros(u.Ts.shape, np.float32)
+        tt = u.Ts.dtype.type
+        _rad_loss_k(u.solid, u.wet, u.n_gas, u.Ts, eps, _FEMISS_ARR, u.fl, u.af, u.Csur, loss, tt(_K0), tt(_TINF),
+                    tt(_TINF2), f32(SIGMA), dx * dx, dt, f32(FACE_CLIP), tt(AMBIENT))
+        return loss
+
+    def _env_radiation_np(self, u, eps, sl):
+        """THE REFERENCE of the default radiation seam (whole-window NumPy); `_env_radiation` takes the
+        compiled pass instead wherever it is the same to the bit."""
         f32 = np.float32
         dx, dt = f32(0.1 * self.scale), f32(TICK_S)
         A = dx * dx
@@ -2183,6 +2347,19 @@ class HeatMixin:
         `_law_smoke` and `_law_air`, and carrying heat with the gas parcel is
         G7's business."""
         sl = sl if sl is not None else (slice(None),) * 3
+        E, mat = self.E[sl], self.mat[sl]
+        if HAVE_NUMBA and self.fused and self.fused_cells and E.dtype == np.float64 and mat.dtype == np.uint8:
+            # one compiled pass per column (`_rise_k`), the same arithmetic as `_law_rise_np` below
+            dx = 0.1 * self.scale
+            _rise_k(E, mat, self.heat_capacity()[sl], AIR, GRAVITY * dx, TICK_S / dx, RISE_MAX,
+                    self.c_airbase, float(AMBIENT))
+            _BR.touch_index(self, "E", sl)
+            self._top_sink()
+            return
+        self._law_rise_np(sl)
+
+    def _law_rise_np(self, sl):
+        """THE REFERENCE of the buoyant rise (whole-window NumPy)."""
         E, mat = self.E[sl], self.mat[sl]
         T = AMBIENT + E / self.heat_capacity()[sl]
         lo = (slice(None), slice(None), slice(None, -1))

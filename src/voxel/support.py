@@ -486,6 +486,22 @@ class SupportMixin:
         come out uniform. No RNG: the same drop always breaks the same way."""
         return ((x * 73 + y * 151 + z * 211) % 17) / 16.0
 
+    def _shard_line_clear(self, x, y, z, dx, dy):
+        """May a shard fly from the broken cell (x, y, z) to (x+dx, y+dy, z)? Matter does not pass
+        through matter (w21, E51: three shards of a stone that broke beside a one-cell wall landed on
+        its far side): a spray of two cells needs the cell between not to be an intact solid (a
+        straight one), and a diagonal needs one of its two corner cells open (a gap closed on both
+        sides is not a way through). LOOSE RUBBLE is no wall: it is shards of the same break
+        (`rubble`), and a spray goes over a heap of them. An adjacent target needs nothing."""
+        if abs(dx) + abs(dy) <= 1:
+            return True
+
+        def open_(cx, cy):
+            return bool(self.mat[cx, cy, z] == AIR or self.rubble[cx, cy, z])
+        if dx == 0 or dy == 0:
+            return open_(x + dx // 2, y + dy // 2)
+        return open_(x + dx, y) or open_(x, y + dy)
+
     def _shatter(self, x, y, z, over=1.0):
         """Brittle failure: the voxel's cohesion is gone. The cell empties and
         its mass scatters as UNEVEN fragments of the same material — heavier
@@ -523,7 +539,8 @@ class SupportMixin:
             d = abs(dx) + abs(dy)
             if (tx, ty, z) in fresh:
                 continue
-            if 0 <= tx < nx and 0 <= ty < ny and self.mat[tx, ty, z] == AIR:
+            if 0 <= tx < nx and 0 <= ty < ny and self.mat[tx, ty, z] == AIR \
+                    and self._shard_line_clear(x, y, z, dx, dy):
                 targets.append(((tx, ty, z),
                                 (0.4 + 1.2 * self._flaw01(tx, ty, z)) / (0.5 + d)))
         if not targets:

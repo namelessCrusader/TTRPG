@@ -875,6 +875,35 @@ class MotionMixin(PathingMixin, FlatRoutesMixin, ReflexMixin, BodyContactMixin):
                 out[ax] = sign * arm
         return None if out == [0.0, 0.0] else tuple(out)
 
+    def _leave_potential(self, p):
+        """THE POTENTIAL A LEAVER HELD IS NOT FROZEN IN THE RESERVOIR (w21, E51: work_out "dips and drifts").
+        `p["_pe_J"]` is the lifts and climbs the body paid and has not yet given back as heat (work_out holds
+        them in flight); `_pe_held_J` is the part of it stored in the thing in his hand. A body that walks out
+        of the door lowers nothing more, so those joules stayed in work_out for ever (seed 10: +258 J from
+        the first stone piece he lifted to the end of the run, not in flight any more) and the stone he
+        carried hung in a grip nobody holds. Now the hand opens as he goes, the joules in the thing land as heat
+        where it falls (its lowest cells, through the one deposit, which releases work_out), and the rest of
+        what he climbed leaves with him: out of work_out into `gone["E"]`, the same book his body's heat goes
+        to. Nothing is made or lost."""
+        if p.get("heat") is None or not hasattr(self, "release_work"):
+            return
+        held_J = float(p.get("_pe_held_J", 0.0))
+        rest_J = max(float(p.get("_pe_J", 0.0)) - held_J, 0.0)
+        thing = self._held_cells(p) if p.get("held") else None
+        if p.get("held"):
+            p["held"] = None
+        if held_J > 0.0 and thing is not None and len(thing) and hasattr(self, "deposit"):
+            zlo = int(thing[:, 2].min())
+            low = thing[thing[:, 2] <= zlo + 1][:12]
+            self.deposit(low, held_J, actor=p)
+        else:
+            rest_J += held_J
+        if rest_J > 0.0:
+            self.release_work(rest_J)
+            self.gone["E"] = self.gone.get("E", 0.0) + rest_J
+        p["_pe_J"] = 0.0
+        p["_pe_held_J"] = 0.0
+
     def _leave(self, p, cells):
         """Out means OUT. A body that reached the door walks through it and off
         the lattice, the way gas leaves at an open sky — its mass is accounted
@@ -884,6 +913,7 @@ class MotionMixin(PathingMixin, FlatRoutesMixin, ReflexMixin, BodyContactMixin):
         in a doorway they had already escaped through was a wall to everyone
         behind them: measured, a second body stuck three voxels short of the
         exit for 800 ticks because the first was still stood in it."""
+        self._leave_potential(p)              # what he lifted is not his to keep
         idx = tuple(np.asarray(cells).T)
         self.left_mass += float(self.smass[idx].sum())
         # AND IT GOES ON THE TALLY, BY MATERIAL. `left_mass` is one untyped

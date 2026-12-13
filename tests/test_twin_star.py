@@ -158,6 +158,7 @@ def test_the_old_tick_law_is_one_attribute_away_and_does_leak():
     """MUTATION 2: the body's loss left to the fixed 20 C world (shut_room_star False) books to shed."""
     w, ps = scene_inn_body(nx=24, ny=20, nz=32, wall=3, n_sleepers=1, settle=60)
     w.shut_room_star = False
+    w.bh_ray_landing = False        # E50: with the landing on the body's radiation lands on the walls its rays hit (shed ~0.3 J here); the old law is both off
     s0 = float(w.shed)
     for _ in range(200):
         w.step()

@@ -24,6 +24,10 @@ from .policy import (LINES, LINE_VOICE, LOMBARD, VOICE_DB, VOICE_VERB, WILL)
 # flesh and air both let sound by.
 _ROUND = weakref.WeakKeyDictionary()
 _LIGHT = weakref.WeakKeyDictionary()   # world -> (tick, smoke light ratio)
+_LOOK = weakref.WeakKeyDictionary()    # world -> {key: entry}: what `_look_around`'s rays and the walkable columns came to (w21 speed1 b)
+LOOK_KEPT = 8                          # ranges of layers kept per world (a still room of three bodies has two or three); emptied when full
+LOOK_COUNTS = {"hit": 0, "miss": 0}
+LOOK_ON = True                         # False: every look is worked out, nothing is kept (a test's reference; a switch for finding a fault)
 _FLOODS_KEPT = 16                # floods kept per world, the oldest dropped,
 _FLOOD_BYTES = 64 << 20          # and no more than this much of them
 _FACES = np.array([(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0),
@@ -421,6 +425,66 @@ def _round_length(open_, dist, a, b, lam, mat, smass, dvl, lim):
             _opening(mat, smass, dvl, lim, path, n, a, b, lam))
 
 
+
+class _LookSlot:
+    """One `_look_around` of the fast kind: `hit` is (reach, lit) when the same look over the same matter was made
+    before, else None (and `keep_rays` stores what the look comes to); `walkable` gives the columns the body could
+    stand in, kept the same way."""
+    __slots__ = ("ents", "key", "ent", "hit", "xy")
+
+    def __init__(self, ents, key, ent, hit, xy):
+        self.ents, self.key, self.ent, self.hit, self.xy = ents, key, ent, hit, xy
+
+    def keep_rays(self, reach, lit):
+        LOOK_COUNTS["miss"] += 1
+        ent = {"xy": self.xy, "rays": (reach, lit), "walk": None}
+        self.ents[self.key] = ent
+        self.ent = ent
+
+    def walkable(self, w, cells):
+        ent = self.ent
+        if ent is None:                       # (not kept: nothing to keep it in)
+            return w._walkable(cells)
+        got = ent["walk"]
+        if got is None:
+            got = ent["walk"] = w._walkable(cells)
+        return got.copy()                     # (a fresh array each time, as the method gave one)
+
+
+def _look_slot(w, ex, ey, z, ang, R, cells, eye):
+    """The kept look for this eye, gaze and body over the matter now, or a slot to keep it in. The key is every number
+    the look reads that is not in the matter layers. The layers (mat and smass from the floor under the feet to the
+    eyes and the eye's own layer) are kept ONCE for every look over the same range of layers, as a copy compared
+    whole on every use: a difference anywhere in them empties the looks made over the old copy."""
+    nz = w.shape[2]
+    zlo, zhi = int(cells[:, 2].min()), int(cells[:, 2].max())
+    fz0 = int(np.clip(cells[:, 2].min(), 0, nz - 1))
+    fz1 = int(np.clip(round(eye[2]) + 1, fz0 + 1, nz))
+    lo = max(min(z, fz0, zlo - 1), 0)
+    hi = min(max(z + 1, fz1, zhi + 1), nz)
+    key = (ex, ey, z, fz0, fz1, zlo, zhi, int(R), ang.tobytes(), float(SEE_TAU), float(w.vox_l), tuple(w.shape),
+           hash(cells[:, :2].tobytes()), len(cells))
+    table = _LOOK.get(w)
+    if table is None:
+        table = _LOOK[w] = {}
+    mat, sm = w.mat[:, :, lo:hi], w.smass[:, :, lo:hi]
+    grp = table.get((lo, hi))
+    if grp is not None and grp["mat"].dtype == mat.dtype and grp["sm"].dtype == sm.dtype \
+            and np.array_equal(grp["mat"], mat) and np.array_equal(grp["sm"], sm):
+        ents = grp["ents"]
+    else:
+        if len(table) >= LOOK_KEPT:
+            table.clear()
+        ents = {}
+        table[(lo, hi)] = {"mat": mat.copy(), "sm": sm.copy(), "ents": ents}
+    xy = cells[:, :2]
+    ent = ents.get(key)
+    if ent is not None and np.array_equal(ent["xy"], xy):
+        LOOK_COUNTS["hit"] += 1
+        return _LookSlot(ents, key, ent, ent["rays"], ent["xy"])
+    return _LookSlot(ents, key, None, None, xy.copy())
+
+
 class SensesMixin:
     # SMOKE OPACITY (wave 13c, C4b). The gate. Sight reads the sim's smoke
     # scalar (self.smoke, g per voxel of "smoke units") as soot: K = sigma_e
@@ -512,11 +576,20 @@ class SensesMixin:
         # (test_look_FAST_and_PLAIN_mark_the_same_cells); the plain one is the
         # definition, and `w.fused = False` runs it.
         fast = self.fused and HAVE_NUMBA
+        slot = None
         if fast:
             ex, ey = float(eye[0]), float(eye[1])
             cs, sn = np.cos(ang), np.sin(ang)
-            nlog = -np.log(np.maximum(_through(
-                self.mat[:, :, z], self.smass[:, :, z], self.vox_l), 1e-9))
+            # KEPT FOR THE SCENE IT WAS WORKED OUT FOR (w21 speed1 b). The cells the rays reach, the cells the light
+            # band lets them see into and the columns a body could stand in are a function of the eye, the gaze, the
+            # body's own cells and the matter in the layers from the floor under its feet to its eyes: nothing else
+            # is read, so a look from the same place, the same way, over the same matter is the same look. The entry
+            # holds a copy of that matter, compared whole on every use (a wall built, a body that moved, a test that
+            # edits cells by hand: seen at once, with no epoch to trust).
+            slot = _look_slot(self, ex, ey, z, ang, R, cells, eye) if LOOK_ON else _LookSlot({}, None, None, None, None)
+            if slot.hit is None:
+                nlog = -np.log(np.maximum(_through(
+                    self.mat[:, :, z], self.smass[:, :, z], self.vox_l), 1e-9))
         else:
             steps = np.arange(1, R + 1, dtype=np.float32)
             xi = np.clip(np.round(eye[0] + np.cos(ang)[:, None] * steps[None]),
@@ -577,26 +650,31 @@ class SensesMixin:
         # The band stops at the feet so that a body upstairs cannot see a fire
         # through its own floor, and at the eyes so it cannot see through the
         # ceiling either.
-        fz0 = int(np.clip(cells[:, 2].min(), 0, self.shape[2] - 1))
-        fz1 = int(np.clip(round(eye[2]) + 1, fz0 + 1, self.shape[2]))
-        bmat = self.mat[:, :, fz0:fz1]
-        bpack = np.clip(self.smass[:, :, fz0:fz1] / np.maximum(
-            _DENS_ARR[bmat] * self.vox_l, 1e-9), 0.0, 0.999)
-        clear = ((1.0 - bpack) + bpack * _TRANSMIT_ARR[bmat]).max(axis=2)
-        # AND A BODY IS NOT A WALL TO ITSELF — the same rule belief already
-        # keeps for the floor, and it has to be kept here or the looker is the
-        # thing that blinds it. Taken over a band, its own torso is opaque at
-        # every height in that band, so every ray died on the first cell and a
-        # body could see nothing whatever. Its own flesh is denser than smoke.
-        clear[cells[:, 0], cells[:, 1]] = 1.0
+        if slot is not None and slot.hit is not None:
+            reach, lit = slot.hit                           # (the band, the march: kept, see above)
+        else:
+            fz0 = int(np.clip(cells[:, 2].min(), 0, self.shape[2] - 1))
+            fz1 = int(np.clip(round(eye[2]) + 1, fz0 + 1, self.shape[2]))
+            bmat = self.mat[:, :, fz0:fz1]
+            bpack = np.clip(self.smass[:, :, fz0:fz1] / np.maximum(
+                _DENS_ARR[bmat] * self.vox_l, 1e-9), 0.0, 0.999)
+            clear = ((1.0 - bpack) + bpack * _TRANSMIT_ARR[bmat]).max(axis=2)
+            # AND A BODY IS NOT A WALL TO ITSELF — the same rule belief already
+            # keeps for the floor, and it has to be kept here or the looker is the
+            # thing that blinds it. Taken over a band, its own torso is opaque at
+            # every height in that band, so every ray died on the first cell and a
+            # body could see nothing whatever. Its own flesh is denser than smoke.
+            clear[cells[:, 0], cells[:, 1]] = 1.0
+            if fast:
+                nlog_band = -np.log(np.maximum(clear, 1e-9))
+                reach = np.zeros((nx, ny), bool)
+                lit = np.zeros((nx, ny), bool)
+                # a ray may stop early only while no depth is negative (kernels.py)
+                stop = bool(nlog.min() >= 0.0) and bool(nlog_band.min() >= 0.0)
+                _look_rays(ex, ey, cs, sn, R, nlog, nlog_band, np.float32(SEE_TAU),
+                           stop, reach, lit)
+                slot.keep_rays(reach, lit)
         if fast:
-            nlog_band = -np.log(np.maximum(clear, 1e-9))
-            reach = np.zeros((nx, ny), bool)
-            lit = np.zeros((nx, ny), bool)
-            # a ray may stop early only while no depth is negative (kernels.py)
-            stop = bool(nlog.min() >= 0.0) and bool(nlog_band.min() >= 0.0)
-            _look_rays(ex, ey, cs, sn, R, nlog, nlog_band, np.float32(SEE_TAU),
-                       stop, reach, lit)
             p["known"][reach] = True
             danger[lit & alight] = 1.0
         else:
@@ -617,7 +695,7 @@ class SensesMixin:
         # It does not fade. A floor is not a fire: the useful error is a body
         # that trusts a way it can no longer take and finds out by going, not
         # one that forgets the shape of a room it was standing in a moment ago.
-        walk_now = self._walkable(cells)
+        walk_now = slot.walkable(self, cells) if slot is not None else self._walkable(cells)
         free = p.get("free")
         if free is None:                  # built on the FIRST look, because a
             free = p["free"] = (          # body's height decides which columns
