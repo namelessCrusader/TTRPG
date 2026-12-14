@@ -1226,3 +1226,36 @@ Source: references/mark_1_reply_20.md, answering docs/review-context-11.md (5334
 3. The audited seed-10 smoke check: the learners rest, no door leaps, closure under 1e-6 J, and one-seed timing.
 4. MVP-1.
 5. Then the M1 magic lane, with references/mark_1_magic_v154_proposal.md.
+
+
+## 27. Reviewer reply 21: audit of packet 12, a STOP-SHIP on N30's effort scale, answers (2026-12-13)
+
+Source: references/mark_1_reply_21.md, answering docs/review-context-12.md (579a965), with b30bc54 and the uncommitted w22 tree audited.
+- w21 is accepted.
+- The w22 slownet fix (cluster activity over the open surface, core and skin nodes, GAS_LAYERS = 6) is accepted, launching with the air offset stated.
+
+**STOP-SHIP (CONFIRMED in the code).** The w22 mind lane's innate least-effort default sets EFFORT_SCORE_PER_KJ = 10.0 (lab/mindL/seam_adapter.py line 78).
+- **The paralysis.** In the real room every body starts 1.5-2.4 m from the jug and the bread, so drinking and eating need a walk_to first (106-230 J). At 10 per kJ that walk costs -1.06 to -2.30 against a drive advantage over waiting of only +0.03 to +0.06 at need 1.0. The reviewer measured it with the real B3U blobs:
+  - p(walk_to water or bread) is 1e-4 or less at thirst or hunger 1.0;
+  - p(shout_fire) is 0.04-0.08.
+- **Why our test missed it.** The lane calibrated on a menu with the jug already in reach (a 33 J mouthful), never on the walk. Our own smoke showed the symptom: A and B never ate at hunger 0.54-0.59, and nobody drank.
+- The gate run was stopped at once (the w22 workflow and its orphaned suite run).
+
+**Decisions:**
+1. **N30, the effort form.** Replace the linear wall with a general, physically grounded form: concave effort, -c x log1p(effort_J / J0), and/or effort attenuated by drive, effort / (1 + k x D(need)). Calibrate it on the REAL room menus, including walk_to water and bread at 106-230 J, never on an in-reach menu.
+   - Keep it mild enough that fresh learners still explore.
+   - A real-room gate test: at thirst 0.8 and hunger 0.8 every carried body has a healthy, non-vanishing p(walk_to water or bread).
+   - A seed-10 smoke long enough for the needs to pass 0.4-0.6, showing A, B and C walk, drink and eat.
+   - Addendum 3 (2026-12-13) was written with the wrong scale. It stays as written (never edited), and a dated Addendum 4 supersedes its effort section before any judged run.
+2. **The fold's chatter at need crossings.** In the smoke's turns 41-46 a learner choosing only wait still dropped out of the fold for 482-12,000 fine ticks (21-495 s). watch_levels wakes at the rules arm's levels (0.2 and 0.3), and the learner then waits. Find why the fold will not resume past the crossing. This is worth more than the act tail.
+3. **The audited closure of -3.4e-6 to -4.3e-6 J over 6 turns:** confirm it is float64 accumulation (about 6e-7 J a turn, inside a per-turn 1e-6 J gate) and not an unbooked term.
+4. **Q1:** launch with E50's 5-8 percent room and wall remainder stated. The compact-law contact and a_z reconciliation comes after MVP-1.
+5. **Q2:** the twin-level shortcut for the tail after an act is acceptable if quick (half a day or less), twin-verified and declared.
+6. **Q3:** decide the run size after N30 is fixed and one full day of seed 10 is re-timed. If 3 parallel seeds would still take more than about 3 days, trim to 8 seeds or 5 room-days, declared in the addendum before any judged seed.
+7. **Q4:** unclimbed falls (E17) after MVP-1.
+8. **Q5:** GAS_LAYERS = 6 is accepted.
+9. **After MVP-1, new subsystems (M1-M5, Mind v2, WorldMJ)** follow the forward-only rules in the owner's docs/rust-port-and-refactor-notes.md section 3:
+   - composition, not a 30th mixin on World (for example w.magic);
+   - functions under about 80-100 lines;
+   - explicit state ownership with write epochs;
+   - the Python tests as the cross-language oracle.
