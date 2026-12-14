@@ -1259,3 +1259,38 @@ Source: references/mark_1_reply_21.md, answering docs/review-context-12.md (579a
    - functions under about 80-100 lines;
    - explicit state ownership with write epochs;
    - the Python tests as the cross-language oracle.
+
+
+## 28. Reviewer reply 22: answers to packet 13's N30 questions (2026-12-14)
+
+Source: references/mark_1_reply_22.md, answering docs/review-context-13.md (e169e4f), with the uncommitted w22 tree inspected.
+
+**The finding (CONFIRMED in the code).** The walk was weak because the seam adapter left out B3U's own destination term. In the inn, B3U did not reach water or food through the one-step world model. It used drives2's destination term:
+- b_dest = 1.0 with the f1 marginal relief, dest_credit(walk) = max(0, gamma^dur x relief_at(dest) - relief_here) (lab/mindL/mind.py lines 96-109 and 586, relief_at at line 423).
+- seam_adapter's slice 4 omitted the destination term (its header says so), because the link did not yet pass a destination's contents.
+- The fix lane's typed targets now attach goal_drink and goal_food to store walks (mindlink.py line 680).
+- The global drive easing 1 / (1 + K D) with K = 160 cuts every option's effort about 40 times at D = 0.24 (a strike from -2.7 to -0.068). That is the brawl.
+
+**Answers, adopted as decisions.**
+1. **Question 1: (d) first, then (b); not (a) and not (c).**
+   - **(d):** re-measure the real-room decision table with the typed targets.
+   - **The gate to stop at (d):** with K reduced or removed, at thirst 0.8 or hunger 0.8:
+     - p(walk to the needed store) is at least 0.25;
+     - p(strike) + p(kick_in) + p(shout_fire) is under 0.05;
+     - sated p(wait) is above 0.97;
+     - fresh walk exploration is above 0.05.
+   - **If (d) misses, (b):** restore B3U's b_dest and f1 destination relief on the existing inn-trained world model (no new childhood). Any move option whose typed destination advertises an affordance is credited with the learner's own predicted marginal relief there. The walk to the jug then inherits about +0.30 to +0.60 when thirsty, while strike, kick and shout inherit 0. K drops to 0 or near it.
+   - **Why not (a):** one-step predicted relief has the same bottleneck and fails fresh learners.
+   - **Why not (c):** brawl turns break the wall-time budget and inject violence into the arms.
+2. **Question 2:** check A after question 1. Only if it still dawdles, add a body-side waiting grain scaled by need, the same in every arm: the full 300 s while max need is under 0.2, then a smooth fall to 60 s by 0.6 and above. Never shorten the grain while needy brawling is unfixed.
+3. **Question 3:** the thirst forecast is a bug, never a tolerance; "stops early, never late" is non-negotiable.
+   - The fix: persist the water the heat law takes (sweat, diffusion, breath) per second from both the tick and skip paths, so watch_horizon reads it.
+   - A regression test: a body at thirst 0.195 right after a bh_skip fold, with the forecast stopping strictly before 0.20.
+4. **Hygiene:** lab/mindL/test_mvp1_effort.py hard-codes the home path. Use os.path.expanduser or an environment variable.
+5. **Go:**
+   1. Finish the three fixes and the test path.
+   2. Run the (d) gate, then (b) if needed.
+   3. A smoke where A, B and C walk, drink and eat with no brawl storms (the grain only if A still dawdles).
+   4. Commit w22.
+   5. The timing day.
+   6. MVP-1, with Addendum 4's final constants in a dated addendum.
