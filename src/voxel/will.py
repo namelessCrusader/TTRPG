@@ -1199,6 +1199,15 @@ class WillMixin:
                 self.emit("stands", actor=p["pid"],
                           text=f"{p['name']} straightens up",
                           to=p, site="decide:stand")
+        # A COMMITMENT WITH NOTHING TO CARRY ENDS WITH THE DECISION (w23b/diag). `emergency` is set above by any percept that
+        # is not an orienting one, and under the onset law it is cleared where the goal it committed the body to ends
+        # (arrival, giving up) or at a wake. A decision that leaves NO goal (a shout, a strike, a stay-put, a wait) has no
+        # such end: the flag stayed for good, the gaze stayed frozen on the facing (no sweep, no looking), the body read as
+        # primed, and the fold refused the body ("an emergency, a fall or a drag") for every turn after, until it happened to
+        # walk again: 44 of the rules arm's 243 smoke turns stepped all 12,000 ticks of a quiet room (a brawl's alarm, then
+        # waits). The flag is no longer set when there is nothing it could end with; a goal-less body keeps its eyes.
+        if self.attention == "onset" and p.get("goal") is None and not p.get("dragging"):
+            p["emergency"] = False
 
     def trace_outcomes(self):
         """Stamp every logged decision with how that body ENDED, and hand the
