@@ -1294,3 +1294,38 @@ Source: references/mark_1_reply_22.md, answering docs/review-context-13.md (e169
    4. Commit w22.
    5. The timing day.
    6. MVP-1, with Addendum 4's final constants in a dated addendum.
+
+
+## 29. Reviewer reply 23: packet 14 answered; the N30 form and MVP-1's verdict fixed (2026-12-14)
+
+Source: references/mark_1_reply_23.md, answering docs/review-context-14.md (114c68e), with b6ba4f3 audited clean.
+
+**Decisions:**
+1. **The effort form: option (i) with (iv)'s framing,** at K_r = 100 and K_e = 0:
+
+   effort_i = -C ln(1 + J_i / J0) / (1 + K_r R_i)
+
+   - **Why this point.** On the real menus:
+     - thirsty walks are 0.834, 0.714 and 0.960;
+     - needy brawling falls to 0.000-0.004 (the floor is 0.05);
+     - sated wait stays at 0.995-0.998.
+   - **Why not 300:** at 300, A's hungry brawl rises twenty times (0.004 to 0.085) on noise in the world model's hunger residuals.
+   - **A's slow hunger walk** (0.002) is stated up front as a finding about the carried weights. Hunger is a reading in PASS_RULE_MVP1, and online learning stays on.
+2. **A guard, CONFIRMED in the code.** The destination term is clamped at 0 or above (seam_adapter.py line 262), but the world term b_wm x D.drop(...) (line 257) can be negative, so 1 + K_r R could reach 0 or flip sign. So:
+   - clamp R = max(0, R);
+   - state in the dated addendum that R = world + dest (b_wm-scaled, as in the probe);
+   - add a unit test with R = -0.01 and -0.05 giving a finite effort equal to the un-eased -C ln(1 + J/J0).
+3. **T-GAIN is demoted to NOT TESTED (READING ONLY).**
+   - **The reason.** With K_e = 0 and empty weights, a fresh learner's walk scores -1.89 against wait's 0 at tau 0.11, so p(walk) is about 3.5e-8. Comparing carried against fresh would then be a trivial test. With K_e above 0, drive easing makes it brawl as fast as it walks.
+   - **The verdict gates:** T-DEAD and T-WASTE (water and food), carried against rules.
+   - **The fresh arm is a reading:** on every seed if the timing day shows it is cheap, otherwise on a small fixed subset named in the addendum (for example 3 seeds).
+   - Fresh-versus-carried transfer and intrinsic exploration move to Mind v2.
+4. **The order:**
+   1. the form (K_r 100, K_e 0, the clamp, the negative-R test, the real-room gate tests updated);
+   2. the full timing day on seed 10;
+   3. one dated addendum before any judged seed, locking:
+      - the formula and the R definition;
+      - the stated limits (A's weak carried hunger relief; fresh paralysed at R = 0);
+      - the T-GAIN reading-only framing;
+      - the run size (seeds, days, parallel workers, the fresh seed list) from the timing day;
+   4. the launch.
