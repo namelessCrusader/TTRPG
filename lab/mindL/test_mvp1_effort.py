@@ -140,14 +140,35 @@ def test_the_default_is_the_same_formula_for_every_option_and_an_unmapped_verb_p
     assert abs(T["effort"][0] - want) < 1e-12 and T["effort"][1] == 0.0 and p[1] > p[0]
 
 
-def test_the_effort_unit_is_the_engines_own_stroke_and_the_form_is_concave_and_attenuated():
+def test_the_effort_unit_is_the_engines_own_stroke_and_the_form_is_concave_and_eased_by_the_options_own_relief():
     assert abs(SA.EFFORT_J0 - mindlink.STROKE_J) < 1e-3              # not a free number
+    assert SA.EFFORT_C == 1.0 and SA.EFFORT_KR == 100.0 and not hasattr(SA, "EFFORT_K")      # w23: reply 23, K_r 100, K_e 0 (no drive easing)
     J = np.array([0.0, 33.443, 66.0, 187.0, 356.0, 1192.0])
-    e0, e1 = SA.effort_score(J, 0.0), SA.effort_score(J, 0.3)
+    e0, e1 = SA.effort_score(J, 0.0), SA.effort_score(J, 0.03)
     assert e0[0] == 0.0 and (np.diff(e0) < 0).all()                  # dearer is worse, free is free
     assert (np.diff(np.diff(e0) / np.diff(J)) > 0).all()                # concave: the cost per joule falls as the act grows
-    assert (e1[1:] > e0[1:]).all() and (e1[1:] < 0).all()            # a needier body feels less of the same act
+    assert (e1[1:] > e0[1:]).all() and (e1[1:] < 0).all()            # an act that promises relief feels less of the same cost
     assert abs(SA.effort_score([33.443], 0.0)[0] + SA.EFFORT_C * math.log(2.0)) < 1e-9
+
+
+@pytest.mark.parametrize("R", [-0.01, -0.05, -50.0])
+def test_a_negative_relief_is_clamped_to_zero_so_the_effort_is_finite_nonpositive_and_uneased(R):
+    J = np.array([0.0, 33.443, 187.0, 356.0])
+    got = SA.effort_score(J, np.full(4, R))
+    want = -SA.EFFORT_C * np.log1p(J / 33.443)                       # the un-eased -C ln(1 + J/J0)
+    assert np.isfinite(got).all() and (got <= 0).all() and np.allclose(got, want, atol=1e-12)
+    assert 1.0 + SA.EFFORT_KR * R < 1.0 or R >= 0                    # (K_r R alone would have eased the cost to a reward or a pole: the clamp is what keeps it sound)
+
+
+def test_the_effort_term_is_the_options_own_world_plus_dest_relief_in_the_learner():
+    a = _believer()
+    m = menu(_walk("goal_drink"), _walk(None, "door"), opt("wait", "wait"))          # (no drink in reach: f1 would deduct the relief already here)
+    T, _p_, _n = a.terms(Seen(m, SelfState("x"), {"hunger": 0.0, "thirst": 0.8, "rest": 0.0, "safety": 0.0}))
+    assert T["dest"][0] > 0
+    want = SA.effort_score([187.0, 187.0, 0.0], T["world"] + T["dest"])
+    assert np.allclose(T["effort"], want, atol=1e-12)
+    assert T["effort"][0] > T["effort"][1]                           # the walk that advertises water is eased, the door is not
+    assert T["effort"][1] == -SA.EFFORT_C * math.log1p(187.0 / SA.EFFORT_J0)
 
 
 # ------------------------------------------------------------------ the engine's estimate, in the room
@@ -227,11 +248,9 @@ def test_the_real_room_gate_a_thirsty_or_hungry_body_walks_to_the_water_and_the_
     t = _p(car, m, thirst=0.8)
     # w22 dest: with the destination's own term the learner tells the jug from the bread (before, p(bread) at thirst was 0.12-0.18 only because it could not), so the
     # floor of the store it does NOT need is gone: it takes less than the jug (and C's helping, in reach, less than before); the needed store is gated at 0.25 below
-    assert t[jug] > 0.25 and t[bread] < t[jug] and t[wait] < 0.30, t   # observed jug 0.42-0.84, wait 0.03-0.09
-    h = _p(car, m, hunger=0.8)
-    assert h[bread] > 0.10 and h[wait] < 0.35, h                    # observed 0.117-0.431
-    ft, fs = _p(fre, m, thirst=0.8), _p(fre, m)
-    assert ft[jug] > 0.05 and fs[wait] > 0.97                       # a fresh learner can still explore the walk
+    assert t[jug] > 0.25 and t[bread] < t[jug] and t[wait] < 0.30, t   # observed (w23 form) jug 0.71-0.96, wait 0.04-0.28
+    fs = _p(fre, m)
+    assert fs[wait] > 0.97                                          # (hunger and the fresh walk: the stated limits, strict xfails below)
 
 
 def test_the_real_room_menu_prices_every_walk_in_the_range_the_form_was_set_on():
@@ -359,35 +378,77 @@ def _gate(who, **body):
     return _p(car, m, **body), br, m
 
 
-@pytest.mark.skipif(not os.path.exists(CH % "Jon"), reason="no carried blob")
+BRAWL = ("strike", "kick_in", "shout_fire")
+NOBLOB = pytest.mark.skipif(not os.path.exists(CH % "Jon"), reason="no carried blob")
+
+
+@NOBLOB
 @pytest.mark.parametrize("who", "ABC")
 def test_gate_sated_waits_and_a_thirsty_body_walks_to_the_jug(who):
     p0, _br, m = _gate(who)
-    assert p0[_idx(m, "wait")] > 0.97
+    assert p0[_idx(m, "wait")] > 0.97                                # observed 0.995-0.998
     p, _br, m = _gate(who, thirst=0.8)
-    assert p[_idx(m, "walk to the water jug")] >= 0.25, p            # observed 0.42-0.84 at K = 60
+    assert p[_idx(m, "walk to the water jug")] >= 0.25, p            # observed 0.714-0.960 (w23 form: per-option relief easing, K_r 100)
 
 
-@pytest.mark.skipif(not os.path.exists(CH % "Jon"), reason="no carried blob")
-def test_gate_a_fresh_learner_still_walks_to_the_jug():
-    for who in "ABC":
-        car, fre, m = real()[who]
-        assert _p(fre, m, thirst=0.8)[_idx(m, "walk to the water jug")] > 0.05       # observed 0.09-0.14: the remaining K, since a fresh model has no relief
+@NOBLOB
+@pytest.mark.parametrize("body", ["thirst", "hunger"])
+@pytest.mark.parametrize("who", "ABC")
+def test_gate_a_needy_body_does_not_brawl(who, body):
+    p, br, _m = _gate(who, **{body: 0.8})
+    assert p[br].sum() < 0.05, p[br]                                  # observed at most 0.004 (strike + kick_in + shout_fire)
 
 
-@pytest.mark.skipif(not os.path.exists(CH % "Jon"), reason="no carried blob")
-@pytest.mark.parametrize("who", [pytest.param("A", marks=pytest.mark.xfail(strict=True, reason="p(walk to the bread) at hunger 0.8 is 0.12 against 0.25: the carried model predicts a small relief from a helping")),
-                                 pytest.param("B", marks=pytest.mark.xfail(strict=True, reason="p(walk to the bread) at hunger 0.8 is 0.14 against 0.25")), "C"])
-def test_gate_a_hungry_body_walks_to_the_bread_or_eats(who):
-    p, _br, m = _gate(who, hunger=0.8)
+@NOBLOB
+@pytest.mark.parametrize("who", ["A", "B", "C"])
+def test_gate_a_hungry_body_eats_or_waits_but_does_not_brawl_and_C_eats(who):
+    p, br, m = _gate(who, hunger=0.8)
+    bread = _idx(m, "walk to the bread", "eat the bread")
+    if who == "C":
+        assert p[bread] >= 0.25, p                                    # C is within reach: 0.842
+    assert p[br].sum() < 0.05
+
+
+@NOBLOB
+@pytest.mark.xfail(strict=True, reason="STATED LIMIT 1 (packet 14, reply 23): A's carried weights give food almost no relief value, so p(walk to the bread) at hunger 0.8 is 0.002 "
+                                       "against 0.25 (B 0.034); A eats slowly. Turns green only if the one-step mind learns food relief")
+def test_gate_limit_A_hungry_walk_to_the_bread():
+    p, _br, m = _gate("A", hunger=0.8)
     assert p[_idx(m, "walk to the bread", "eat the bread")] >= 0.25, p
 
 
-@pytest.mark.skipif(not os.path.exists(CH % "Jon"), reason="no carried blob")
-@pytest.mark.parametrize("body", ["thirst", "hunger"])
-@pytest.mark.parametrize("who", "ABC")
-@pytest.mark.xfail(strict=True, reason="strike + kick_in + shout_fire stay 0.07-0.44 per decision at need 0.8 (floor 0.05): the efforts of a strike (285-465 J) and the walks (187-356 J) overlap, and a "
-                                       "shout (33 J) is cheaper than any walk, so no drive-attenuated effort separates them; the learned weights do not either")
-def test_gate_a_needy_body_does_not_brawl(who, body):
-    p, br, _m = _gate(who, **{body: 0.8})
-    assert p[br].sum() < 0.05, p[br]
+@NOBLOB
+@pytest.mark.xfail(strict=True, reason="STATED LIMIT 2 (packet 14, reply 23): a fresh learner has no relief signal (its world model is empty), so p(walk to the jug) at thirst 0.8 is "
+                                       "0.000 (A, B, C) against the old floor 0.05: fresh learners do not explore walks; carried-versus-fresh is a reading, not a gate")
+def test_gate_limit_fresh_walk_to_the_jug():
+    for who in "ABC":
+        car, fre, m = real()[who]
+        assert _p(fre, m, thirst=0.8)[_idx(m, "walk to the water jug")] > 0.05
+
+
+PROBE_MENUS = os.path.expanduser("~/.cache/mark1-build/w22/fix/menus_opt.pkl")
+
+
+@NOBLOB
+@pytest.mark.skipif(not os.path.exists(PROBE_MENUS), reason="the probe's pickled menus are not here")
+def test_the_committed_table_reproduces_the_probes_K_r_100_row_within_001():
+    """On the PROBE'S OWN pickled menus (w22/fix/menus_opt.pkl: the walks of 187/272, 66/33, ... J the probe was set on; the live room's menus have since moved, e.g. A's
+    jug 64 J, so the live gate is the tests above). w22/probe14/p.py, K_r 100, K_e 0 (w23/form/probe_row.out): jug, wait, brawl at thirst 0.8; bread, wait, brawl at hunger 0.8; sated wait; fresh jug, each for A B C."""
+    want = {"jug": (0.834, 0.714, 0.960), "th_wait": (0.163, 0.283, 0.039), "th_brawl": (0.000, 0.001, 0.000),
+            "food": (0.002, 0.034, 0.842), "hu_wait": (0.994, 0.965, 0.156), "hu_brawl": (0.004, 0.002, 0.001),
+            "sated": (0.998, 0.998, 0.995), "fresh_jug": (0.000, 0.000, 0.000)}
+    got = {k: [] for k in want}
+    from lab.mindL import mvp1_run as M
+    opts = pickle.load(open(PROBE_MENUS, "rb"))
+    SA.use_family_cast()
+    blobs = M.load_blobs(SEED)
+    for i, who in enumerate("ABC"):
+        car, fre, m = SA.Learner(who, blobs[i][1], SEED, blobs[i][0]), SA.Learner(who + "f", "peasant", SEED), menu(*opts[who])
+        br = [i for i, o in enumerate(m.options) if o.verb in BRAWL]
+        w = _idx(m, "wait")
+        t, h = _p(car, m, thirst=0.8), _p(car, m, hunger=0.8)
+        got["jug"].append(t[_idx(m, "walk to the water jug")]); got["th_wait"].append(t[w]); got["th_brawl"].append(t[br].sum())
+        got["food"].append(h[_idx(m, "walk to the bread", "eat the bread")]); got["hu_wait"].append(h[w]); got["hu_brawl"].append(h[br].sum())
+        got["sated"].append(_p(car, m)[w]); got["fresh_jug"].append(_p(fre, m, thirst=0.8)[_idx(m, "walk to the water jug")])
+    for k in want:
+        assert np.allclose(got[k], want[k], atol=0.01), (k, got[k], want[k])

@@ -65,7 +65,7 @@ WATCH_WINDOW_TURNS = 40      # mind.py _watch: a watched act counts only if the 
 SIGN_NOISE = 0.12            # lab/world2/world.py SIGN_NOISE: sd of a reading of another's signs (acuity 1, expressiveness 1)
 # THE INNATE LEAST-EFFORT DEFAULT, FORM 2 (w22 mind2, reply 21 STOP-SHIP, PASS_RULE_MVP1_addendum4_2026-12-13.txt; supersedes the linear 10-per-kJ form of
 # addendum 3 section 2, which cost a 187 J walk to the jug -1.87 against a drive advantage of +0.04: p(walk) 1e-4). The term `effort` of `terms` is
-#       effort(option) = - EFFORT_C * ln(1 + J / EFFORT_J0) / (1 + EFFORT_K * D)
+#       effort(option) = - EFFORT_C * ln(1 + J / EFFORT_J0) / (1 + EFFORT_K * D)   [SUPERSEDED by the w23 form below]
 # with J the option's own Option.features["effort_J"] (the engine's estimate of the act's metabolic joules above rest, src/voxel/mindlink._effort_J; waiting and
 # every act with no estimate: J = 0, so 0) and D the learner's own drive at the moment of the pick, self.D.D(kind, need) (0 sated, 0.24-0.45 at thirst or hunger
 # 0.8, 0.44-0.74 at 1.0). Two general factors, neither per verb:
@@ -85,14 +85,23 @@ SIGN_NOISE = 0.12            # lab/world2/world.py SIGN_NOISE: sd of a reading o
 # p(walk_to the jug) is 0.17-0.22 and p(walk_to the bread, or eat it) 0.11-0.44 (the no-effort limit is 0.18-0.20: the learned world models cannot tell the jug from the
 # bread, both are a walk to a thing, so what is left is the drive, not the default); k = 80 and 300 are within 0.02 at c = 1. Same formula in every learning arm; not
 # learned (no childhood is re-run). The table is in addendum 4.
+# w23 FORM (reply 23, record section 29; packet 14 option (i)): the easing is PER OPTION, by the relief that option itself promises, not by the body's drive:
+#       effort_i = - EFFORT_C * ln(1 + J_i / EFFORT_J0) / (1 + EFFORT_KR * R_i),   R_i = max(0, world_i + dest_i)
+# where world_i is the b_wm-scaled predicted drop of my drive from option i by MY OWN world model (the `world` term) and dest_i the destination's marginal relief (the
+# `dest` term). R is clamped with np.maximum(0, R) BEFORE it meets K_r: the world term can be negative (an act the model predicts raises a drive), and 1 + K_r R must
+# never fall to or below 0 (a division by zero or a flipped sign would turn a cost into a reward). No drive easing (K_e = 0, the w22 EFFORT_K removed). Same formula in
+# every learning arm, nothing per verb, no childhood re-run. C = 1, J0 = 33.443 J, K_r = 100 as the probe of w22/probe14/p.py set them on the real room menus.
+# STATED LIMITS (packet 14): A's hungry walk to the bread (carried weights give food almost no relief: p about 0.002) and a fresh learner's walk to the jug (no relief
+# signal: p about 0) are not reached; strict xfails in test_mvp1_effort.py carry the numbers.
 EFFORT_C = 1.0
-EFFORT_K = 60.0
+EFFORT_KR = 100.0
 EFFORT_J0 = 33.443          # J: the arm and shoulder raised LIFT_H_M (mindlink.STROKE_J); a test holds the two equal
 
 
-def effort_score(J, D):
-    """The score of an act of J joules above rest for a learner whose drive is D: the least-effort default (comment above). Elementwise on J."""
-    return -EFFORT_C * np.log1p(np.asarray(J, float) / EFFORT_J0) / (1.0 + EFFORT_K * float(D))
+def effort_score(J, R):
+    """The score of acts of J joules above rest whose own predicted relief is R (elementwise; R = world + dest of the option, clamped at 0 here): the least-effort default."""
+    R = np.maximum(0.0, np.asarray(R, float))
+    return -EFFORT_C * np.log1p(np.asarray(J, float) / EFFORT_J0) / (1.0 + EFFORT_KR * R)
 
 # THE DESTINATION'S OWN TERM (w22 dest, reply 22 Q1 (b)): B3U's mind.py (b_dest = 1, f1 marginal credit: lines 96-109, 423, 586) restored in the seam. A walk whose typed
 # place advertises what it holds (the walk option's goal_drink / goal_food, set by the engine from the store's own contents) has the destination's relief
@@ -249,7 +258,6 @@ class Learner:
         n = len(seen.menu.options)
         actor, world, dest = np.zeros(n), np.zeros(n), np.zeros(n)
         rows, menu, pos, need = self.encode(seen)
-        effort = effort_score([dict(o.features).get("effort_J", 0.0) for o in seen.menu.options], self.D.D(self.kind, need))
         for i, verb in self._un:
             actor[i] = self.uw.get(verb, 0.0)
         if rows:
@@ -261,6 +269,7 @@ class Learner:
                 if c["f1"]:
                     t = np.where(t != 0.0, np.maximum(0.0, t - c["b_dest"] * self._rh), 0.0)
                 dest[pos] = t
+        effort = effort_score([dict(o.features).get("effort_J", 0.0) for o in seen.menu.options], world + dest)     # R = the b_wm-scaled world term + dest
         return dict(actor=actor, world=world, dest=dest, effort=effort), pos, need
 
     def tau(self, need):
