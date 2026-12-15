@@ -65,8 +65,24 @@ Running the actual `mvp1_room` menu (`VoxelBackend.bind`) with the real `B3U` ch
 
 ---
 
-## 4. Clean Path to Launch (and Post-MVP-1 Note)
+## 4. Clean Path to Launch
 1. **Fix N30** so `walk_to(water/bread)` is genuinely selectable at high thirst/hunger on the real room menu (and check the `turns 41–46` crossing-turn fold stall).
 2. Re-run the **audited seed-10 smoke** (verifying A, B, C walk + drink + eat, quiet turns fold, zero door leaps, flat closure, and real 1-day timing + peak RSS).
 3. Finalize Addendum 3 (with updated N30 + run size if trimmed) and **launch MVP-1**.
-4. *(Post-MVP-1 heads-up for `M1` & `Mind v2`:)* Keep `references/mark_1_magic_v154_proposal.md` ready for `M1`, and please follow the two forward-only modularity rules in `docs/rust-port-and-refactor-notes.md` for new subsystems (standalone composed modules like `w.magic`/`w.mind` instead of new mixins on `World`, and keeping new functions under ~80–100 lines).
+
+---
+
+## 5. Four Engineering & Process Upgrades to Adopt ASAP (Starting Now & Into `M1` / `Mind v2`)
+
+Your conservation rigor and scientific discipline are working great — keep all of that. Four concrete workflow changes to adopt immediately so we stop burning days on avoidable traps:
+
+1. **Always run end-to-end real-scene behavioral sanity checks BEFORE micro-polishing physics:**
+   * `N30` passed its synthetic `33 J` in-reach unit test (`test_mvp1_effort.py`) while paralyzing `walk_to(water)` at `p < 1e-6` in the actual room, and days went into chasing sub-kelvin air offsets before verifying living behavior.
+   * **Action ASAP:** Every mind/affordance/physics lane must include a real-room behavioral check (e.g., printing live top-5 softmax probs & confirming bodies actually walk, drink, and eat in `mvp1_room`) *before* tuning constants or running multi-hour smokes. You can also use the new read-only 3D viewer (`lab/voxel_viewer/server.py`, port `8768`) to inspect the live room, thermal heatmap, and per-body menus visually in seconds.
+2. **Strict composition over mixins (and short, human-readable functions) on every new lane:**
+   * `World`/`BodyWorld` currently stacks 29 mixins across 88k lines with 63 functions ≥ 100 lines (`docs/rust-port-and-refactor-notes.md`), which increases hidden state coupling (e.g., unreported energy writers) and future Rust/C port debt.
+   * **Action ASAP:** Do **not** pause MVP-1 to refactor existing `src/voxel/`, **but** from `M1` and `Mind v2` onward: (a) attach every new subsystem as a standalone composed module/struct (`w.magic`, `w.mind`) with explicit typed inputs/outputs — **zero new mixins on `World`**; (b) keep new functions under `~80–100` lines with clear single-purpose helpers so the owner can easily read, edit, and later port them to Rust/C.
+3. **Stop patching the legacy 1-step `B3U` inn mind right after MVP-1 launches:**
+   * Much of `w18–w22`'s friction came from nursing a 1-step flat-menu mind across a multi-step 3D world (`walk_to -> drink`). Finish MVP-1 cleanly as the scientific baseline, then move straight to **2–3 step affordance chaining + Habits + Belief Graphs (`Mind v2`, see `docs/mind-v2-architecture.md` and `lab/mind_v2/`)** rather than adding more linear softmax workarounds to `B3U`.
+4. **Pair every new milestone with a small playable/visual vertical slice:**
+   * Keep a thin interactive/visual check alongside headless benchmarks (`lab/voxel_viewer/`, `lab/magic_field/`, `lab/mind_v2/`) as `M1–M5` (`references/mark_1_magic_v154_proposal.md`) and `Mind v2` land, so spatial scale, UX, and emergent failure modes are caught immediately rather than months later.

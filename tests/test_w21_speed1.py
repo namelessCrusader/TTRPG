@@ -83,8 +83,12 @@ def test_a_the_body_key_holds_every_name_the_projection_reads():
     wh, nl = slowbody.watch_horizon.__code__, slowbody.need_levels.__code__
     strs = lambda c: {k for k in c.co_consts if isinstance(k, str) and len(k) < 40}
     assert strs(wh) == {"heat", "stores", "sheet", "mass_kg", "last", "dt", "P_total_w", "p_total_w", "sweat_g",
-                        "latent_J", "breath_lat_J", "fit"}
-    assert set(wh.co_names) == {"DG", "FIT_WATCH", "TICK_S", "WATCH_LOOK_S", "WATCH_MARGIN", "WATCH_STEP_S", "copy",
+                        "latent_J", "breath_lat_J", "fit", "watch_rate", "water_g_s", "P_w"}
+    # w22 fix (open point 4): the projection reads the rate record both body laws write (`watch_rate`: water and burn per second) before `last`; the key holds
+    # `h.get("watch_rate")` (slowtwins._body_heat_horizon_key), so a new rate is a new key. (A name added with its reason, never removed.)
+    # w22 mind2 (N30 (c)): WATCH_FINE_S, the finer step the projection takes inside the step that first sees a crossing, is a CONSTANT of the law (like
+    # WATCH_STEP_S), not an input off the body: the key needs nothing new, the same stores and rates still decide the answer.
+    assert set(wh.co_names) == {"DG", "FIT_WATCH", "TICK_S", "WATCH_FINE_S", "WATCH_LOOK_S", "WATCH_MARGIN", "WATCH_STEP_S", "copy",
                                 "deepcopy", "fits", "float", "get", "int", "items", "max", "min", "need_levels", "next",
                                 "signals", "step", "values"}
     assert strs(nl) == {"asleep", "awake", "policy", "backend", "watch_levels", "heat", "stores", "sheet", "mass_kg", "pid"}

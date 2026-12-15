@@ -100,13 +100,11 @@ MATTER_PURE = frozenset((
 # again for the pneumatic law's `_warm_cells_win` (one of about four makes a tick). Audit mode checks the kept summary
 # against a fresh one on every ask (`_hot`), so a law that writes E under this name is caught.
 E_PURE = frozenset(("_law_o2",))
-# w21 speed1 (c): THE ENGINE LAWS THAT WRITE E AND DO NOT REPORT IT TO THE BRICKS (found by the audit: golden case `flee`,
-# MARK1_AUDIT_LAZY=1, `_hot_epoch` mismatch). The body-second law of a world with body heat (`BodyWorld._law_life` ->
-# `bh_second`) moves a few tenths of a joule between the air cells round a body (63 cells, +-0.3 J) with no `touch`, so the
-# bricks' E epoch does not move and a summary kept under the epochs would be one second stale. Such a law is treated as
-# a test's own law is (`_wrap`): nothing kept under the epochs lives through it. (The owner of bodyheat.py should have
-# the write report; the entry goes when it does. The occupancy box `refresh_occ_E` keeps is as old as the same write.)
-UNREPORTED_E = frozenset(("_law_life",))
+# THE ENGINE LAWS THAT WRITE E AND DO NOT REPORT IT TO THE BRICKS (w21 speed1 found `_law_life`, golden case `flee`,
+# MARK1_AUDIT_LAZY=1, `_hot_epoch` mismatch; w22 heat traced it: not the body-second law but `skinworld._book_heat`, the skin
+# face's heat leaving the cell beside it (63 cells, +-0.3 J), which wrote `E` with no `touch`; it reports now and the list is
+# empty). A law named here is treated as a test's own law is (`_wrap`): nothing kept under the epochs lives through it.
+UNREPORTED_E = frozenset()
 # A LAW THAT CAN PROVE IT HAS NOTHING TO DO: the method that says so (before it runs), and
 # whether the law is then not called at all (SKIP) or called as it is (the proof keeps the memo).
 PROOFS = {"_law_crack": "_lz_quiet_crack", "_law_boil": "_lz_quiet_boil",

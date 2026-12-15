@@ -53,22 +53,19 @@ def test_a_body_that_works_gets_tired_and_a_still_one_does_not_and_the_books_are
     assert abs(float(h.get("exert_Ms", 0.0))) < 1e-6                  # settled at rest: x = max(met - 1, 0) = 0
     E0 = w.total_energy()
     h["exert_Ms"] = 0.0
-    w.bh_exert(h, 576.0, mindlink.FLEE_MET - 1.0)                    # 576 s of running
+    w.bh_exert(h, 600.0, 7.5)                                        # 10 minutes of hard work (8.5 MET, 7.5 above rest: 160 W of cycling)
     rest, safety = mindlink.body_feels(p, w.tick)
-    assert abs(rest - mindlink.INN_FLEE_REST) < 0.02 * mindlink.INN_FLEE_REST and safety == 0.0     # +0.02 (less the 576 s of leak, 1 percent)
+    assert 0.4 < rest < 0.5 and safety == 0.0                        # w22 N30: the felt scale of the perceived-exertion data (was +0.02 for 576 s of running on the inn's scale)
     assert w.total_energy() == E0                                    # a reading of power the law already books: it writes no joule
     h["exert_Ms"] = 0.0
 
 
 # ------------------------------------------------------------------ the mapping to the inn's scale
-def test_the_mapping_constants_are_the_inns_and_fixed_before_any_room_outcome():
-    from src.voxel import energetics as EN
-    assert mindlink.INN_FLEE_REST == 0.02 and mindlink.INN_FLEE_S == 576.0                     # lab/world2 EXERT["flee to"] x DUR["flee to"] turns of 288 s
-    assert abs(mindlink.REST_PER_METS * (mindlink.FLEE_MET - 1.0) * mindlink.INN_FLEE_S - 0.02) < 1e-15
-    assert abs(mindlink.FLEE_MET - EN.met_of_speed(EN.RUN_MPS * (1 + 1e-9))) < 1e-12 and 8.5 < mindlink.FLEE_MET < 8.6
-    # sustained running saturates at 1 after tau, as 50 flights do in the inn
-    from src.voxel.bodyheat import EXERT_TAU_S
-    assert abs(mindlink.REST_PER_METS * (mindlink.FLEE_MET - 1.0) * EXERT_TAU_S - 50 * 0.02) < 0.01 * 1.0
+def test_the_mapping_constants_are_fixed_before_any_room_outcome():
+    # w22 N30 (declared wiring change): rest is no longer the inn's flight scale (INN_FLEE_REST, FLEE_MET are gone); the felt scale is tested in
+    # lab/mindL/test_mvp1_effort.py (it fits the two perceived-exertion points of the library card).
+    assert not hasattr(mindlink, "INN_FLEE_REST") and not hasattr(mindlink, "FLEE_MET")
+    assert 1.3e-4 < mindlink.REST_PER_METS < 1.5e-4
     assert mindlink.HARM_KNOTS == ((0.0, 0.0), (BODY["faint_burn"], 0.6), (BODY["death_burn"], 1.0))
 
 

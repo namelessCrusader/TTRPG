@@ -195,10 +195,14 @@ def test_the_fold_air_agrees_with_the_ticks():
         m = (w.mat != AIR)
         m[tuple(np.asarray(w.persons[0]["heat"]["cells"]).T)] = False
         return float(w.E[m].astype(np.float64).sum())
-    # reply 20 Q2: gated on the total energy change and the wall heat each within 1 percent of the heat flow; the air offset is reported
-    # (up to about 0.3 K steady is accepted), the 0.05 K target is not gated
+    # w22 fix, item 3 (reply 21 Q1, recorded as section 27): the gate is the air within 0.3 K, the shed within 1 percent of the heat flow and the world total
+    # to a joule. The ROOM and WALL heat is REPORTED, not gated at the old 1 percent of the flow: after the w22 heat lane the slow net's air-to-wall law is
+    # right (a surface cell is a skin node and a core node; the air along a wall is its own node), and what is left of the walls' heat is the COMPACT body law's
+    # (it exposes the whole skin to the air where the lattice conducts the lying side into the bed and floor: the 5 to 8 percent the reviewer accepted to launch
+    # with, the old net's over-transfer used to cancel it here). It is held to that accepted ceiling, 8 percent of the walls' own change, so a regression past
+    # it still fails; here it is 1.2 percent (-54.7 J of 4,392 J).
     facts = [H.Fact("shed_J", lambda w: float(w.shed), "change", 0.0, 0.01 * heat_flow),
-             H.Fact("solids_J", solids_J, "change", 0.0, 0.01 * heat_flow),
+             H.Fact("solids_J", solids_J, "change", 0.08, 0.0),
              H.Fact("world_total_J", lambda w: float(w.total_energy()) + float(w.airsink.latent_J), "change", 0.0, 1.0),
              H.Fact("air_rise_K", lambda w: w.airsink.mean_temp(), "change", 0.0, 0.3)]
     # The room's total E (cells only) change is REPORTED here: fold 3,081 J against ticks 3,193 J (settled 400 s), 4 percent of the heat flow, the

@@ -356,14 +356,38 @@ class MotionMixin(PathingMixin, FlatRoutesMixin, ReflexMixin, BodyContactMixin):
         vx, vy = ax_ - tx, ay_ - ty
         sx, sy = (1 if vx >= 0 else -1, 0) if abs(vx) >= abs(vy) else (0, 1 if vy >= 0 else -1)
         # A THING (a store: `around`) is not a man to walk up to: its arm's length can be had from any
-        # side of it, and one side may be a wall, so every side is a candidate, and the nearest wins
-        sides = ((1, 0), (-1, 0), (0, 1), (0, -1)) if sk.get("around") else ((sx, sy),)
+        # side of it, and one side may be a wall, so every cell of the annulus is a candidate, and the nearest wins
+        # A SPOT IT COULD NOT GET TO (`_baulked`, 400 ticks) IS NOT A CANDIDATE: the next nearest is. `_places` used to drop the whole row when the one spot this chose
+        # was baulked, so a body whose nearest spot another stood on (the drinker at the jug) lost its walk to the store for 400 ticks, tried the same spot again after, and
+        # never drank (w22 dest, A: six turns at thirst 0.81 with the jug 5 m away).
+        baulked, now = p.get("_baulked") or {}, getattr(self, "tick", 0)
+
+        def free(x, y):
+            return now - baulked.get((x, y), -10 ** 9) >= WILL["baulk_for"]
         best = None
+        if sk.get("around"):
+            # w22 dest (item 2): A THING'S ARM'S LENGTH IS A DISC, NOT FOUR LINES. The four axis lines were the strike's "in line" rule (a swing comes round in the plane
+            # of an axis); a store is reached by the distance between the surfaces (`_in_reach`), which any cell of the annulus has: the box gap of a cell at centre
+            # distance r is at most r less the half-width, so every cell with lo <= r <= hi reaches it. A store that one side only opens onto (the jug at the end of its
+            # alcove) had three candidate cells in a line, and one body standing there (a drinker with a body three cells across) took all three from the others: the
+            # body at the back of the queue had NO walk to the water at all, however thirsty. Now it has every cell of the annulus that is free.
+            r0, r1 = int(np.ceil(lo - 1e-6)), int(np.floor(hi + 1e-6))
+            for x in range(max(0, tx - r1), min(nx, tx + r1 + 1)):
+                for y in range(max(0, ty - r1), min(ny, ty + r1 + 1)):
+                    r = float(np.hypot(x - tx, y - ty))
+                    if r < r0 - 1e-6 or r > r1 + 1e-6 or not fit[x, y] or not p["known"][x, y] \
+                            or max(abs(x - ax_), abs(y - ay_)) < 1.0 or not free(x, y):
+                        continue
+                    d = (float(np.hypot(x - ax_, y - ay_)), x, y)
+                    if best is None or d < best:
+                        best = d
+            return None if best is None else (best[1], best[2])
+        sides = ((sx, sy),)
         for k in range(int(np.ceil(lo - 1e-6)), int(np.floor(hi + 1e-6)) + 1):
             for x, y in ((tx + sx * k, ty + sy * k) for sx, sy in sides):
                 if not (0 <= x < nx and 0 <= y < ny) or not fit[x, y] \
                         or not p["known"][x, y] \
-                        or max(abs(x - ax_), abs(y - ay_)) < 1.0:
+                        or max(abs(x - ax_), abs(y - ay_)) < 1.0 or not free(x, y):
                     continue
                 d = (float(np.hypot(x - ax_, y - ay_)), x, y)
                 if best is None or d < best:

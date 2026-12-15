@@ -97,6 +97,8 @@ from src.mind.record import Recorder
 from . import aidlaw, digestion as DG, energetics as EN
 from .physiology import soreness
 from .beliefs import HARM, view, _percept
+from .bodyheat import EXERT_TAU_S
+from . import exertion as _EX
 from .events import _rid
 from .materials import BODY, CHEST0, FLESH, TICK_S
 from .policy import LIMBS, LINES, ORIENTING, WILL, TablePolicy, sheet
@@ -189,14 +191,33 @@ BODY_SIGNALS = ("hunger", "thirst")
 #   short of death (hp <= -2) -> the engine's death_burn 0.45. So the map is the piecewise line through (0, 0), (faint_burn, 0.6), (death_burn, 1.0),
 #   UNCHANGED from w18. (A 130 J kick felt: 0.052 -> safety 0.16, as the inn's one hp of a blow is 0.1.) The inn's FEAR (0.15 a blow, x0.98 a turn) has
 #   no voxel body number and is not modelled.
-#   REST. The body's exertion is h["exert_Ms"] (bodyheat.py: the leaky integral of the MET above rest, tau 8 h (u)). The inn's fatigue is raised by
-#   EXERT per act; its largest per-turn rate is a flight ("flee to": 0.02 for DUR 2 turns of 288 s, lab/world2: 86400 s / 300 turns). The scale is
-#   the one that makes the same exertion raise the same drive: 576 s of running (the engine's own MET at its running threshold, EN.met_of_speed
-#   just above RUN_MPS, 8.5 MET, 7.5 above rest) -> +0.02. Sustained running then saturates at 1.0 after tau (50 flights, as in the inn).
-#   The inn's passive drift (RATE["rest"] 0.002 a turn awake) and its rest acts (sit, sleep) have no voxel counterpart here: a still body reads 0.
-INN_FLEE_REST, INN_FLEE_S = 0.02, 2 * 86400.0 / 300.0
-FLEE_MET = EN.met_of_speed(EN.RUN_MPS * (1.0 + 1e-9))
-REST_PER_METS = INN_FLEE_REST / ((FLEE_MET - 1.0) * INN_FLEE_S)
+#   REST (REPLACED in w22, N30, reply 20 Q1, PASS_RULE_MVP1_addendum3_2026-12-13.txt). The body's exertion is h["exert_Ms"] (bodyheat.py: the leaky integral
+#   of the MET above rest, tau 15 min (u)). The w18 scale (the inn's flight, 0.02 for 576 s of running, 4.6e-6 per MET-second) made a kick move rest by
+#   5e-5, invisible under the softmax. The scale is now FELT EFFORT AT A REAL SCALE, from human perceived-exertion data (library card 2026-12-11-mark1-drink-
+#   meal-onset S5.1: constant-power cycling, 11 untrained students, peak power 313 W; Zinoubi 2018): the rating (6-20 scale) at minute 10 is 12.2 at 160 W and
+#   16.5 at 240 W, and people stop near the ceiling (19-20). Rest is the rating's share of the scale, (RPE - 6) / 14: 0.443 at 160 W, 0.750 at 240 W.
+#   The body's own number for the same two efforts: the mechanical power over the engine's muscle efficiency (energetics.ETA 0.22) over 1 MET of a 70 kg
+#   body (1.22 W/kg, (u): the students' mass), so 160 W is 8.5 MET (7.5 above rest) and 240 W is 12.8 MET (11.8 above rest); 10 minutes of each gives
+#   X = x tau (1 - e^(-600/tau)) MET-seconds of exertion. REST_PER_METS is the one number through the origin that fits the two points (least squares):
+#   about 1.4e-4 per MET-second, 31 times the w18 scale, and it reads 0.47 at 160 W and 0.73 at 240 W (the data: 0.44 and 0.75). Steady states follow
+#   from the same line: a steady walk reads about 0.3, a steady 8.5 MET about 0.9, and the ceiling 1.0 is the forced stop. The (u) of this scale is the
+#   choice of one cycling study and of 70 kg; it is written here BEFORE any run and never tuned on room results. The inn's passive drift and its rest acts
+#   (sit, sleep) have no voxel counterpart: a still body reads 0 and its exertion leaks away with tau.
+RPE_LO, RPE_HI = 6.0, 20.0
+RPE_AT_MIN10 = ((160.0, 12.2), (240.0, 16.5))        # (mechanical watts, rating at minute 10): Zinoubi 2018
+_REF_KG = 70.0                                       # (u) the students' mass
+_RPE_X = [((w / EN.ETA) / (EN.MET_W_PER_KG * _REF_KG) - 1.0) * EXERT_TAU_S * (1.0 - math.exp(-600.0 / EXERT_TAU_S)) for w, _r in RPE_AT_MIN10]
+_RPE_R = [(r - RPE_LO) / (RPE_HI - RPE_LO) for _w, r in RPE_AT_MIN10]
+REST_PER_METS = sum(x * r for x, r in zip(_RPE_X, _RPE_R)) / sum(x * x for x in _RPE_X)
+# THE INNATE LEAST-EFFORT DEFAULT (w22, N30 (b), reply 20 Q1): every option carries the engine's own estimate of the metabolic joules the act would cost
+# above rest (Option.features "effort_J"; `_effort_J` below, from energetics: the gait of a route at the speed the will layer walks or runs it, and the
+# mechanical work of the act's stroke over the muscle efficiency), and a learner FEELS that cost before it has learned anything: a score
+# (lab/mindL/seam_adapter.effort_score, FORM 2 of addendum 4: concave in the joules in units of STROKE_J, attenuated by the drive) less for it. Waiting and any act
+# with no stroke cost 0 J above rest, so stillness is free. It is
+# general (the same formula for every option, never a verb's name), innate and carried over (it is not a learned weight, so no childhood is re-run), and
+# the same in every arm that reads effort (the rules arm does not read features).
+LIFT_H_M = 0.5            # (u) a thing taken is raised about half a metre
+STROKE_J = _EX.M_ARM_EFF_KG * EN.GRAV * LIFT_H_M / EN.ETA      # the engine's elemental stroke, 33.443 J: the unit of the learner's felt effort (seam_adapter.EFFORT_J0)
 HARM_KNOTS = ((0.0, 0.0), (BODY["faint_burn"], 0.6), (BODY["death_burn"], 1.0))
 
 
@@ -597,9 +618,11 @@ class VoxelBackend:
         w, p = self.w, self.person(who)
         opts, pay = [], {}
 
-        def add(verb, roles, payload, duration=None):
+        def add(verb, roles, payload, duration=None, held=()):
             o = self.cat.option(NAME, verb, roles, duration=duration)
             if o.key not in pay:
+                e = self._effort_J(p, verb, payload, o.duration)
+                o = self.cat.option(NAME, verb, roles, duration=duration, features=(("effort_J", round(e, 3)),) + tuple(held))
                 opts.append(o)
                 pay[o.key] = payload
 
@@ -653,8 +676,10 @@ class VoxelBackend:
             for sid, r in sorted(walks.items()):
                 st = w.stores[sid]
                 ticks = max(1, int(math.ceil(len(r["route"]) * vox_m / (WILL["walk_mps"] * TICK_S))))
+                # WHAT THE PLACE HOLDS, as the inn's room offers it (lab/world2 `_goal`: goal food / goal drink): by the store's own contents, never its name
+                held = ((("goal_drink" if st["kind"] == "water" else "goal_food"), 1.0),) if w.store_has(st) else ()
                 add("walk_to", {"place": Ref("place", f"s{sid}", st["name"])},
-                    {"goal": tuple(int(c) for c in r["goal"]), "danger": 0.0, "store": sid}, duration=ticks)
+                    {"goal": tuple(int(c) for c in r["goal"]), "danger": 0.0, "store": sid}, duration=ticks, held=held)
             if w.mech_menu and w.__dict__.get("mechs"):
                 self._door_options(p, cells, add)
             if w.aid_menu:
@@ -678,7 +703,8 @@ class VoxelBackend:
                     tid = f"e{e}" if e else f"c{cell[0]},{cell[1]},{cell[2]}"
                     sharp, heavy = self._thing(at)
                     add("take", {"target": Ref("thing", tid, r["key"][len("take hold of "):])},
-                        {"cell": cell, "eid": e, "weapon": sharp or heavy})
+                        {"cell": cell, "eid": e, "weapon": sharp or heavy,
+                         "grams": float(w.smass[tuple(np.asarray(at).T)].sum(dtype=np.float64))})
             for h in holds:
                 add("drop", {"target": h[0]}, {})
             # what it strikes with: a sharp thing before a heavy one
@@ -704,6 +730,43 @@ class VoxelBackend:
         add("wait", {}, {}, duration=WAIT_GRAIN_TICKS if self._quiet_room(p) else None)
         self._bound[who] = (w.tick, tuple(opts), pay)
         return tuple(opts)
+
+    def _effort_J(self, p, verb, payload, duration):
+        """The engine's own estimate of the metabolic joules, above rest, that an option's act would cost this body (the innate least-effort default,
+        see LIFT_H_M's comment). General over the catalog's own program for the verb on this backend, step by step, never by the verb's name:
+          a step that walks to a goal (`until: arrived`): the route's seconds (the option's duration less the verb's own, or the whole of a walk) at the
+            speed the will layer walks, or runs when the step flees: (MET(v) - 1) x 1.22 W/kg x mass x seconds (energetics.met_of_speed);
+          a step that swings (`tag: swing`) or kicks (`tag: kick`): the mechanical joules of the person's own blow (exertion.strike) over the muscle
+            efficiency; a step that takes a thing (`match: cell`): lifting its mass LIFT_H_M, over the efficiency;
+          every step of the hands or the mouth moves the arm, exertion.M_ARM_EFF_KG (the arm and shoulder that move with a thing) raised LIFT_H_M, over the
+            efficiency (33 J: a key, a press, a mouthful), so a mouthful costs a little and a wait, which has no limb step, costs nothing.
+        A strike with an approach pays the walk to its target as well."""
+        prog = self.cat.program(verb, NAME)
+        if not isinstance(prog, list):
+            return 0.0
+        h = p.get("heat")
+        mass = float(h["sheet"]["mass_kg"]) if h else 70.0
+        own = self.cat.verbs[verb].duration(NAME)
+        own = own if isinstance(own, int) else 0
+        total = 0.0
+        walked = False
+        for step in prog:
+            m = step.get("match")
+            tag = m.get("tag") if isinstance(m, dict) else None
+            if step.get("until") == "arrived":
+                v = WILL["run_mps"] if step.get("flee") else WILL["walk_mps"]
+                total += (EN.met_of_speed(v) - 1.0) * EN.MET_W_PER_KG * mass * max(duration - own, 0) * TICK_S
+                walked = True
+            elif step.get("limb") in ("hands", "mouth"):
+                total += STROKE_J
+            if tag in ("swing", "kick"):
+                kind = "kick" if tag == "kick" else "punch"
+                total += _EX.strike(p, kind)["E_J"] / EN.ETA
+            if m == "cell":
+                total += payload.get("grams", 0.0) / 1000.0 * EN.GRAV * LIFT_H_M / EN.ETA
+        if payload.get("approach") and not walked:
+            total += (EN.met_of_speed(WILL["walk_mps"]) - 1.0) * EN.MET_W_PER_KG * mass * max(duration - own, 0) * TICK_S
+        return float(total)
 
     def _door_options(self, p, cells, add):
         """An option for each mechanism the body can work: those in reach, by

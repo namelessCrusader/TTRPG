@@ -511,7 +511,7 @@ def advance(heat, nodes, geom, env, dt, met=1.0, hour=12.0, sub=SUB_S, act_zone_
     out = {"vapour_g": 0.0, "latent_J": 0.0, "sensible_J": 0.0, "rad_J": 0.0, "heat_J": 0.0, "o2_l": 0.0,
            "co2_l": 0.0, "drip_g": 0.0, "zone_W": {z: 0.0 for z in ZONES}, "events": [],
            "stores_J": 0.0, "metabolic_J": 0.0, "breath_water_g": 0.0, "sweat_g": 0.0,
-           "tef_J": 0.0, "unmet_J": 0.0}
+           "diffuse_g": 0.0, "tef_J": 0.0, "unmet_J": 0.0}
     t_done = 0.0
     stores_J0 = DG.stores_J(st)
     while t_done < dt - 1e-9:
@@ -706,6 +706,7 @@ def _substep(heat, nodes, geom, env, dt, met, hour, zp, sheet, mass, prm, st, ou
     # body water: sweat made (it is on the skin now), the skin's own diffusion, breath
     st["water_ml"] -= sweat_tot + diffuse_tot + ins_g
     out["sweat_g"] += sweat_tot
+    out["diffuse_g"] += diffuse_tot
     out["breath_water_g"] += ins_g
     out["vapour_g"] += evap_tot + diffuse_tot + ins_g
     out["latent_J"] += lat_J + br["lat_w"] * dt

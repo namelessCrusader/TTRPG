@@ -1,4 +1,4 @@
-"""MVP-1 runner (PASS_RULE_MVP1.txt + addendum 1 + addendum 2, 2026-12-10): the one-room voxel transfer test, three arms, resumable by seed and day.
+"""MVP-1 runner (PASS_RULE_MVP1.txt + addendum 1 + addendum 2 + addendum 3 + addendum 4, 2026-12-13): the one-room voxel transfer test, three arms, resumable by seed and day.
 
     # pure lab code (lab/.venv/bin/python): the inn blobs of a seed that B3U did not run (the three persons the carried arm takes)
     PYTHONHASHSEED=0 PYTHONPATH=. MEM_CAP=1500M flock lab/lab.lock nice -n 19 /home/nisargparikh/.cache/mark1-build/cap.sh lab/.venv/bin/python lab/mindL/mvp1_run.py blobs 10 17 18
@@ -51,7 +51,7 @@ SCR = Path("/home/nisargparikh/.cache/mark1-build/mvp1")
 RES = ROOT / "lab" / "results" / "mindL6" / "MVP1"
 B3U_CH = Path("/home/nisargparikh/.cache/mark1-build/mindL6/B3U/childhoods")
 CAP_SH = "/home/nisargparikh/.cache/mark1-build/cap.sh"
-RULE = "PASS_RULE_MVP1 + addendum 1 (2026-12-06) + addendum 2 (2026-12-10)"
+RULE = "PASS_RULE_MVP1 + addendum 1 (2026-12-06) + addendum 2 (2026-12-10) + addendum 3 (PASS_RULE_MVP1_addendum3_2026-12-13.txt) + addendum 4 (PASS_RULE_MVP1_addendum4_2026-12-13.txt: the effort form of section 2 superseded)"
 SEEDS = tuple(range(11, 21))
 SMOKE_SEED = 10
 ARMS = ("carried", "fresh", "rules")

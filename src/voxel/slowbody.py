@@ -48,6 +48,7 @@ CORE_BAND = (30.0, 40.0)             # C: the compact model's good range for a j
 # body law last measured it losing) says one of them is about to cross, less WATCH_MARGIN; the tick laws then play it.
 FIT_WATCH = 0.75                     # a share of consciousness the stores leave: the faint line is about 0.57
 WATCH_STEP_S = 60.0                  # the projection's step
+WATCH_FINE_S = 1.0                   # the finer step the projection takes INSIDE the step in which it first sees a crossing (w22, N30 (c)): see watch_horizon
 WATCH_LOOK_S = 6 * 3600.0            # how far ahead it looks
 WATCH_MARGIN = 0.8                   # the fold stops at this share of the projected time to a crossing
 O2_L_MIN_DEFAULT = 0.25              # L/min for a sleeper, when the body law has not measured it yet
@@ -141,15 +142,24 @@ def need_levels(w, p):
 def watch_horizon(w, p):
     """[(ticks, tag)]: when the stores' own signals would cross a watchpoint (a need the mind reads, the faint
     line of a fit), by a projection on a copy of the stores. The projection uses the water the body law last
-    lost, with the evaporated water counted again (latent heat of the evaporation and of the breath), so it
-    loses a little more than the body does and the fold stops early, never late."""
+    took (`h["watch_rate"]`, written by the ticks and by the skip), so its thirst rate is the body's own and the
+    fold stops early (WATCH_MARGIN of the way), never late."""
     h = p["heat"]
-    st = copy.deepcopy(h["stores"])
+    st0 = copy.deepcopy(h["stores"])
+    st = copy.deepcopy(st0)
     mass = h["sheet"]["mass_kg"]
     last = h.get("last") or {}
     dt0 = float(last.get("dt") or 1.0)
-    P = float(last.get("P_total_w", h.get("p_total_w", 100.0)))
-    loss_s = (last.get("sweat_g", 0.0) + (last.get("latent_J", 0.0) + last.get("breath_lat_J", 0.0)) / 2430.0) / dt0
+    # WHAT THE BODY LAW TOOK AND BURNED, per second, as the law itself booked it: the water through sweat, the skin's diffusion and the breath, and the demand it
+    # asked of the stores (both the ticks and the skip write `h["watch_rate"]`). The old estimate read `last`, which only the ticks write: after a fold (the skip
+    # leaves it alone) it was the rate of the last ticked second, so the projection's thirst and hunger ran at that second's burn (a walk's 150 W for a rest's
+    # 100 W) and water, and a forecast could be slow or fast by a factor. A body that has not been stepped has no record: then the old estimate.
+    rate = h.get("watch_rate")
+    if rate is not None:
+        P, loss_s = float(rate["P_w"]), float(rate["water_g_s"])
+    else:
+        P = float(last.get("P_total_w", h.get("p_total_w", 100.0)))
+        loss_s = (last.get("sweat_g", 0.0) + (last.get("latent_J", 0.0) + last.get("breath_lat_J", 0.0)) / 2430.0) / dt0
     levels = need_levels(w, p)
     t = 0.0
     while t < WATCH_LOOK_S:
@@ -160,6 +170,26 @@ def watch_horizon(w, p):
         if tag is None and min(DG.fits(st).values()) < FIT_WATCH:
             tag = "fit"
         if tag is not None:
+            # THE TAIL OF A CROSSING (w22, N30 (c)). A crossing the 60 s step first sees lies somewhere in (t - 60 s, t]; the fold stopped 60 s short of t, and when t
+            # was the FIRST step that was 1 tick: the tick laws then played up to 60 s (2,400 ticks, 20-100 s of wall) of a wait to the real crossing, every
+            # time a need neared its felt level (a learner that only waits lost the fold for 482-12,000 ticks around each). So the same projection is taken again from
+            # the start of that step in WATCH_FINE_S steps (the same law, a copy of the stores replayed to the step's start), and the fold stops WATCH_MARGIN of the
+            # way to the last FINE step before the crossing. The projection's own error is unchanged (it is the same law at a finer step); only the quantisation
+            # of 60 s is gone, so the stop is nearer the crossing and the fold runs on to it in a few short jumps instead of ticking it.
+            tb, u = t - WATCH_STEP_S, 0.0
+            fine = copy.deepcopy(st0)
+            while u < tb - 1e-9:
+                DG.step(fine, WATCH_STEP_S, P, mass_kg=mass, water_loss_ml=loss_s * WATCH_STEP_S)
+                u += WATCH_STEP_S
+            while u < t - 1e-9:
+                DG.step(fine, WATCH_FINE_S, P, mass_kg=mass, water_loss_ml=loss_s * WATCH_FINE_S)
+                u += WATCH_FINE_S
+                sg = DG.signals(fine, mass)
+                tg = next((f"need:{n}" for n, lv in levels.items() if sg[n] >= lv), None)
+                if tg is None and min(DG.fits(fine).values()) < FIT_WATCH:
+                    tg = "fit"
+                if tg is not None:
+                    return [(max(1, int(WATCH_MARGIN * (u - WATCH_FINE_S) / TICK_S)), tg)]
             return [(max(1, int(WATCH_MARGIN * (t - WATCH_STEP_S) / TICK_S)), tag)]
     return []
 

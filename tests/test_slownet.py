@@ -120,14 +120,18 @@ def test_write_back_adds_c_dT_to_every_node_exactly_in_energy():
     e_before = w.E[res.box].astype(np.float64).copy()
     stats = N.write_back(w, res, res.T0 + dT, snap=False)
     de = w.E[res.box].astype(np.float64) - e_before
-    per_node = np.bincount(res.node_of.ravel(), de.ravel(), res.spec.n)
+    # a surface cell is two nodes of the net (its skin and its core, w22 heat): what it takes is Cb dT[core] + Cs dT[skin]
+    sk = np.where(res.skin_of >= 0, res.skin_of, 0)
+    cell_want = res.cell_Cb * dT[res.node_of] + np.where(res.skin_of >= 0, res.cell_Cs * dT[sk], 0.0)
     want = res.Cn * dT
-    assert float(np.abs(per_node - want).max()) < 1e-3 * (1.0 + float(np.abs(want).max()) * 1e-4)
+    assert float(np.abs(de - cell_want).max()) < 5e-3
+    assert abs(float(de.sum()) - float(want.sum())) < 0.05
     assert abs(stats["expected"] - float(want.sum())) < 1e-6 * (1 + abs(float(want.sum())))
     assert abs(stats["actual"] - stats["expected"]) < 0.05              # float32 cells
     assert abs(stats["rounding"]) < 0.05
-    # the sub-node shape survives: two cells of one node keep their difference
-    assert float(np.abs(de - (res.cell_C * dT[res.node_of])).max()) < 5e-3
+    # the sub-node shape survives: two cells of one node keep their difference (the core of every cell, here)
+    core = de - np.where(res.skin_of >= 0, res.cell_Cs * dT[sk], 0.0)
+    assert float(np.abs(core - res.cell_Cb * dT[res.node_of]).max()) < 5e-3
 
 
 def test_snapping_books_the_residue_into_shed_and_leaves_warming_cells_alone():

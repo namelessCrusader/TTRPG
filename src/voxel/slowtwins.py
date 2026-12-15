@@ -736,7 +736,7 @@ def _body_heat_horizon_key(w, p, ctx):
     return pickle.dumps((h["stores"], h["sheet"]["mass_kg"],
                          float(last.get("dt") or 1.0),
                          float(last.get("P_total_w", h.get("p_total_w", 100.0))),
-                         last.get("sweat_g", 0.0), last.get("latent_J", 0.0), last.get("breath_lat_J", 0.0),
+                         last.get("sweat_g", 0.0), last.get("latent_J", 0.0), last.get("breath_lat_J", 0.0), h.get("watch_rate"),
                          sorted(lv.items())), 4)
 
 

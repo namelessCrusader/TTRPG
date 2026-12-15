@@ -12,8 +12,8 @@ This module imports `src.mind` (never the other way). `Household` is a `src.mind
                               added as drives2 F does. No body numbers (a backend that gives none): a word of SelfState.feels ("hungry", "thirsty") sets
                               that need to the catalog threshold 0.6, else 0. This is the coarse fallback, said so in `coarse`.
   the pick                    softmax((actor + b_wm x predicted drop of the drive) / tau) over the mapped options; the draw is seeded from (seed, who,
-                              request id), so it does not depend on the requests before it. The terms of habit, valence, partner, episodic, curiosity and
-                              the destination are NOT in this slice (they read per-room and per-person state the link does not give yet). Learning is
+                              request id), so it does not depend on the requests before it. The terms of habit, valence, partner, episodic and curiosity
+                              are NOT in this slice (the destination's IS, since w22 dest) (they read per-room and per-person state the link does not give yet). Learning is
                               off: the matrices change only by `load` of a carried blob.
 
 LEARNING (MVP-1 slice 5, PASS_RULE_MVP1_addendum2_2026-12-10.txt section 7): `Household(learn=True, clock=...)` closes each body's step at its NEXT
@@ -63,6 +63,53 @@ TURN_S = 86400.0 / 300.0     # the inn's turn (lab/world2: 300 turns a day): the
 TICK_S = 0.025               # the voxel engine's tick (src/voxel/materials.TICK_S)
 WATCH_WINDOW_TURNS = 40      # mind.py _watch: a watched act counts only if the last reading of the other is at most 40 turns old
 SIGN_NOISE = 0.12            # lab/world2/world.py SIGN_NOISE: sd of a reading of another's signs (acuity 1, expressiveness 1)
+# THE INNATE LEAST-EFFORT DEFAULT, FORM 2 (w22 mind2, reply 21 STOP-SHIP, PASS_RULE_MVP1_addendum4_2026-12-13.txt; supersedes the linear 10-per-kJ form of
+# addendum 3 section 2, which cost a 187 J walk to the jug -1.87 against a drive advantage of +0.04: p(walk) 1e-4). The term `effort` of `terms` is
+#       effort(option) = - EFFORT_C * ln(1 + J / EFFORT_J0) / (1 + EFFORT_K * D)
+# with J the option's own Option.features["effort_J"] (the engine's estimate of the act's metabolic joules above rest, src/voxel/mindlink._effort_J; waiting and
+# every act with no estimate: J = 0, so 0) and D the learner's own drive at the moment of the pick, self.D.D(kind, need) (0 sated, 0.24-0.45 at thirst or hunger
+# 0.8, 0.44-0.74 at 1.0). Two general factors, neither per verb:
+#   CONCAVE (Weber-Fechner: the felt size of an effort grows with the log of its size, so the second hundred joules of a walk are felt less than the first): the unit
+#   EFFORT_J0 is the engine's own elemental stroke, the arm and shoulder raised half a metre, 33.443 J (mindlink.STROKE_J, which is what a mouthful, a key or a shout
+#   costs): J0 is not a free number (a test holds it equal to the engine's). A mouthful is ln 2 = 0.69 unit, a 187 J walk 1.9, a blow 2.7, a kick 3.6.
+#   ATTENUATED BY THE DRIVE (incentive motivation: effort is weighed against what the body wants, and a body in need discounts the cost of the way to its
+#   relief; Niv et al. 2007 on tonic motivation and the cost of vigor): a sated body (D = 0) feels the whole cost; the cost is a fortieth of that at D = 0.24.
+# w22 DEST (reply 22 Q1 (b)): with the destination's own term restored (GOAL_SERVES below) K is 60, not 160: K = 0 cannot be used (a 187 J walk is -1.9 against a dest
+# gain of +0.19: no walk at any need), and the smallest K that keeps a FRESH learner (dest 0: its world model is empty) exploring the walk to the jug above the gate's 0.05
+# with a margin is 60 (0.092-0.138 at thirst 0.8; 40 gives 0.063, 30 gives 0.038). C = 1 and J0 are kept. Table: w22/dest/report.md.
+# (The next paragraph is the w22 mind2 derivation of C and K at the time, before the dest term; its numbers are for K = 160 and no dest.)
+# TWO FREE NUMBERS, (u), set on the table of the REAL room menus (w22/mind2/probe_e.py: the three bodies' own B3U blobs, VoxelBackend.bind's menus with the walks to
+# the jug and the bread at 66-356 J), never on a judged run. The learned scores are +-0.04 against a tau of 0.11, so a sated learner is near uniform over its menu
+# and only a cost of a unit or so can make waiting win: EFFORT_C = 1.0 makes a sated body wait 0.995 of its picks (c = 0.4 left it a 0.08 shout a turn, and a shout is a
+# 1,000-tick fine episode; c = 1.5 starts to cost the thirsty walk). EFFORT_K = 160 makes the cost a fortieth at thirst or hunger 0.8, where every carried body's
+# p(walk_to the jug) is 0.17-0.22 and p(walk_to the bread, or eat it) 0.11-0.44 (the no-effort limit is 0.18-0.20: the learned world models cannot tell the jug from the
+# bread, both are a walk to a thing, so what is left is the drive, not the default); k = 80 and 300 are within 0.02 at c = 1. Same formula in every learning arm; not
+# learned (no childhood is re-run). The table is in addendum 4.
+EFFORT_C = 1.0
+EFFORT_K = 60.0
+EFFORT_J0 = 33.443          # J: the arm and shoulder raised LIFT_H_M (mindlink.STROKE_J); a test holds the two equal
+
+
+def effort_score(J, D):
+    """The score of an act of J joules above rest for a learner whose drive is D: the least-effort default (comment above). Elementwise on J."""
+    return -EFFORT_C * np.log1p(np.asarray(J, float) / EFFORT_J0) / (1.0 + EFFORT_K * float(D))
+
+# THE DESTINATION'S OWN TERM (w22 dest, reply 22 Q1 (b)): B3U's mind.py (b_dest = 1, f1 marginal credit: lines 96-109, 423, 586) restored in the seam. A walk whose typed
+# place advertises what it holds (the walk option's goal_drink / goal_food, set by the engine from the store's own contents) has the destination's relief
+#       relief_at(dest) = max over the catalog's voxel verbs that SERVE the goal's drive (verbs.yaml `serves`) of the drop of MY drive predicted by MY OWN world model
+#                         for that act as the room would offer it (the row of an in-reach mouthful: its verb, target none, no feature, the needs now)
+#       dest(option)    = b_dest * max(0, gamma**dur * relief_at(dest) - b_dest * relief_here),  dur = the inn's walk (lab/world2 DUR["walk to"], 3 turns)
+# relief_here = the best drop my world model predicts from the options not moving me (the same D.drop through the same model). relief_at(dest) also fills the menu's last
+# column (mind.make_menu: menu.Z[i, -1]), which the carried actor and world model read. No verb is named here: the verbs come from the catalog's own `serves`. A fresh
+# learner's world model is empty (zero rows), so its relief is 0 and its dest term 0: nothing is faked for it. A goal column that names no drive of the body (foe,
+# loot, ...) has no relief. No memory of rooms (the inn's `_aff`, f3) is kept here: the room has no per-place memory in this slice.
+GOAL_SERVES = {"goal_drink": "thirst", "goal_food": "hunger"}     # the two goal columns that name a body drive (lab/world2 `_goal`: food, drink)
+
+
+def serving_verbs(drive):
+    """The lab verbs the catalog says serve `drive` on the voxel backend (never a name of mine)."""
+    from src.mind.core import catalog
+    return tuple(sorted(v.id.replace("_", " ") for v in catalog().verbs.values() if drive in v.serves and "voxel" in v.runs_on and v.id.replace("_", " ") in reader.VI))
 ADULT_AGE = 30.0             # the room's bodies are adults (the age the inn's adult learner watches at)
 
 
@@ -81,10 +128,12 @@ def lab_option(o):
     verb = o.verb.replace("_", " ")
     if verb not in reader.VI:
         return None, ()
-    t = o.role("target")
+    t = o.role("target") or o.role("place")      # the voxel backend names a walk's place role "place"; the inn's walk to a room is target "room"
     target = "none" if t is None else (t.name if t.kind == "person" and t.name in reader.TI else "room" if t.kind == "place" else "none")
     f, dropped = {}, []
     for k, x in o.features:
+        if k == "effort_J":                     # read by `Learner.terms` as the innate least-effort default, not a column of the reader
+            continue
         if k in reader.KI or (k == "goal" and isinstance(x, dict)):   # the reader reads goal as a mapping goal name -> weight
             f[k] = x
         else:
@@ -167,21 +216,52 @@ class Learner:
             rows.append(r)
             pos.append(i)
         menu = reader.encode(rows, need, extra=int(self.mind.use_dest)) if rows else None
+        self._rh, self._dest = 0.0, np.zeros(len(rows))
+        if menu is not None and self.mind.use_dest:
+            self._fill_dest(rows, menu, need)
         self._enc = (rows, menu, pos)
         return rows, menu, pos, need
 
+    def relief_at(self, goals, need):
+        """The relief my own world model expects from what a destination advertises (`goals`: its goal columns), for my needs now (comment at GOAL_SERVES)."""
+        best = 0.0
+        for g, x in goals.items():
+            if g in GOAL_SERVES and x:
+                vs = serving_verbs(GOAL_SERVES[g])
+                if vs:
+                    m = reader.encode([dict(verb=v, target="none", f={}, obj=None) for v in vs], need, extra=int(self.mind.use_dest))
+                    best = max(best, float(self.D.drop(self.kind, need, self.mind.wm.predict(m)).max()))
+        return max(0.0, best)
+
+    def _fill_dest(self, rows, menu, need):
+        """mind.make_menu for the room: relief_here from the options that do not move me, relief_at(dest) in the last column of each walk that advertises a goal."""
+        moves = [r["target"] == "room" for r in rows]
+        here = [i for i, mv in enumerate(moves) if not mv]
+        if self.mind.cfg["f1"]:
+            self._rh = float(max(0.0, self.D.drop(self.kind, need, self.mind.wm.predict(menu))[here].max())) if here else 0.0
+        for i, mv in enumerate(moves):
+            if mv and any(g in GOAL_SERVES for g in rows[i]["f"]):
+                menu.Z[i, -1] = self.relief_at({g: x for g, x in rows[i]["f"].items()}, need)
+
     def terms(self, seen):
-        """{'actor': n numbers, 'world': n numbers} over the WHOLE typed menu (an unmapped option has its verb's scalar `uw` in the actor term, 0 until
+        """{'actor': n numbers, 'world': n numbers, 'dest': n numbers (the destination's marginal relief, >= 0), 'effort': n numbers (the innate least-effort default, <= 0)} over the WHOLE typed menu (an unmapped option has its verb's scalar `uw` in the actor term, 0 until
         moved, and 0 in the world term: no row), and the mapped positions."""
         n = len(seen.menu.options)
-        actor, world = np.zeros(n), np.zeros(n)
+        actor, world, dest = np.zeros(n), np.zeros(n), np.zeros(n)
         rows, menu, pos, need = self.encode(seen)
+        effort = effort_score([dict(o.features).get("effort_J", 0.0) for o in seen.menu.options], self.D.D(self.kind, need))
         for i, verb in self._un:
             actor[i] = self.uw.get(verb, 0.0)
         if rows:
             actor[pos] = self.mind.ac.scores(menu)
             world[pos] = self.mind.cfg["b_wm"] * self.D.drop(self.kind, need, self.mind.wm.predict(menu))
-        return dict(actor=actor, world=world), pos, need
+            if self.mind.use_dest:                 # mind.terms: b_dest x gamma**dur x relief_at(dest), the marginal credit when f1
+                c = self.mind.cfg
+                t = c["b_dest"] * self.mind.gamma_walk * menu.Z[:, -1]
+                if c["f1"]:
+                    t = np.where(t != 0.0, np.maximum(0.0, t - c["b_dest"] * self._rh), 0.0)
+                dest[pos] = t
+        return dict(actor=actor, world=world, dest=dest, effort=effort), pos, need
 
     def tau(self, need):
         c = self.mind.cfg
@@ -189,7 +269,7 @@ class Learner:
 
     def probs(self, seen):
         T, pos, need = self.terms(seen)
-        z = (T["actor"] + T["world"]) / self.tau(need)
+        z = (T["actor"] + T["world"] + T["dest"] + T["effort"]) / self.tau(need)
         z = z - z.max()
         p = np.exp(z)
         return T, p / p.sum(), need

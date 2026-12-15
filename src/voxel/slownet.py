@@ -11,13 +11,18 @@ be trusted.
 
 NODES: (material kind, block of B cells per axis, connected component, and for
 solids the layer index of the distance to the nearest different material,
-capped at 4 so a 15 cm wall keeps its through-thickness gradient). C_A is the
+capped at 4 so a 15 cm wall keeps its through-thickness gradient; for gas the
+distance to the nearest surface, capped at GAS_LAYERS, so the air along a wall is its own
+thin node and the film meets the boundary layer, not the room's bulk). A cell the lattice
+gives a SKIN (`_surfaces`: Cs, Gsb) is two nodes, its core and its skin, joined by the
+lattice's own Gsb; the faces the lattice gives to a skin end on it (w22 heat). C_A is the
 sum of the cells' capacities; G_AB the parallel sum of the heat law's own FACE
 conductances (solid|solid harmonic k plus radiation across gaps, solid|liquid
 h; the AIR faces below), so no new tuned number. Every face that looks onto gas
 radiates to the universe at the boundary temperature: a RADIATIVE link
-`a (T^4 - Tb^4)`, re-linearised per step. The skin split of `_surfaces` is
-ignored (it is a seconds-scale sub-cell effect, zeroed by the write-back).
+`a (T^4 - Tb^4)`, re-linearised per step. The skin split of `_surfaces` is a node pair
+(w22: SKIN_T makes the skin hold a semi-infinite wall's uptake, minutes not seconds, and a net that
+left it out put a wall cell's whole capacity under the film); the write-back sets the skin offset.
 
 THE AIR depends on temperature in the lattice itself, and so does its link here
 (slowforms.NetDyn, read at the node temperatures of each step, the links of
@@ -46,7 +51,8 @@ REFUSALS, checked before the jump:
       temperature, h L/k with L = V/A. Over BIOT_MAX it is refused unless the
       cluster resolves 3 or more layers (then the layer nodes carry the
       gradient). Only clusters that are thermally active (more than
-      BIOT_ACTIVE_K away from the boundary) are asked;
+      BIOT_ACTIVE_K away from the boundary, averaged over the cluster's open surface
+      and not the worst cell of it) are asked;
   (c) any hosted process with needs_history whose box overlaps the region;
   (d) V2: the room's O2 against the twins' fluxes (v2_o2_ok);
   (e) ESCAPE: heat leaving the box into the air of the ring round it is more
@@ -95,12 +101,18 @@ BIOT_ACTIVE_K = 1.0             # a cluster this close to its steady state is no
 V2_O2_MAX = 0.05                # a jump may use at most 5 % of a room's volume in O2 (1.2 % is fine, 12 % is not)
 O2_PER_L_AIR = 0.2095           # litres of O2 per litre of fresh air
 LAYERS = 4
+# The boundary layers of the air along a surface (`_layers_gas`): the layers 0 .. GAS_LAYERS-2 are one cell of gas each, the
+# rest of a block is the room's bulk. A block of B cells lumped at a wall gives the film the bulk's temperature; measured on
+# a closed box 2 K warm against the ticks (100 s, blocks of 4): 4 layers +8.0 percent of the heat the air gives the walls,
+# 6 layers +4.9, 8 layers +4.6 (a net of single cells +2.6): 6 is the knee (u, measured in w22/heat/box.py).
+GAS_LAYERS = 6
 WIND_DECAY_S = 60.0            # a jump at least this long forgets the warm-air wind
 
 
 class NetResult:
     """The coarse-grained region. Plain data (numpy arrays), not stored in w."""
-    __slots__ = ("box", "spec", "node_of", "T0", "Cn", "kind", "spread_lo", "spread_hi",
+    __slots__ = ("box", "spec", "node_of", "T0", "Cn", "kind", "spread_lo", "spread_hi", "cell_Cs", "cell_Cb", "cell_Ts",
+                 "cell_Tc", "skin_of", "clu_wt",
                  "ncell", "B", "refusals", "cell_C", "cell_T", "layer", "clusters",
                  "owned_cells", "tb", "cluster_id", "alpha", "dx", "skip", "skip_node", "rad_star",
                  "star_why")
@@ -182,6 +194,33 @@ def _layers_raw(mat, solid):
         done |= nxt
         cur = nxt
     layer[~solid] = 0
+    return layer
+
+
+def _layers_gas(gas):
+    """Layer index of each gas cell: 0 where it touches a surface (a solid or a liquid cell, or the edge of the box), k where it
+    is k steps off the surface through gas, GAS_LAYERS-1 and deeper = the room's bulk. The film of a surface acts on the layer of
+    air next to it, and the bulk reaches it through the gas | gas links (still air plus the twin's eddies): one block of
+    several cells at a wall gave the film the bulk's temperature and took 2 to 3 times the heat the lattice's boundary layer
+    passes (w22 heat, measured on the MVP-1 room)."""
+    pad = np.pad(gas, 1, constant_values=False)
+    diff = np.zeros(gas.shape, bool)
+    for axis in range(3):
+        for sgn in (-1, 1):
+            sl = [slice(1, -1)] * 3
+            sl[axis] = slice(0, -2) if sgn < 0 else slice(2, None)
+            diff |= ~pad[tuple(sl)]
+    nl = GAS_LAYERS
+    layer = np.full(gas.shape, nl - 1, np.int8)
+    cur = gas & diff
+    layer[cur] = 0
+    done = cur.copy()
+    for k in range(1, nl - 1):
+        nxt = gas & ~done & _neighbours_any(cur)
+        layer[nxt] = k
+        done |= nxt
+        cur = nxt
+    layer[~gas] = 0
     return layer
 
 
@@ -463,7 +502,8 @@ class _Struct:
     """What a net is a function of matter alone (see above). Arrays shared with a NetResult are read-only."""
     __slots__ = ("kind", "sk_reg", "B", "lay", "node_of", "n", "Cn", "ncell", "skip_node", "kn", "alpha", "order",
                  "starts", "C", "inside", "big", "a_i", "faces", "uk_r", "uk_c", "d_link", "nfix", "inv_fix",
-                 "dyn_arrays", "has_e_node", "clu", "rad_base", "ring_cells", "wflat")
+                 "dyn_arrays", "has_e_node", "clu", "rad_base", "ring_cells", "wflat", "Cs", "Cb", "skin_of", "skin_G",
+                 "rad_node", "s_cells", "s_order", "s_starts", "n_core")
 
 
 def _build_struct(w, sl, big, u, B, max_nodes, sk_reg):
@@ -482,17 +522,42 @@ def _build_struct(w, sl, big, u, B, max_nodes, sk_reg):
     blk = ((ix // B) * nby + (iy // B)) * nbz + (iz // B)
     lab = _components(kind, blk) if B > 1 else np.arange(ncell, dtype=np.int64).reshape(shape)
     lay = _layers(mat, solid) if B > 1 else np.zeros(shape, np.int8)
+    if B > 1:
+        lay = np.where(u.gas, _layers_gas(u.gas), lay)
+    # THE SKIN IS A NODE OF THE NET (w22 heat). The lattice keeps a thin skin on every surface cell (`_surfaces`: Cs, its
+    # path to the core Gsb; SKIN_T is the semi-infinite wall's uptake in the two numbers), and a surface meets the gas with
+    # its skin: the film warms the skin, the skin hands heat to the core. A net that gives the cell one node puts the whole
+    # cell's capacity under the film and overshoots the wall's uptake (the 300 s fold of the MVP-1 room took 17 percent too
+    # much into its walls). So a cell with a skin has TWO nodes here, the core (C - Cs) and the skin (Cs), joined by the
+    # lattice's Gsb; the faces that the lattice law gives to a cell's skin (`ua`: a solid beside a non-solid, a liquid
+    # beside gas) end on the skin node; the radiation to the universe leaves the skin.
+    f64 = np.float64
+    Cs_c = np.where(u.has & ~sk_reg, u.Cs.astype(f64), 0.0)
+    has_s = Cs_c > 0.0
+    Cb_c = C - Cs_c
     key = np.stack([kind.ravel(), blk.ravel(), lab.ravel(), lay.ravel().astype(np.int64)], axis=1)
-    node_of = np.unique(key, axis=0, return_inverse=True)[1].ravel().astype(np.int64)
-    n = int(node_of.max()) + 1
-    Cn = np.bincount(node_of, C.ravel(), n)
+    hs_flat = np.flatnonzero(has_s.ravel())
+    key2 = np.concatenate([np.concatenate([key, np.zeros((ncell, 1), np.int64)], axis=1),
+                           np.concatenate([key[hs_flat], np.ones((len(hs_flat), 1), np.int64)], axis=1)])
+    inv2 = np.unique(key2, axis=0, return_inverse=True)[1].ravel().astype(np.int64)
+    node_of = inv2[:ncell]
+    skin_of = np.full(ncell, -1, np.int64)
+    skin_of[hs_flat] = inv2[ncell:]
+    n = int(inv2.max()) + 1
+    Cn = np.bincount(node_of, Cb_c.ravel(), n) + np.bincount(skin_of[hs_flat], Cs_c.ravel()[hs_flat], n)
     st.kind, st.sk_reg, st.B, st.lay, st.node_of, st.n, st.Cn, st.C = kind, sk_reg, B, lay, node_of, n, Cn, C
-    st.ncell = np.bincount(node_of, minlength=n)
+    st.Cs, st.Cb, st.skin_of = Cs_c, Cb_c, skin_of
+    st.ncell = np.bincount(node_of, minlength=n) + np.bincount(skin_of[hs_flat], minlength=n)
     st.skip_node = np.zeros(n, bool)
     st.skip_node[node_of[sk_reg.ravel()]] = True
     kn = np.zeros(n, np.int64)
     kn[node_of] = kind.ravel()
+    kn[skin_of[hs_flat]] = 1000 + kind.ravel()[hs_flat]
     st.kn = kn
+    st.rad_node = np.where(skin_of >= 0, skin_of, node_of)
+    st.s_cells = hs_flat
+    st.s_order = np.argsort(skin_of[hs_flat], kind="stable")
+    st.s_starts = np.r_[0, np.flatnonzero(np.diff(skin_of[hs_flat][st.s_order])) + 1] if len(hs_flat) else np.zeros(0, np.int64)
     st.order = np.argsort(node_of, kind="stable")
     st.starts = np.r_[0, np.flatnonzero(np.diff(node_of[st.order])) + 1]
     # The diffusivity of each material id, as long as the padded tables (a cell's id indexes it). The ids the OLD
@@ -502,7 +567,8 @@ def _build_struct(w, sl, big, u, B, max_nodes, sk_reg):
     a_sol[:NMAT] = [SOLID[m][2] / (SOLID[m][0] * SOLID[m][1] * 1000.0) if SOLID[m][0] > 0 else 0.0
                     for m in range(NMAT)]
     a_cell = np.where(solid, a_sol[mat], np.where(wet, 1.4e-7, 2.2e-5))   # gas: still air
-    st.alpha = np.bincount(node_of, (a_cell * C).ravel(), n) / Cn
+    st.alpha = (np.bincount(node_of, (a_cell * Cb_c).ravel(), n)
+                + np.bincount(skin_of[hs_flat], (a_cell * Cs_c).ravel()[hs_flat], n)) / Cn
     # ---- the faces of the box and the ring round it
     ub = w._surfaces(big)
     Tb_ = (AMBIENT + w.E[big] / ub.C).astype(np.float64)
@@ -513,6 +579,19 @@ def _build_struct(w, sl, big, u, B, max_nodes, sk_reg):
     faces, a_big, _, _, dynf, rads = face_arrays(w, big, ub, Tb_, dyn=True, split=True)
     st.a_i = np.where(sk_reg, 0.0, a_big[inside])
     nb_flat = nb_all.ravel()
+    skin_all = np.full(Tb_.shape, -1, np.int64)
+    skin_all[inside] = skin_of.reshape(shape)
+    skin_flat = skin_all.ravel()
+    sol_f, wet_f, gas_f = ub.solid.ravel(), ub.wet.ravel(), ub.gas.ravel()
+
+    def ends(ia, ib):
+        """The node at each end of a face: the lattice meets a non-solid neighbour (a liquid beside gas) with the SKIN of a
+        cell (`ua` and `uc` of `heat._law_conduct`), every other face is between cores."""
+        na, nb = nb_flat[ia], nb_flat[ib]
+        ua = (sol_f[ia] & ~sol_f[ib]) | (wet_f[ia] & gas_f[ib])
+        uc = (sol_f[ib] & ~sol_f[ia]) | (wet_f[ib] & gas_f[ia])
+        sa_, sb_ = skin_flat[ia], skin_flat[ib]
+        return np.where(ua & (sa_ >= 0), sa_, na), np.where(uc & (sb_ >= 0), sb_, nb)
     sk_big = np.zeros(Tb_.shape, bool)
     sk_big[inside] = sk_reg
     sk_flat = sk_big.ravel()
@@ -522,7 +601,7 @@ def _build_struct(w, sl, big, u, B, max_nodes, sk_reg):
     f_lo, f_hi = [], []
     per_axis = []                                      # (G[m], (pos, vme, cellA, cellB), G[edge_a], .., G[edge_b], ..)
     for (ia, ib, G), (rpos, rvme) in zip(faces, rads):
-        na, nb = nb_flat[ia], nb_flat[ib]
+        na, nb = ends(ia, ib)
         live = ~(sk_flat[ia] | sk_flat[ib])
         m = (na != nb) & (na >= 0) & (nb >= 0) & live
         f_lo.append(np.minimum(na[m], nb[m]))
@@ -537,10 +616,14 @@ def _build_struct(w, sl, big, u, B, max_nodes, sk_reg):
                           None if nodes is None else nodes[sel]))
         per_axis.append(parts)
     st.faces = per_axis
+    # the skin | core link of every skinned cell: the lattice's own Gsb (W/K), carried as one more fixed face group
+    st.skin_G = u.Gsb.astype(np.float64).ravel()[hs_flat]
+    f_lo.append(np.minimum(skin_of[hs_flat], node_of[hs_flat]))
+    f_hi.append(np.maximum(skin_of[hs_flat], node_of[hs_flat]))
     d_lo, d_hi, d_kind, d_c, d_side, d_L, d_ax = [], [], [], [], [], [], []       # internal dynamic faces
     e_node, e_kind, e_c, e_side, e_L, e_ax = [], [], [], [], [], []               # dynamic faces onto the boundary
     for ia, ib, kd, cc, side, Lf, axf in dynf:
-        na, nb = nb_flat[ia], nb_flat[ib]
+        na, nb = ends(ia, ib)
         live = ~(sk_flat[ia] | sk_flat[ib])
         m = (na != nb) & (na >= 0) & (nb >= 0) & live
         swap = na[m] > nb[m]                           # `side` is about the first cell
@@ -585,11 +668,12 @@ def _build_struct(w, sl, big, u, B, max_nodes, sk_reg):
                      np.concatenate([cat(d_side, bool), cat(e_side, bool)]),
                      np.concatenate([cat(d_L, float), cat(e_L, float)]),
                      np.concatenate([cat(d_ax, np.int8), cat(e_ax, np.int8)]))
-    st.rad_base = np.bincount(node_of, st.a_i.ravel(), n)
+    st.rad_base = np.bincount(st.rad_node, st.a_i.ravel(), n)
     st.clu = _clusters_struct(w, u, sk_reg)
     st.wflat = None
     for a in (st.kind, st.lay, st.node_of, st.order, st.starts, st.C, st.inv_fix, st.uk_r, st.uk_c, st.d_link,
-              st.a_i, st.rad_base, st.ncell, st.alpha, st.kn, st.skip_node, st.Cn, *st.dyn_arrays):
+              st.a_i, st.rad_base, st.ncell, st.alpha, st.kn, st.skip_node, st.Cn, st.skin_of, st.rad_node, st.skin_G, st.s_cells,
+              st.s_order, st.s_starts, *st.dyn_arrays):
         _ro(a)
     return st
 
@@ -627,6 +711,7 @@ def _face_g(w, st, big):
             gs.append(G)
         fixed.append(gs[0])
         gb += np.bincount(parts[1][5], gs[1], n) + np.bincount(parts[2][5], gs[2], n)
+    fixed.append(st.skin_G)
     return fixed, gb
 
 
@@ -658,7 +743,7 @@ def _clusters_struct(w, u, sk_reg):
     cid = np.full(solid.shape, -1, np.int64)
     cid[solid] = inv
     return dict(solid=solid, inv=inv, nclu=nclu, cnt=cnt, area=area, lmax=lmax, kk=kk, eps=eps, first=first, cid=cid,
-                dx=dx)
+                dx=dx, wt=(u.n_out * u.af).astype(np.float64))
 
 
 def thermal_net(w, region=None, B=None, max_nodes=2000, sources=(), tb=AMBIENT,
@@ -704,16 +789,33 @@ def thermal_net(w, region=None, B=None, max_nodes=2000, sources=(), tb=AMBIENT,
     node_of = st.node_of
     n = st.n
     res.node_of = node_of.reshape(shape).copy()
-    En = np.bincount(node_of, (C * (T - AMBIENT)).ravel(), n)
+    # the skin and the core of a cell, as the lattice holds them: Ts = T + s, Tb = T - s Cs / Cb (`_surfaces`)
+    Cs, Cb = st.Cs, st.Cb
+    hs = st.s_cells
+    s_off = np.asarray(w._skin_field()[sl], np.float64)
+    Tsk = np.where(Cs > 0.0, T + s_off, T)
+    Tco = np.where(Cs > 0.0, T - s_off * Cs / np.where(Cb > 0.0, Cb, 1.0), T)
+    En = np.bincount(node_of, (Cb * (Tco - AMBIENT)).ravel(), n) + np.bincount(
+        st.skin_of[hs], (Cs * (Tsk - AMBIENT)).ravel()[hs], n)
     Cn = st.Cn.copy()
     T0 = AMBIENT + En / Cn
     res.Cn, res.T0, res.ncell = Cn, T0, st.ncell.copy()
     res.skip_node = st.skip_node.copy()
     res.kind = st.kn.copy()
-    Ts = T.ravel()[st.order]
-    res.spread_lo = np.minimum.reduceat(Ts, st.starts)
-    res.spread_hi = np.maximum.reduceat(Ts, st.starts)
+    Ts = Tco.ravel()[st.order]
+    lo_ = np.full(n, np.inf)
+    hi_ = np.full(n, -np.inf)
+    nodes_c = node_of[st.order][st.starts]
+    lo_[nodes_c] = np.minimum.reduceat(Ts, st.starts)
+    hi_[nodes_c] = np.maximum.reduceat(Ts, st.starts)
+    if len(hs):
+        Tss_ = Tsk.ravel()[hs][st.s_order]
+        nodes_s = st.skin_of[hs][st.s_order][st.s_starts]
+        lo_[nodes_s] = np.minimum.reduceat(Tss_, st.s_starts)
+        hi_[nodes_s] = np.maximum.reduceat(Tss_, st.s_starts)
+    res.spread_lo, res.spread_hi = lo_, hi_
     res.cell_C, res.cell_T, res.layer = C.copy(), T, st.lay.copy()
+    res.cell_Cs, res.cell_Cb, res.cell_Ts, res.cell_Tc, res.skin_of = Cs, Cb, Tsk, Tco, st.skin_of.reshape(shape)
     res.dx = 0.1 * w.scale
     res.alpha = st.alpha.copy()
     inside = tuple(slice((s.start or 0) - (b.start or 0), (s.start or 0) - (b.start or 0) + (s.stop - (s.start or 0)))
@@ -740,9 +842,9 @@ def thermal_net(w, region=None, B=None, max_nodes=2000, sources=(), tb=AMBIENT,
             f_in = np.minimum(room.n_in[sl], u.n_gas) / np.maximum(u.n_gas, 1)
             a_star = a_i * f_in
             a_i = a_i - a_star
-    rad = st.rad_base.copy() if a_star is None else np.bincount(node_of, a_i.ravel(), n)
+    rad = st.rad_base.copy() if a_star is None else np.bincount(st.rad_node, a_i.ravel(), n)
     if a_star is not None:
-        res.rad_star = np.bincount(node_of, a_star.ravel(), n)
+        res.rad_star = np.bincount(st.rad_node, a_star.ravel(), n)
     q = np.zeros(n)
     for cell, watts in sources:
         cells = np.asarray(cell, np.int64).reshape(-1, 3)
@@ -768,6 +870,7 @@ def _solid_clusters(w, res, u, T, st):
     solid, inv, nclu, cnt = c["solid"], c["inv"], c["nclu"], c["cnt"]
     Tm = np.bincount(inv, T[solid], nclu) / cnt
     res.cluster_id = c["cid"].copy()
+    res.clu_wt = c["wt"]
     dx = c["dx"]
     return [(int(cnt[i]), cnt[i] * dx ** 3, c["area"][i], c["kk"][i], c["eps"][i], Tm[i],
              int(c["lmax"][i]) + 1, tuple(int(v) + (res.box[j].start or 0)
@@ -800,6 +903,12 @@ def gas_escape_power(res, T):
     G = F.dyn_face_g(d, T, res.tb)
     sel = (d.nb < 0) & (d.kind != 1)
     return float(np.sum(G[sel] * (T[d.na[sel]] - res.tb)))
+
+
+def _nodes_of(res, sel):
+    """The nodes (core and skin) of the cells of the mask `sel`."""
+    sk = res.skin_of[sel]
+    return np.unique(np.concatenate([res.node_of[sel], sk[sk >= 0]]))
 
 
 def refusals(w, res, sched=None, o2_used_g=None, T1=None, trajectory=True, t_s=None):
@@ -861,11 +970,11 @@ def refusals(w, res, sched=None, o2_used_g=None, T1=None, trajectory=True, t_s=N
         fuel = {m: bool((sm[u_mat == m] > 0).any())}
         rows = _threshold_rows([m], [], fuel, False)
         for T_row, why in rows:
-            nodes = np.unique(node_of[u_mat == m])
+            nodes = _nodes_of(res, u_mat == m)
             nodes = nodes[~res.skip_node[nodes]]
             bad = nodes[(lo[nodes] < T_row) & (hi[nodes] > T_row)]
             if len(bad):
-                cell = np.argwhere((node_of == bad[0]) & (u_mat == m))[0]
+                cell = np.argwhere(((node_of == bad[0]) | (res.skin_of == bad[0])) & (u_mat == m))[0]
                 out.append(("threshold", tuple(int(v) + (res.box[j].start or 0)
                                                for j, v in enumerate(cell)),
                             f"{why} at {T_row:g} C lies inside the trajectory"))
@@ -874,11 +983,11 @@ def refusals(w, res, sched=None, o2_used_g=None, T1=None, trajectory=True, t_s=N
         rows = _threshold_rows([], [f], {}, True)
         for T_row, why in rows:
             sel = (u_fl == f) & (fv > FILM * w.cap)
-            nodes = np.unique(node_of[sel])
+            nodes = _nodes_of(res, sel)
             nodes = nodes[~res.skip_node[nodes]]
             bad = nodes[(lo[nodes] < T_row) & (hi[nodes] > T_row)]
             if len(bad):
-                cell = np.argwhere(sel & (node_of == bad[0]))[0]
+                cell = np.argwhere(sel & ((node_of == bad[0]) | (res.skin_of == bad[0])))[0]
                 out.append(("threshold", tuple(int(v) + (res.box[j].start or 0)
                                                for j, v in enumerate(cell)),
                             f"{why} at {T_row:g} C lies inside the trajectory"))
@@ -886,9 +995,14 @@ def refusals(w, res, sched=None, o2_used_g=None, T1=None, trajectory=True, t_s=N
     nclu = len(res.clusters)
     shift = np.zeros(max(nclu, 1))
     if nclu:
+        # THE ACTIVITY OF A CLUSTER is read over its SURFACE (w22 heat): the lump error of a cluster is a share of the heat
+        # that crosses its surface, so the deviation is averaged by the open area of each cell. The largest deviation of any
+        # one cell asked a whole room's walls (37,000 cells) to be 'active' because one ray of a body's radiation landed 3 K
+        # on 78 of them, and the whole fold was refused (nothing moved from the air to the walls for a turn).
         sel = res.cluster_id >= 0
-        np.maximum.at(shift, res.cluster_id[sel],
-                      np.abs(dT[node_of[sel]]) + np.abs(res.cell_T[sel] - res.tb))
+        wt = res.clu_wt[sel]
+        dev = (np.abs(dT[node_of[sel]]) + np.abs(res.cell_T[sel] - res.tb)) * wt
+        shift = np.bincount(res.cluster_id[sel], dev, nclu) / np.maximum(np.bincount(res.cluster_id[sel], wt, nclu), 1e-300)
     for ci, (cnt, V, A, k, eps, Tm, layers, place) in enumerate(res.clusters):
         if A <= 0.0:
             continue
@@ -987,15 +1101,23 @@ def write_back(w, res, T1, sched=None, snap=True, tb=None, t_s=0.0):
     dT[res.skip_node] = 0.0                      # a twin's bodies keep their energy to the bit
     node_of = res.node_of
     C = res.cell_C
+    Cs, Cb = res.cell_Cs, res.cell_Cb
+    sk_of = res.skin_of
+    has = sk_of >= 0
+    skn = np.where(has, sk_of, 0)
     E = w.E[sl]
     e_old = E.astype(np.float64)
     if t_s > 0.0:
         tau = (res.B * res.dx) ** 2 / (np.pi ** 2 * np.maximum(res.alpha, 1e-12))
         keep = np.where(res.B > 1, np.exp(-t_s / tau), 1.0)
-        shape = res.cell_T - res.T0[node_of]
-        e_new = e_old + C * (dT[node_of] + (keep[node_of] - 1.0) * shape)
+        shape_c = res.cell_Tc - res.T0[node_of]
+        shape_s = np.where(has, res.cell_Ts - res.T0[skn], 0.0)
+        dTc = dT[node_of] + (keep[node_of] - 1.0) * shape_c
+        dTs = np.where(has, dT[skn] + (keep[skn] - 1.0) * shape_s, 0.0)
     else:
-        e_new = e_old + C * dT[node_of]
+        dTc = dT[node_of]
+        dTs = np.where(has, dT[skn], 0.0)
+    e_new = e_old + Cb * dTc + Cs * dTs
     expected = float(np.dot(res.Cn, dT))
     snapped, nsnap = 0.0, 0
     if snap:
@@ -1020,7 +1142,12 @@ def write_back(w, res, T1, sched=None, snap=True, tb=None, t_s=0.0):
     actual = after - before
     sk = getattr(w, "skin", None)
     if sk is not None and sk.shape == w.shape:
-        sk[sl] = np.where(res.skip, sk[sl], 0.0)       # a twin's bodies keep their skin offsets
+        # the skin offset the net ends with, s = (Ts - Tb) Cb / C (`_surfaces`); a snapped cell is at the boundary value
+        # whole, and a twin's bodies keep their skin offsets
+        s_new = np.where(has, (res.cell_Ts + dTs - res.cell_Tc - dTc) * Cb / C, 0.0)
+        if nsnap:
+            s_new = np.where(m, 0.0, s_new)
+        sk[sl] = np.where(res.skip, sk[sl], s_new)
     rounding = actual - (expected - snapped)
     w.shed += snapped
     if sched is not None:

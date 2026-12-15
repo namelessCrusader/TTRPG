@@ -135,9 +135,13 @@ def zones_by_height(cells):
 # with x constant over a step of dt seconds the closed form is EXACT for any dt:  X1 = X0 e^(-dt/tau) + x tau (1 - e^(-dt/tau)).
 # So the tick path (bh_second, any dt), the night skip (bh_skip, dt = the whole fold) and a slow-time fold all give the same X for the same
 # power history, and a skipped hour is not a different body. It writes no joule: it is a reading of power the law already books.
-# tau = 8 h (u: the recovery of a body from a day's labour is a night's rest; no library number yet, request 2026-12-11-mark1-drink-meal-onset
-# item 3 asks for the optional card). The mind reads it through mindlink (the scale to the inn's rest drive is fixed THERE, not here).
-EXERT_TAU_S = 8.0 * 3600.0
+# tau = 15 min (u; w22 N30, reply 20 Q1, was 8 h in w18). The felt recovery of a body (library card 2026-12-11-mark1-drink-meal-onset S5.2: no measured
+# time for felt fatigue to return to baseline; 30 min is NOT enough, Micklewright 2017; a fast drop over minutes and a slow tail), read as one exponential:
+# at tau 15 min, 30 min leaves 13 percent (not baseline), and a steady walk (3.3 MET, x = 2.3) settles at x tau = 2,070 MET-s, which mindlink.REST_PER_METS
+# reads as about 0.3 (a "light" 9-10 on the 6-20 scale) while a steady 8.5 MET reads near the ceiling. 8 h made every hour of walking look like a day's
+# labour. The mind reads it through mindlink (the scale to the felt effort is fixed THERE, not here).
+EXERT_TAU_S = 900.0
+
 
 class _WorldSink(OpenWorldSink):
     """The open-world sink bound to the host: heat goes to host.shed, grams and
@@ -160,6 +164,9 @@ class _WorldSink(OpenWorldSink):
 # ================================================================= mixin ====
 class BodyHeatMixin:
     work_out = 0.0                        # joules of mechanical work given to the world
+    _rad_parts = None                     # the climate seam's per-call parts (outside_world): a CLASS default, so a world that never
+                                          # keeps parts has no such key in its state, and the first night fold does not add one
+                                          # (a key added mid-run broke the build-time quiet proof: a 601-tick probe, 29 s, at every start)
     shut_room_star = True                 # a SEALED room (detected, shutroom.py) radiates through its own node;
                                           # False gives the old law (every surface to the fixed 20 C world)
 
@@ -761,6 +768,7 @@ class BodyHeatMixin:
         sink = self._airsink()
         ins_g = br["water_g_s"] * dt
         st["water_ml"] -= sweat_made + diffuse_g + ins_g
+        h["watch_rate"] = {"water_g_s": (sweat_made + diffuse_g + ins_g) / dt, "P_w": P_total}     # what this law took and burned per second: the fold's forecast reads it (slowbody.watch_horizon)
         deliver(sink, vapour_g=vap_g, latent_J=lat_J, sensible_J=-(gain_J - rad_walls),
                 o2_l=0.0, co2_l=0.0, where=None)
         book = h["work"]                    # the gas of the acts billed since the last second
@@ -966,7 +974,8 @@ class BodyHeatMixin:
         sc, _fc = self._mix_window(sl)
         eps = self._eps_over(_mix_pick(self.mixes, "eps", self._emiss_table()[u.mat], sc), sl)
         loss = self._env_radiation(u, eps, sl)
-        self._rad_parts = None                      # the climate seam's per-call parts belong to the tick law's own call
+        if self.__dict__.get("_rad_parts") is not None:
+            self._rad_parts = None                  # the climate seam's per-call parts belong to the tick law's own call
         rt = self.__dict__.get("_bh_runtime")
         if rt is not None:
             rt.pop("pend", None)                     # and the E50 landing waits for the tick law's own `_radiated`
@@ -1017,6 +1026,8 @@ class BodyHeatMixin:
             L0 = self._bh_lattice_rad(h)               # a climate world keeps the E48 law (its radiation is booked by cause)
         out = BN.advance(h, nodes, g, e, dt, met=h["met"] if met is None else met)
         self.bh_from_nodes(p, nodes)
+        h["watch_rate"] = {"water_g_s": (out["sweat_g"] + out["diffuse_g"] + out["breath_water_g"]) / dt,       # the same two numbers the ticks write: what this law took
+                           "P_w": (out["metabolic_J"] + out["unmet_J"]) / dt}                                    # and burned (the demand it asked of the stores), per second
         if h["alive"]:
             self.bh_exert(h, dt, max((h["met"] if met is None else met) - 1.0, 0.0))
         h["drip_g"] = h.get("drip_g", 0.0) + out["drip_g"]      # the same book the ticks write

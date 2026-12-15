@@ -104,14 +104,17 @@ def test_a_skipped_cell_keeps_its_energy_to_the_bit_and_the_books_close():
     w.E[6:8, 8:12, 10] = 1.5                                              # some warm air so the net has work
     before = w.E[tuple(cells.T)].copy()
     sources = [(SB.touching_air(w, cells), 50.0)]
-    e0 = w.total_energy()
+    e0 = float(w.E.sum(dtype=np.float64))
     sh0 = w.shed
     ok, info = N.advance_region(w, 4000, None, sources=sources, skip=cells)
     assert ok, info
     assert np.array_equal(w.E[tuple(cells.T)], before)
-    de = w.total_energy() - e0
+    de = float(w.E.sum(dtype=np.float64)) - e0
     # what came in: the source; what left: shed. Rounding goes to the residual (float32 E).
+    # (w22 heat: this read `total_energy() - e0`, which counts shed itself, so it passed whatever left; it now
+    # reads the cells' own energy, and the walls' skins radiate what the lattice's skins radiate: 10 J of 5000.)
     assert abs(de - (info["source_J"] - (w.shed - sh0))) < 1e-3 * max(1.0, info["source_J"])
+    assert abs((w.shed - sh0) - info["boundary_J"]) < 1e-6
 
 
 # --------------------------------------------------------------- the twin ---

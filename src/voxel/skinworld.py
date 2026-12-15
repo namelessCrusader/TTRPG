@@ -65,6 +65,7 @@ default True); False runs the old scalar bit for bit.
 """
 import numpy as np
 
+from . import bricks as _BR
 from . import injury as IJ, skinburn as SB
 from .materials import AIR, FLESH, FLUID, TICK_S
 
@@ -293,6 +294,7 @@ def _book_heat(world, rec, nbcs, J, ts, T):
     room = C * (Tn - t0)                                               # J the cell holds above the skin (< 0: it lacks)
     take = np.where(j > 0.0, np.minimum(j, np.maximum(room, 0.0)), np.maximum(j, -np.maximum(-room, 0.0)))
     world.E.reshape(-1)[cells] -= take
+    _BR.touch_index(world, "E", (cx, cy, cz))                           # the bricks are told where the heat left (a raw write says where it wrote)
     taken = float(take.sum())
     world.gone["E"] = world.gone.get("E", 0.0) + taken
     rec["skin_open_J"] = rec.get("skin_open_J", 0.0) + (float(J.sum()) - taken)
