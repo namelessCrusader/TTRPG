@@ -1329,3 +1329,52 @@ Source: references/mark_1_reply_23.md, answering docs/review-context-14.md (114c
       - the T-GAIN reading-only framing;
       - the run size (seeds, days, parallel workers, the fresh seed list) from the timing day;
    4. the launch.
+
+## 30. Owner decision: MVP-1 closed, not judged (2026-12-18)
+
+After the w23b round (6b32f65: a decision that leaves no goal ends the emergency) and the seed-10 timing days, the owner closed MVP-1 without the judged run.
+
+**The decision:**
+- The pre-registered judged run is not launched, and no further addendum is written. T-DEAD and T-WASTE are NOT TESTED for the one-step B3U mind. T-GAIN was already reading only (section 29).
+- **Why.** The owner is building Mind v2 on the side, and the one-step B3U mind will be replaced whatever its verdict. The judged run would cost about 4.4 days of laptop time at 3 parallel for 10 seeds × 6 days (about 2 days for 5 seeds) to grade a mind that will not be used. That is a poor trade.
+- **What stands:**
+  - all engine work: E42-E51, the fold, the heat net and the emergency fix;
+  - the room, the runner and the rules arm, as the test bench Mind v2 will be judged on.
+- **What is shelved:** the B3U-only work (N30's effort form, the seam adapter's tuning). It stays in the code. Per reply 21's process upgrade 3, B3U is no longer patched, starting now rather than after a launch.
+- **What Mind v2 inherits:** the T-DEAD and T-WASTE design, the runner and the addenda's lessons. Its own pass rule is written when it reaches the room, and the rules baseline is measured then, on the engine of that day.
+
+**The reading: seed 10, one room-day per arm, not judged** (WORK w23b/timing/report.md; the rules day is after 6b32f65, the carried and fresh days before it):
+
+| | carried | fresh | rules |
+|---|---|---|---|
+| wall | 1.20 h | 0.39 h | 3.69 h |
+| intake events (mouthfuls) | A eats 8; B eats 5; C eats 10, drinks 48 | none | A eats 7, drinks 4; B eats 6, drinks 3; C eats 9, drinks 6 |
+| turns with hunger 0.3 or above (A / B / C, of 288) | 192 / 187 / 98 | 213 / 214 / 288 | 9 / 6 / 5 |
+| turns with thirst 0.2 or above (A / B / C) | 2 / 12 / 109 | 0 / 0 / 230 | 20 / 2 / 13 |
+| non-wait picks | walks 10, eats 23, drinks 48; no brawl | none | not recorded (the probe misses the rules chooser) |
+| faints, deaths, exits | none | none | none |
+
+- **What the reading says.** On this one seed and day, the rules kept all three bodies fed and watered. The carried learners ate, but late and too little: A and B were hungry for about two thirds of the day. C drank 48 times and was still thirsty for 109 turns.
+- **What it does not say.** One seed and one day prove nothing, and no body came near death.
+
+**The closure check** (owner's step 2; data only, no new run). Over the three days, 39 of 864 turns exceed Addendum 4's per-turn bound (1e-6 J + 1e-8 J × fine ticks), by up to 2.1 times. Per-turn closure was taken two ways, from numpy sums and from math.fsum of the big arrays, and the two agree to the last digit. So the summation order is not the cause.
+1. **The overshoots are rounding.**
+   - 33 of the 39 are fold turns with 3-33 fine ticks, where the bound is about its 1e-6 J floor.
+   - That floor is about four ulps of the books' largest terms (about 1.8e9 J; ulp 2.4e-7 J), and a fold turn does arithmetic on those terms that the bound does not credit.
+   - On quiet turns the excursions average out: the summed quiet-turn closure is -2.1e-6 J (carried) and -7.4e-6 J (fresh) over a day.
+2. **There is also a small systematic term per fine tick:**
+   - carried +8.2e-10 J a tick (t +3.8);
+   - rules -1.56e-9 J a tick (t -6.3);
+   - fresh -3.8e-10 J a tick (t -1.4, not significant).
+
+   It is 6-12 times under the bound's per-tick allowance, so it caused none of the overshoots. Random rounding would average to zero, though, and this does not, and its sign differs by arm. Over the rules day it sums to -3.4e-4 J, 97 percent of it on busy turns: about 2e-13 of the books, so no physics leak of any size that matters.
+   - **The likely cause, not proven:** biased rounding where a flux moves joules between cells of very different size, so the rounding does not cancel when heat flows mostly one way.
+   - **How to place it:** a per-writer audit over a busy window. The diag checkpoint w23b/diag/ck160.pkl (the rules day at turn 160, saved on the tree before the fix) is a starting point near rules turn 162 (12,000 fine ticks, -3.0e-5 J).
+
+   Build map E53.
+3. **For any future judged run,** the bound's floor needs an ulp-scaled constant, with the per-tick part kept. About 5e-6 J a turn is twice the largest quiet-turn excursion seen (2.5e-6 J on turns of 50 fine ticks or fewer).
+
+**The next engine items, for Mind v2's room runs:**
+- **The partial fold refusal (E52).** Quiet turns step 500-2,000 ticks with no body moving. It is most of the rules arm's cost.
+- **The rules-picks hook (N27).**
+- **The closure term (E53).**

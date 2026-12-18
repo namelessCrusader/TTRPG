@@ -1,0 +1,24 @@
+MVP-1 PASS RULE, CLOSING NOTE, written 2026-12-18, never edited after. Plain text. No judged MVP-1 arm was ever run: every run before this date was a smoke check or a timing day, none judged.
+
+Source: the owner's decision of 2026-12-18 (docs/mark1-record.md section 30).
+
+1. THE DECISION. MVP-1 is closed without its judged run.
+   - No addendum after Addendum 4 is written.
+   - T-DEAD and T-WASTE are NOT TESTED for the one-step B3U mind. T-GAIN was already reading only (reply 23, record section 29).
+   - The reason: the owner is building Mind v2, which replaces the one-step B3U mind whatever its verdict. A judged run (about 4.4 days of wall time at 3 parallel for 10 seeds x 6 room-days) would grade a mind that will not be used.
+
+2. WHAT STANDS.
+   - PASS_RULE_MVP1.txt and addenda 1-4 are left as written, as the record of what would have been judged.
+   - The room (mvp1_room.py), the runner (mvp1_run.py) and the rules arm remain the bench on which Mind v2 is judged. Mind v2 gets its own pass rule, written before its own judged run. The rules baseline is measured then, on that day's engine.
+
+3. THE READING (seed 10, one room-day per arm, not judged; WORK w23b/timing/report.md; record section 30 has the table).
+   - Rules: all three bodies fed and watered. Hunger was 0.3 or above on 5-9 of 288 turns.
+   - Carried: the bodies ate, but A and B were hungry (0.3 or above) on 192 and 187 of 288 turns.
+   - Fresh: took nothing in.
+   - No body fainted, died or left in any arm.
+   - One seed and one day decide nothing.
+
+4. THE CLOSURE CHECK (data only).
+   - The 39 of 864 turns over Addendum 4's per-turn bound are rounding at the bound's 1e-6 J floor, on fold turns.
+   - There is also a small systematic term per fine tick: carried +8.2e-10 J, rules -1.56e-9 J. It is 6-12 times under the per-tick allowance and is open as build map E53.
+   - A future pass rule's floor should be ulp-scaled, about 5e-6 J a turn.
