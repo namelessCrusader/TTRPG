@@ -1378,3 +1378,62 @@ After the w23b round (6b32f65: a decision that leaves no goal ends the emergency
 - **The partial fold refusal (E52).** Quiet turns step 500-2,000 ticks with no body moving. It is most of the rules arm's cost.
 - **The rules-picks hook (N27).**
 - **The closure term (E53).**
+
+## 31. Reviewer reply 24: packet 15 answered; a refactor checkpoint before Mind v2 and M1 (2026-12-18)
+
+Source: references/mark_1_reply_24.md, answering docs/review-context-15.md (e342020). The function sizes it quotes were checked against the tree and match to within a line. src/voxel has 61 functions over 100 lines.
+
+**Decisions:**
+1. **The bench.**
+   - Start E52 part 2 and the rules-chooser hook now; the target is a rules room-day of about 0.9 h, from 3.69 h.
+   - mvp1_room becomes **Bench 1**: survival, effort and time in need, against the rules. It does not test what defines Mind v2 (multi-step chaining, habit transfer to an unseen vessel, occlusion, proposals). A light **Bench 2** follows once Mind v2 lands: two rooms, a closed door and an unseen vessel.
+   - While in mvp1_run.py: replace its hard-coded cache paths, and once the rules picks are recorded, check why carried C drank 48 mouthfuls yet stayed thirsty on 109 of 288 turns.
+2. **E53 does not block Mind v2.** Mind v2's pass rule takes the ulp-scaled floor (about 5e-6 J a turn) plus 1e-8 J per fine tick. E53 stays as low-priority hygiene, revisited only if a new writer pushes the drift above 1e-8 J a tick.
+3. **Mind v2's pass rule:**
+   - **T-NEED** joins T-DEAD and T-WASTE: paired (mind minus rules) turns with hunger at 0.3 or above or thirst at 0.2 or above.
+   - **T-GAIN** (carried against fresh) is restored, because Mind v2 explores and plans.
+   - **Run shape:** 2-3 room-days across 8-10 seeds, plus a 2-seed 6-day endurance check.
+4. **A refactor checkpoint, strictly behaviour-preserving and bounded.** T0, T1, T2, facts 49 of 49 and stepcheck ALL SAME hold on every commit. The order:
+   1. a composition seam, so no subsystem becomes mixin 30;
+   2. decompose the largest functions in the files E52, Mind v2 and M1 touch;
+   3. path hygiene.
+
+**The refactor plan.** The owner chose Sonnet workflow lanes for the edits. The main session reviews every diff, and one sceptic checks each round.
+- **Round R1, now, beside E52 part 2.** One lane per file, each file owned by one lane.
+
+  | lane | file | functions (lines) |
+  |---|---|---|
+  | R1a | heat.py | _burn_cells (382), _law_conduct (211); Python orchestration only, the numba kernels untouched |
+  | R1b | motion.py | _stride (195), _law_footing (213) |
+  | R1c | bodies.py | _land_body (458), only where cleanly separable |
+  | R1d | the 26 live Python scripts and tests under lab/mindL, tests and tools/w13_* | path hygiene |
+
+  - R1d leaves the records (lab/results, tools/protos, golden_facts.json and the pass-rule texts) as written.
+  - The E52 lane owns mvp1_run.py (the hook and its paths) and the fold's files.
+- **Round R2, after E52 part 2 is committed and snapshotted as the new base:** will.py (_menu 401, _law_will 349, _carry_out 220) and bodyheat.py (bh_second 257). They wait because E52 may touch them.
+- **Round R3, the composition seam, built with M1's first commit, not before:**
+  - **The port:** one attachment port on World (w.magic, w.mind) with a small protocol:
+    - a step at a named place in the law order;
+    - its own state;
+    - its own books term reported to the closure;
+    - its own snapshot keys.
+  - **Its first clients** are M1's magic ledger and Mind v2's policy.
+  - **Read-only state views** (grid, thermal, fluid, body) are added one at a time, when a port client needs them, never in bulk.
+  - The reviewer sees this shape in the next packet before it is built.
+- **Every refactor commit's gate:**
+  - stepcheck ALL SAME against the base, with no declared case;
+  - the file's tests, plus the source-scanning tests (matter-change lint, the w21 tripwire, brick reports);
+  - facts 49 of 49 in the sandbox;
+  - no per-law slowdown above about 2 percent;
+  - a list of the old function's branches that the goldens and tests never reach, each re-read by hand.
+
+  The full suite runs once per round.
+- **Non-goals:**
+  - no mixin merging and no MRO changes;
+  - no renaming of law names or anything _E_WRITERS, the goldens or the snapshots read;
+  - no numba kernel edits;
+  - no change to the order of float arithmetic (bit-identical, not merely close);
+  - no new features;
+  - the other 52 long functions wait until a lane touches their file (the forward-only rule);
+  - no Rust port.
+- **Footprint:** R1 rewrites about 1,460 lines of function bodies as named helpers across three files; R2 about 1,230 lines across two.
