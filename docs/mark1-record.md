@@ -1437,3 +1437,39 @@ Source: references/mark_1_reply_24.md, answering docs/review-context-15.md (e342
   - the other 52 long functions wait until a lane touches their file (the forward-only rule);
   - no Rust port.
 - **Footprint:** R1 rewrites about 1,460 lines of function bodies as named helpers across three files; R2 about 1,230 lines across two.
+
+## 32. Round w24: E52 part 2, the rules hook, refactor R1 (2026-12-19)
+
+Six Sonnet agents worked file-disjoint lanes in the live tree: e52, heat, motion, bodies, paths, plus one sceptic. The sceptic passed every lane and the whole-tree stepcheck against base43 (only flee and fire_alarm differ, both declared; facts 49 of 49). The main session read the refactor diffs. Reports: WORK w24/<lane>/report.md and w24/sceptic.json. Build map rows E52, E54 and E55, and the E42 open items.
+
+1. **E52 part 2: the cause was skin faces.**
+   - **The cause.** A gas at 38 C or more beside a body started a skin face. A body with a settling face has no twin, so quiet turns probed and stepped.
+   - **The fixes:**
+     - Faces now start at the burn law's own 44 C, below which a face reads nothing.
+     - A held proof now jumps a short hop of 300-1,199 ticks.
+   - **Exactness:** both are declared, not bit-identical; the twins are within budget.
+   - **The result:** rules turns 94-133 went from 56.5 s to 32.0 s a turn, so a day projects to about 2.25 h, against the reviewer's 0.9 h.
+2. **E54, a physics-accuracy fault behind the rest: the fold under-cools a warm room.**
+   - From a 30 C room, ticks shed 102.7 kJ in a turn; the fold sheds 2.1 kJ. At 21 C they agree.
+   - So in a folded day the seed-10 room climbed to 38-47 C, which feeds sweat and thirst in every arm. The MVP-1 reading's later hours are suspect for that reason.
+   - The likely terms are slownet's TWIN_CONVECTION and TWIN_FILM, both (u) and fitted near ambient.
+3. **The rules-chooser hook.** RulesLog in mvp1_run.py records the rules arm's picks in the same log as the mind arms. On 10 turns with the hook on and off, the world is bit-identical (tick, digest, E hash, bodies).
+4. **Carried C's 48 drinks.**
+   - 106 of its 109 thirsty turns were before its first drink: the mind did not walk to the jug.
+   - After a cup, the oral credit fades as designed. One cup is a quarter of a 1 L deficit.
+   - 44 cups came at thirst 0.0. A water cup counts as food in the mouth for hunger, so hunger fell and C kept drinking until the 12 L jug was empty, leaving A and B none. This is for the owner to judge (build map, E42 open items).
+5. **Refactor R1 is done:**
+
+   | function | lines before | lines after |
+   |---|---|---|
+   | _law_conduct | 211 | 71 |
+   | _burn_cells | 382 | 97 |
+   | _stride | 195 | 59 |
+   | _law_footing | 213 | 43 |
+   | _land_body | 458 | 63 |
+
+   - Every file is ALL SAME with no declared case, and facts hold 49 of 49.
+   - The slowdown is at most 0.6 percent.
+   - 551 of the 588 old statements carried over word for word. The rest were traced by hand.
+   - 29 cache paths in 26 files are portable.
+6. **One test was corrected.** test_e41's boundary property now holds a jump made after the decision to the next wait's boundary, rather than skipping it.
