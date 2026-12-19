@@ -54,6 +54,10 @@ STEP_CHUNK = 40                  # real ticks per look while blocked (the longes
 # gate is only asked more often; no tick law and no fold changes. (Which ticks are stepped and which folded differs, so
 # a world is not bit-identical to the old chunking: it is the same fold at its existing budgets, twin-verified.)
 STEP_CHUNK_FIRST = 1
+# E52 part 2: the least hop (ticks) a fold jumps on a proof it REUSES (the state is the one the last probe ended on, so the probe costs a
+# digest and no ticks). A jump costs about 5 s of the coupled bodies' chunk and the net whatever its length, and a real tick about 0.04 s in
+# this room, so a hop under about 125 ticks is cheaper stepped; 300 keeps a margin. A hop with no proof to reuse still needs the probe's period.
+REUSE_HOP_MIN = 300
 
 
 # ──────────────────────────────────────────────────────── plain data ──
@@ -895,46 +899,55 @@ def advance(w, ticks=None, *, seconds=None, until=None, who=None, approx=False,
             return finish("blocked")
         left = target - w.tick
         stepped_now = False
-        if w.tick >= next_probe and left > 2 * Q.PERIOD + 4:
+        if w.tick >= next_probe and left > REUSE_HOP_MIN + 4:
             q = Q.quiet(w, tier, probe_=False, sched=sched)
             if q.ok:
                 chunk = STEP_CHUNK_FIRST
                 until_ = q.until if q.until is not None else target
                 hop = min(until_ - 2, target)
-                if hop - w.tick >= 2 * Q.PERIOD:
-                    before = w.tick
-                    q = Q.quiet(w, tier, probe_=True, sched=sched, pre=q)
+                # A hop of two periods or more pays for a probe (one period of real ticks, unless the last probe's proof
+                # still holds, which costs a digest). A shorter hop, down to REUSE_HOP_MIN, is jumped only on a proof
+                # that holds (E52 part 2: the stretch before an event nearer than two periods, and the tail of a turn,
+                # were stepped whole whether or not the proof held); with none the event is stepped to and past.
+                full = hop - w.tick >= 2 * Q.PERIOD
+                pq = None
+                before = w.tick
+                if full:
+                    pq = Q.quiet(w, tier, probe_=True, sched=sched, pre=q)
                     rep.stepped += w.tick - before
-                    if q.ok:
-                        until_ = q.until if q.until is not None else target
-                        hop = min(until_ - 2, target)
-                        n = hop - w.tick
-                        if n >= 1:
-                            ok, info = _jump(w, n, q, tier, sched)
-                            if ok:
-                                n = info.get("n", n)             # a coupled jump may end at a chunk edge
-                                rep.jumped += n
-                                jumps.append((before, n, tier >= 1 and bool(q.owned)))
-                                if info.get("why"):
-                                    seen.append(("thermal", None, info["why"]))
-                            else:
-                                seen.append(("thermal", None, str(info)))
-                                next_probe = w.tick + PROBE_BACKOFF
-                        if done_by_wake():
+                elif hop - w.tick >= REUSE_HOP_MIN:
+                    pq = Q.quiet(w, tier, probe_=True, sched=sched, pre=q, reuse_only=True)
+                if pq is not None and pq.ok:
+                    q = pq
+                    until_ = q.until if q.until is not None else target
+                    hop = min(until_ - 2, target)
+                    n = hop - w.tick
+                    if n >= 1:
+                        ok, info = _jump(w, n, q, tier, sched)
+                        if ok:
+                            n = info.get("n", n)             # a coupled jump may end at a chunk edge
+                            rep.jumped += n
+                            jumps.append((before, n, tier >= 1 and bool(q.owned)))
+                            if info.get("why"):
+                                seen.append(("thermal", None, info["why"]))
+                        else:
+                            seen.append(("thermal", None, str(info)))
+                            next_probe = w.tick + PROBE_BACKOFF
+                    if done_by_wake():
+                        return finish("woke")
+                    if w.tick < target and w.tick >= hop and until_ - 2 <= hop:
+                        # now 2 ticks before the event: let the tick laws play it
+                        if _step(w, min(target - w.tick, 4), rep,
+                                 lambda ww: done_by_wake()):
                             return finish("woke")
-                        if w.tick < target and w.tick >= hop and until_ - 2 <= hop:
-                            # now 2 ticks before the event: let the tick laws play it
-                            if _step(w, min(target - w.tick, 4), rep,
-                                     lambda ww: done_by_wake()):
-                                return finish("woke")
-                        stepped_now = True
-                    else:
-                        for b in q.blockers[:8]:
-                            _remember(seen, b)
-                        next_probe = w.tick + PROBE_BACKOFF
-                        stepped_now = True
+                    stepped_now = True
+                elif full:
+                    for b in pq.blockers[:8]:
+                        _remember(seen, b)
+                    next_probe = w.tick + PROBE_BACKOFF
+                    stepped_now = True
                 else:
-                    # the event is near: step to it and past it
+                    # the event is near (or no proof to reuse): step to it and past it
                     k = max(1, min(left, (until_ + 3) - w.tick))
                     if _step(w, k, rep, lambda ww: done_by_wake()):
                         return finish("woke")

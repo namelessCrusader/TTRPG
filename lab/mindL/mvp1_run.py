@@ -47,10 +47,13 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
 
-SCR = Path("/home/nisargparikh/.cache/mark1-build/mvp1")
+from src.mind.seam import Blind  # noqa: E402
+
+WORK = Path(os.environ.get("MARK1_WORK") or os.path.expanduser("~/.cache/mark1-build"))
+SCR = WORK / "mvp1"
 RES = ROOT / "lab" / "results" / "mindL6" / "MVP1"
-B3U_CH = Path("/home/nisargparikh/.cache/mark1-build/mindL6/B3U/childhoods")
-CAP_SH = "/home/nisargparikh/.cache/mark1-build/cap.sh"
+B3U_CH = WORK / "mindL6" / "B3U" / "childhoods"
+CAP_SH = str(WORK / "cap.sh")
 RULE = "PASS_RULE_MVP1 + addendum 1 (2026-12-06) + addendum 2 (2026-12-10) + addendum 3 (PASS_RULE_MVP1_addendum3_2026-12-13.txt) + addendum 4 (PASS_RULE_MVP1_addendum4_2026-12-13.txt: the effort form of section 2 superseded)"
 SEEDS = tuple(range(11, 21))
 SMOKE_SEED = 10
@@ -61,6 +64,7 @@ PERSONS = ("Jon", "Mara", "Pip")   # lab/mindL/b2.PEOPLE[:3]: carried body i (A,
 CHECK_DIRS = ("src/voxel", "src/mind")
 SIGNS = ("hunger", "thirst", "hurt")      # what one body reads of another (lab/world2 perceived_need): hurt = the other's safety number (addendum 3)
 TICK_S = 0.025
+RULES_HOOK = True                  # the rules arm's pick record (RulesLog); False is the arm as it was, for the bit-identity proof
 
 
 class RefuseRun(RuntimeError):
@@ -327,6 +331,33 @@ class Tap:
         return f(req) if f else None
 
 
+class RulesLog(Blind):
+    """The rules arm's typed chooser with the household's pick record (w24/e52, N27): `log` gets the same {"kind": "pick", ...} rows the mind
+    arms' Household writes (request, who, key, pick, p), so a driver that counts picks through `run.household.log` counts this arm too.
+    LOGGING ONLY: the decision is the rules chooser's own object, returned untouched, so the arm's trajectory is the same with or without it.
+    It stands in for the household in `Run` (finish, drop, night_end do nothing: a rules body learns nothing); `rules_only` keeps `weights()` at None."""
+    rules_only = True
+
+    def __init__(self, chooser, clock):
+        super().__init__(chooser)
+        self.log, self.agents, self.clock = [], {}, clock
+
+    def decide(self, req, seen):
+        d = super().decide(req, seen)
+        o = seen.menu.options[d.pick]
+        self.log.append(dict(kind="pick", request=req.id, who=req.who, key=o.key, pick=d.pick, p=float(d.probs[d.pick]) if d.probs else None, t=int(self.clock())))
+        return d
+
+    def finish(self, who, body=None, terminal=True):
+        return None
+
+    def drop(self, who):
+        return None
+
+    def night_end(self):
+        return None
+
+
 # ================================================================== one (seed, arm)
 class Run:
     """Everything one (seed, arm) holds; this object is what a checkpoint pickles."""
@@ -364,6 +395,8 @@ class Run:
         pids = [str(p["pid"]) for p in room["persons"]]
         if self.arm == "rules":
             typed = Blind(Rules(self.seed))
+            if RULES_HOOK:
+                self.household = typed = RulesLog(Rules(self.seed), Clock(w))
         else:
             blobs = load_blobs(self.seed)
             kinds = {pid: blobs[i][1] for i, pid in enumerate(pids)}
@@ -409,7 +442,7 @@ class Run:
 
     # ---- the day's record
     def weights(self):
-        if self.household is None:
+        if self.household is None or getattr(self.household, "rules_only", False):
             return None
         import numpy as np
         from lab.mindL import reader

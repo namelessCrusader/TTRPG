@@ -729,7 +729,7 @@ def _holds(region, inner):
     return all(r.start <= i.start and r.stop >= i.stop for r, i in zip(region, inner))
 
 
-def quiet(w, tier=0, probe_=False, sched=None, pre=None):
+def quiet(w, tier=0, probe_=False, sched=None, pre=None, reuse_only=False):
     """quiet(w, tier) -> Quiet. Without the probe it answers only 'the cheap
     gates are closed' (ok False when any is open, with the reasons). With the
     probe (probe_=True) it also steps one real period and proves the state is
@@ -737,14 +737,18 @@ def quiet(w, tier=0, probe_=False, sched=None, pre=None):
 
     `pre` is the answer of a call without the probe made a moment ago on the same world, with nothing stepped or
     changed since (the driver's own two questions in a row): its plan and regions are used as they are, and the
-    cheap gates and the thermal net are not asked again (the net's check is about a second in a room)."""
+    cheap gates and the thermal net are not asked again (the net's check is about a second in a room).
+
+    `reuse_only` (with the probe): take the PROOF of the last probe when it still holds, and otherwise step nothing and
+    answer not quiet ("no proof to reuse"): the driver asks it for a hop too short to pay for a probe's period of
+    ticks (E52, slowtime.REUSE_HOP_MIN)."""
     if not w.skip_quiet:
         return Quiet(False, w.tick, [Blocker("skip", "world", "skipping is off")], tier=tier)
     if pre is not None and pre.ok and pre.tier == tier:
         plan, owned, bl = list(pre.plan), pre.owned, []
     else:
         plan, owned, bl = _cheap_answer(w, tier, sched)
-    return _quiet_rest(w, tier, probe_, sched, plan, owned, bl)
+    return _quiet_rest(w, tier, probe_, sched, plan, owned, bl, reuse_only)
 
 
 def _cheap_answer(w, tier, sched):
@@ -766,7 +770,7 @@ def _cheap_answer(w, tier, sched):
     return plan, owned, bl
 
 
-def _quiet_rest(w, tier, probe_, sched, plan, owned, bl):
+def _quiet_rest(w, tier, probe_, sched, plan, owned, bl, reuse_only=False):
     if bl:
         return Quiet(False, w.tick, bl, tier=tier, owned=owned)
     hz = horizon(w, plan, sched)
@@ -784,6 +788,8 @@ def _quiet_rest(w, tier, probe_, sched, plan, owned, bl):
     if proof is not None and proof["key"] == key and _proof_holds(w, tier, region, extra, proof):
         ok, changed, rates = True, [], proof["rates"]
         sched.proof_hits = getattr(sched, "proof_hits", 0) + 1
+    elif reuse_only:
+        return Quiet(False, w.tick, [Blocker("probe", "proof", "no proof to reuse")], tier=tier, owned=owned)
     else:
         ok, changed, rates = probe(w, tier, region, sched, extra)
         if sched is not None:

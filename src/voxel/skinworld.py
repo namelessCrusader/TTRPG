@@ -69,8 +69,19 @@ from . import bricks as _BR
 from . import injury as IJ, skinburn as SB
 from .materials import AIR, FLESH, FLUID, TICK_S
 
-T_ACT_HOT = 38.0            # a gas or liquid this warm starts a face (u)
-T_ACT_SOLID = 44.0          # a solid this warm starts a face: where damage starts (Moritz and Henriques)
+# WHERE A FACE STARTS (w24/e52, the partial fold refusal). A face is the burn law's record: it gains omega only above
+# skinburn.T_DAMAGE and hurts only above skinburn.PAIN_T0, both 44 C, and a surface can never be warmer than what
+# touches it. An exposure below 44 C therefore changes nothing a face reads out (omega, degree, pain, shock, the
+# hand), whether the neighbour is a gas, a liquid or a solid; it only made a face that stayed "still settling" for as
+# long as the air stood at 38 C or more, and a body with a warm face is carried by no twin (slowtwins) and never
+# reaches a fixed point (the face's profile and its open-joule residual change every tick), so the sealed room of
+# the MVP-1 day, whose air near the ceiling climbs past 38 C from about hour 8, was stepped for 600 to 2,000 ticks a
+# turn for the rest of the day, with every body still. One number for all three kinds: where damage starts (Moritz
+# and Henriques). The old gas and liquid line, 38 C, was an unverified margin (u). A flash or a flame goes through
+# 38 to 44 C within a few ticks; the face it starts at 44 C rests at the body's own temperature and is warmed by the
+# exposure from then on (the 38 to 44 C pre-warming is the only difference, seconds of skin warming below any damage).
+T_ACT_SOLID = SB.T_DAMAGE   # a solid this warm starts a face: where damage starts (Moritz and Henriques)
+T_ACT_HOT = SB.T_DAMAGE     # a gas or liquid this warm starts a face: the same line (was 38 C (u))
 WARM_T = 34.0               # a face this warm at its top six nodes is still settling (skinburn.prunable)
 HAND_BURN_WEIGHT = 0.5      # a fully burned hand keeps half its squeeze (u)
 GAS_H_FIRE = 25.0           # W/m2K, EN 1991-1-2 convective coefficient of a fire-exposed surface (k)

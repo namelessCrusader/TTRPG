@@ -211,8 +211,13 @@ def test_P_a_fold_never_crosses_a_decision_boundary():
     n = (end - start) + 400
     rep = ST.advance(w, n, approx=True, sched=w.slow, max_fine_ticks=2000)
     assert rep.jumped > 0.3 * (end - start)
+    # w24 (E52): a held proof now also jumps the short tail after the decision (slowtime.REUSE_HOP_MIN), inside
+    # the wait the mind started at `end`; such a jump is held to THAT wait's boundary, with the same margin
+    end2 = _wait_ends(p)
+    assert end2 > end
     for before, k, _owned in rep.jumps:
-        assert before + k <= end - 2, (before, k, end)         # the margin of two ticks the jump always keeps
+        lim = end if before < end else end2
+        assert before + k <= lim - 2, (before, k, lim)         # the margin of two ticks the jump always keeps
     # and the mind was asked at the end of the wait, by the ticks
     assert [e for e in w.policy.backend.job_events if e.phase == "start"][1].t >= end
 
