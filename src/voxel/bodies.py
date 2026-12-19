@@ -140,6 +140,43 @@ def _labels(cells):
     return lab
 
 
+def _com_drop_m(b, pose, mtot, vox_m):
+    """How far the body's centre of mass fell (metres): its mass-weighted height
+    on the way in less its mass-weighted height at the landing pose."""
+    return float(((b["masses"] * b["cells"][:, 2]).sum()
+                  - (b["masses"] * pose[:, 2].astype(np.float32)).sum()) / mtot) * vox_m
+
+
+def _blow_joules(b, pose, mtot, vox_m):
+    """The energy a landing arrives with: a swing's rotational energy, a flying
+    body's kinetic energy, or a fall's lost height (m g dh)."""
+    if b.get("Nm"):
+        # A SWING ARRIVES WITH ITS ROTATIONAL ENERGY, and it arrives on
+        # WHAT STOPPED IT — not on whatever happens to be underneath. A
+        # falling thing is judged by the floor it meets; a swung thing is
+        # judged by the thing it hit, which is the only difference between
+        # leaning on an axe and swinging one.
+        w_s = b["omega"] / max(TICK_S, 1e-9)          # rad/tick -> rad/s
+        joules = 0.5 * b["I"] * w_s * w_s
+    elif b.get("fly"):
+        # IT ARRIVES WITH WHAT IT IS CARRYING. A flying body's blow is its
+        # kinetic energy, not the height it happens to have lost — which is
+        # the whole difference between a stone dropped on a plank and the
+        # same stone thrown at it, and the difference between leaning on an
+        # axe and swinging one.
+        v = float(np.linalg.norm(b["vel"]))
+        joules = 0.5 * (mtot / 1000.0) * v * v
+    else:
+        dh = _com_drop_m(b, pose, mtot, vox_m)
+        joules = max(dh, 0.0) * 9.81 * (mtot / 1000.0)
+    return joules
+
+
+def _others_flesh(landed_fl, eids_all, q):
+    """The cells a landing put that are somebody else's flesh than q's."""
+    return landed_fl & (eids_all != 0) & (eids_all != q.get("eid", 0))
+
+
 class BodiesMixin:
     # THE MATERIAL LAWS (T9, wave 13b): which of matlaws.ALL_LAWS are on. A CLASS
     # attribute, so a saved world still loads; `w.mat_laws = frozenset()` gives
@@ -1251,67 +1288,57 @@ class BodiesMixin:
             and len(struck) > 0 and self._offers_stage(struck)
         if b.get("paid_J") and not late:
             self._book_swing(b, b["cells"] if struck is None or not len(struck) else struck)
-        if b.get("part"):
-            # A LIMB IS HELD AT ITS JOINT. Rasterising it wherever the swing
-            # stopped leaves the far end nowhere near the body, and a lump of
-            # flesh that touches nothing is not an arm any more — measured, a
-            # person went from one piece to three and left 18 voxels of hand on
-            # the floor. Hanging IS the rest state of something pivoted at one
-            # end, so the arm comes back to it once the blow is spent. The
-            # swing is a transient; what it is attached to is not.
-            pose = np.round(b["cells"]).astype(np.int64)
-            # AND THE JOINT IS WHERE THE BODY IS NOW. A man can take a step
-            # while his arm is out, and an arm put back where it left from
-            # landed a step away from him: measured on fuzzer seed 134, a
-            # 54-voxel arm lying on the floor beside its owner for the rest of
-            # the run. So it may come back moved by as much as the rest of him
-            # moved, read off his deed, which is his body without the arm.
-            # That reading is only as good as the deed, so the move is taken
-            # only when it is better: the arm on the body beats the arm off
-            # it, and then fewer cells in the way; a tie stays where it was.
-            q = next((r for r in self.persons if r["name"] == b.get("owner")
-                      and r.get("_own")), None)
-            bases = [pose]
-            if q is not None and b.get("body_at") is not None:
-                now = np.array([c for c in q["_own"] if self.mat[c] == FLESH],
-                               np.int64).reshape(-1, 3)
-                step = np.rint(now.mean(axis=0) - b["body_at"]).astype(
-                    np.int64) if len(now) else np.zeros(3, np.int64)
-                if step.any():
-                    bases.append(pose + step)
-                    pose = min((pose, pose + step), key=lambda c: (
-                        self._off_body(now, c[b["mats"] == FLESH]),
-                        self._in_the_way(c)))
-            # AND IT COMES BACK WHOLE, ONTO HIM. Where it left from can be
-            # taken by now (he turned, crouched or stepped into it, or
-            # something fell there), and the cells in the way were piled up
-            # their columns as debris. Or he has moved, and an arm that was
-            # raised when it left (drawn as two strips that each meet only
-            # his shoulder) came back beside him as two halves of an arm
-            # (fuzzer seeds 2, 12, 19, 36: [342, 27, 27]). So it comes back
-            # moved by a cell or two, the nearest move that is clear and has
-            # every piece of it touching him; only when there is none is it
-            # put down as before.
-            fl = b["mats"] == FLESH
-            if q is not None and fl.any():
-                own = np.array([c for c in q["_own"] if self.mat[c] == FLESH],
-                               np.int64).reshape(-1, 3)
-                # ON HIM is every piece of it touching him: an arm drawn
-                # raised can be two strips that each meet the shoulder and
-                # not each other, and one of them touching is half an arm on.
-                lab = _labels(np.round(b["cells"][fl]))
+        pose = self._landing_pose(b, theta)
+        # IMPACT: the body's centre of mass FELL — that energy is paid out over
+        # the cells that strike first, each judged by its own material's
+        # toughness. A keeling vat of glass bursts on the shelf edge; a keeling
+        # tree of wood just booms.
+        vox_m = 0.1 * self.scale
+        mtot = max(float(b["masses"].sum()), 1e-6)
+        joules = _blow_joules(b, pose, mtot, vox_m)
 
-                def on(c):
-                    return all(self._touches(own, c[fl][lab == i])
-                               for i in range(int(lab.max()) + 1))
-                if len(own) and not (self._in_the_way(pose) == 0 and on(pose)):
-                    best = None
-                    for base in bases:
-                        mv = self._clear_move(base, self._moves(2, 2, 2),
-                                              lambda m, base=base: on(base + m))
-                        if mv is not None and (best is None or
-                                               (mv * mv).sum() < (best * best).sum()):
-                            best, pose = mv, base + mv
+        # A BLOW WOUNDS what it lands on and what lands. Flesh does not shatter
+        # — TOUGH[FLESH] is a deforms-not-fragments number — but tissue takes
+        # real damage far below that, and the same energy-per-contact-area
+        # arithmetic that bursts glass is what breaks a leg. Anything beyond
+        # the bruise threshold is absorbed by the BODY, not the cell.
+        bruise = BODY["bruise_kJm2"] * 1000.0 * vox_m ** 2
+        if struck is not None and len(struck):
+            self._spend(b, struck, joules)
+            if late:
+                self._book_swing(b, struck)
+        if b.get("part"):
+            # the blow has already been spent on what stopped it. An arm does
+            # take the same impulse back — Newton's third — but paying the
+            # whole energy TWICE, once to the post and once to the hand, is not
+            # that law, it is double counting.
+            joules = 0.0
+        contact = pose[:, 2] <= pose[:, 2].min() + 1
+        shares = self._roll_shares(b, pose, vox_m)
+        lands_box = self._announce_landing(b, pose, contact, joules)
+        e_per = joules / float(shares) / max(int(contact.sum()), 1)
+        put, kept, sore = self._raster_body(b, pose, contact, e_per, shares,
+                                            bruise, vox_m, lands_box)
+        self._give_back_fall(b, pose, put, mtot, vox_m)
+        self._hurt_by_fall(b, joules, pose, contact, shares, sore, lands_box)
+
+        self._torque_solid = None                        # lattice changed: recheck
+        self._things_moved(b["eids"])
+        if b.get("part") and b.get("seg") and b.get("owner") is not None:
+            self._limb_rests(b, put, kept)
+        put_all, k_all, eids_all, landed_fl = self._landed_arrays(b, put, kept)
+        if b.get("owner") is not None and not b.get("part"):   # hand the person
+            self._land_owner(b, put, put_all, k_all, eids_all, landed_fl)   # their own body, exactly where it came down
+        if not b.get("part") and put:
+            self._land_companions(b, put_all, eids_all, landed_fl)
+        return put_all[landed_fl], eids_all[landed_fl]   # the flesh it put
+
+    def _landing_pose(self, b, theta):
+        """Where the landing puts the body (an (n, 3) int cell array): a limb
+        at its joint, a thing as it turned, a person's body laid down."""
+        if b.get("part"):
+            pose, q, bases = self._limb_pose_at_joint(b)
+            pose = self._limb_onto_owner(b, q, pose, bases)
         elif b.get("fly") or not any(q["name"] == b.get("owner")
                                      for q in self.persons):
             # a thing, not a person: an owner that names no one here (a
@@ -1334,51 +1361,81 @@ class BodiesMixin:
                     pose = pose + mv
         else:
             pose = self._lay_down(b, theta)          # somebody's body
-        nx, ny, nz = self.shape
-        put = []
-        # IMPACT: the body's centre of mass FELL — that energy is paid out over
-        # the cells that strike first, each judged by its own material's
-        # toughness. A keeling vat of glass bursts on the shelf edge; a keeling
-        # tree of wood just booms.
-        vox_m = 0.1 * self.scale
-        mtot = max(float(b["masses"].sum()), 1e-6)
-        if b.get("Nm"):
-            # A SWING ARRIVES WITH ITS ROTATIONAL ENERGY, and it arrives on
-            # WHAT STOPPED IT — not on whatever happens to be underneath. A
-            # falling thing is judged by the floor it meets; a swung thing is
-            # judged by the thing it hit, which is the only difference between
-            # leaning on an axe and swinging one.
-            w_s = b["omega"] / max(TICK_S, 1e-9)          # rad/tick -> rad/s
-            joules = 0.5 * b["I"] * w_s * w_s
-        elif b.get("fly"):
-            # IT ARRIVES WITH WHAT IT IS CARRYING. A flying body's blow is its
-            # kinetic energy, not the height it happens to have lost — which is
-            # the whole difference between a stone dropped on a plank and the
-            # same stone thrown at it, and the difference between leaning on an
-            # axe and swinging one.
-            v = float(np.linalg.norm(b["vel"]))
-            joules = 0.5 * (mtot / 1000.0) * v * v
-        else:
-            dh = float(((b["masses"] * b["cells"][:, 2]).sum()
-                        - (b["masses"] * pose[:, 2].astype(np.float32)).sum()) / mtot) * vox_m
-            joules = max(dh, 0.0) * 9.81 * (mtot / 1000.0)
-        # A BLOW WOUNDS what it lands on and what lands. Flesh does not shatter
-        # — TOUGH[FLESH] is a deforms-not-fragments number — but tissue takes
-        # real damage far below that, and the same energy-per-contact-area
-        # arithmetic that bursts glass is what breaks a leg. Anything beyond
-        # the bruise threshold is absorbed by the BODY, not the cell.
-        bruise = BODY["bruise_kJm2"] * 1000.0 * vox_m ** 2
-        if struck is not None and len(struck):
-            self._spend(b, struck, joules)
-            if late:
-                self._book_swing(b, struck)
-        if b.get("part"):
-            # the blow has already been spent on what stopped it. An arm does
-            # take the same impulse back — Newton's third — but paying the
-            # whole energy TWICE, once to the post and once to the hand, is not
-            # that law, it is double counting.
-            joules = 0.0
-        contact = pose[:, 2] <= pose[:, 2].min() + 1
+        return pose
+
+    def _limb_pose_at_joint(self, b):
+        """A limb's landing pose before the clear-move search: held at its joint,
+        moved by the step its owner took if that is the better fit. Returns
+        (pose, q, bases) with q the owner's record (or None)."""
+        # A LIMB IS HELD AT ITS JOINT. Rasterising it wherever the swing
+        # stopped leaves the far end nowhere near the body, and a lump of
+        # flesh that touches nothing is not an arm any more — measured, a
+        # person went from one piece to three and left 18 voxels of hand on
+        # the floor. Hanging IS the rest state of something pivoted at one
+        # end, so the arm comes back to it once the blow is spent. The
+        # swing is a transient; what it is attached to is not.
+        pose = np.round(b["cells"]).astype(np.int64)
+        # AND THE JOINT IS WHERE THE BODY IS NOW. A man can take a step
+        # while his arm is out, and an arm put back where it left from
+        # landed a step away from him: measured on fuzzer seed 134, a
+        # 54-voxel arm lying on the floor beside its owner for the rest of
+        # the run. So it may come back moved by as much as the rest of him
+        # moved, read off his deed, which is his body without the arm.
+        # That reading is only as good as the deed, so the move is taken
+        # only when it is better: the arm on the body beats the arm off
+        # it, and then fewer cells in the way; a tie stays where it was.
+        q = next((r for r in self.persons if r["name"] == b.get("owner")
+                  and r.get("_own")), None)
+        bases = [pose]
+        if q is not None and b.get("body_at") is not None:
+            now = np.array([c for c in q["_own"] if self.mat[c] == FLESH],
+                           np.int64).reshape(-1, 3)
+            step = np.rint(now.mean(axis=0) - b["body_at"]).astype(
+                np.int64) if len(now) else np.zeros(3, np.int64)
+            if step.any():
+                bases.append(pose + step)
+                pose = min((pose, pose + step), key=lambda c: (
+                    self._off_body(now, c[b["mats"] == FLESH]),
+                    self._in_the_way(c)))
+        return pose, q, bases
+
+    def _limb_onto_owner(self, b, q, pose, bases):
+        """The limb comes back whole onto its owner: the nearest move that is clear
+        with every piece of it touching him; the pose it has when there is none."""
+        # AND IT COMES BACK WHOLE, ONTO HIM. Where it left from can be
+        # taken by now (he turned, crouched or stepped into it, or
+        # something fell there), and the cells in the way were piled up
+        # their columns as debris. Or he has moved, and an arm that was
+        # raised when it left (drawn as two strips that each meet only
+        # his shoulder) came back beside him as two halves of an arm
+        # (fuzzer seeds 2, 12, 19, 36: [342, 27, 27]). So it comes back
+        # moved by a cell or two, the nearest move that is clear and has
+        # every piece of it touching him; only when there is none is it
+        # put down as before.
+        fl = b["mats"] == FLESH
+        if q is not None and fl.any():
+            own = np.array([c for c in q["_own"] if self.mat[c] == FLESH],
+                           np.int64).reshape(-1, 3)
+            # ON HIM is every piece of it touching him: an arm drawn
+            # raised can be two strips that each meet the shoulder and
+            # not each other, and one of them touching is half an arm on.
+            lab = _labels(np.round(b["cells"][fl]))
+
+            def on(c):
+                return all(self._touches(own, c[fl][lab == i])
+                           for i in range(int(lab.max()) + 1))
+            if len(own) and not (self._in_the_way(pose) == 0 and on(pose)):
+                best = None
+                for base in bases:
+                    mv = self._clear_move(base, self._moves(2, 2, 2),
+                                          lambda m, base=base: on(base + m))
+                    if mv is not None and (best is None or
+                                           (mv * mv).sum() < (best * best).sum()):
+                        best, pose = mv, base + mv
+        return pose
+
+    def _roll_shares(self, b, pose, vox_m):
+        """How many parts a roll divides the landing into (1 when there is none)."""
         # A ROLL IS NOT ONE LANDING. It is several, each taking a share of the
         # fall on a different part of you — feet, then hip, then back, then
         # shoulder — and tissue damage is a THRESHOLD, so a blow divided into
@@ -1401,6 +1458,11 @@ class BodiesMixin:
                 self.emit("rolls", actor=who["pid"], result="with_it",
                           text=f"{who['name']} rolls with it",
                           to=who, site="land:rolls_with_it")
+        return shares
+
+    def _announce_landing(self, b, pose, contact, joules):
+        """The noise of a landing and its deferred "lands" record (returns the
+        record's box, or None when no energy arrived)."""
         lands_box = None
         if joules > 0.0 and len(pose):
             lo = pose[np.argmin(pose[:, 2])]
@@ -1419,7 +1481,15 @@ class BodiesMixin:
             lands_box = self._defer("lands", actor=owner_pid2,
                                      place=tuple(int(v) for v in lo),
                                      db=float(joules), text="")
-        e_per = joules / float(shares) / max(int(contact.sum()), 1)
+        return lands_box
+
+    def _raster_body(self, b, pose, contact, e_per, shares, bruise, vox_m, lands_box):
+        """Set every cell of the body down at its pose, piling blocked cells
+        upward and losing what goes past the edge; the contact cells take the
+        blow. Returns (put, kept, sore): the cells put, which body cell each
+        belongs to, and the energy the faller's own flesh took."""
+        nx, ny, nz = self.shape
+        put = []
         sore = 0.0                          # energy the faller's own flesh took
         order = np.argsort(pose[:, 2])      # kept: put[k] belongs to kept[k],
         kept = []                           # so a landing can be told apart
@@ -1474,6 +1544,10 @@ class BodiesMixin:
                         self._shatter(dx, dy, dz, e_per / thr_i)
                 elif "damage" in self.mat_laws:      # and a landing that did not break it cracked it
                     matlaws.impact_damage(self, (dx, dy, dz), float(e_per), vox_m ** 2)
+        return put, kept, sore
+
+    def _give_back_fall(self, b, pose, put, mtot, vox_m):
+        """What the body climbed is given back when it falls (see below)."""
         if b.get("owner") is not None and not b.get("part") and put \
                 and hasattr(self, "_give_back_climb"):
             # W21 E51: WHAT THE BODY CLIMBED IS GIVEN BACK WHEN IT FALLS. The drop of its
@@ -1481,10 +1555,12 @@ class BodiesMixin:
             # climb potential as heat in his feet and the floor, as a walked descent does.
             who_l = next((q for q in self.persons if q["name"] == b["owner"]), None)
             if who_l is not None and who_l.get("_pe_J", 0.0) > 0.0:
-                dh_l = float(((b["masses"] * b["cells"][:, 2]).sum()
-                              - (b["masses"] * pose[:, 2].astype(np.float32)).sum()) / mtot) * vox_m
+                dh_l = _com_drop_m(b, pose, mtot, vox_m)
                 if dh_l > 0.0:
                     self._give_back_climb(who_l, dh_l * 9.81 * (mtot / 1000.0), np.asarray(put, np.int64))
+
+    def _hurt_by_fall(self, b, joules, pose, contact, shares, sore, lands_box):
+        """The fall wounds its owner (his own contact cells took `sore`)."""
         if b.get("owner") is not None and not b.get("part"):
             # A FALL HURTS. _land_body always paid 1/2 m v² against what a body
             # STRUCK and nothing against the body — a man dropped onto stone
@@ -1510,186 +1586,200 @@ class BodiesMixin:
                                   text=f"{q['name']} lands hard",
                                   to=q, site="land:lands_hard")
                     break
-        self._torque_solid = None                        # lattice changed: recheck
-        self._things_moved(b["eids"])
-        if b.get("part") and b.get("seg") and b.get("owner") is not None:
-            # EVERY CELL OF IT MAY HAVE LEFT THE WORLD — a limb swung off the
-            # edge comes back as nothing, and `np.array([])` is not a list of
-            # coordinates. Say the shape or the filter below has nothing to
-            # filter.
-            put_arr = np.array(put, np.int64).reshape(-1, 3)
-            mats_put = b["mats"][np.array(kept, np.int64)] \
-                if kept else b["mats"][:0]
-            for q in self.persons:            # the limb came to rest somewhere
-                if q["name"] == b["owner"] and q.get("segs") and q.get("_own"):
-                    # AND IT IS HIS AGAIN. The claims made while it was in the
-                    # air wrote his deed without it, and nothing said he was
-                    # short when it came back, so the next claim gave it to
-                    # whoever grew into it first. Before the corner is read:
-                    # the arm is part of the body every offset is taken from.
-                    self._add_to_deed(q, put_arr[mats_put == FLESH])
-                    q["_claim_tick"] = None   # and this tick's claim lacks it:
-                                              # a step later in the same tick
-                                              # walked off and left it behind
-                    origin = np.min(np.array(list(q["_own"])), axis=0)
-                    # only the FLESH is the limb — a swung tool came along for
-                    # the ride and is not part of anyone's arm
-                    # EACH BONE BACK TO ITS OWN OFFSETS. Writing the whole
-                    # arm under the arm's name leaves the bones holding the
-                    # cells they were in before the swing — which are empty —
-                    # and the next pose moves nothing and loses the limb.
-                    seg_put = b["segof"][np.array(kept, np.int64)] \
-                        if b.get("segof") is not None and kept \
-                        else np.where(mats_put == FLESH, 0, -1)
-                    for i, bone in enumerate(b.get("bones") or [b["seg"]]):
-                        q["segs"][bone] = put_arr[seg_put == i] - origin
-                    held = q.get("held")
-                    if held and held.get("eid"):
-                        # A NAMED THING IS HELD BY WHICH THING IT IS (3.3).
-                        # The grip goes back to the matter it was on: the
-                        # first cell of the thing in the swing is the grip's
-                        # (`_held_cells` puts it first, and `_swing` keeps the
-                        # order). Failing that, to any cell of the thing. The
-                        # first cell that is not flesh, which is all an
-                        # unnamed grip has, need not be the iron the hand
-                        # closed on when the axe is iron and wood.
-                        k = np.array(kept, np.int64)
-                        eids_put = b["eids"][k] if kept else b["eids"][:0]
-                        mine = np.flatnonzero(eids_put == held["eid"])
-                        if b.get("segof") is not None and len(mine):
-                            grip = np.flatnonzero((b["segof"] == -1)
-                                                  & (b["eids"] == held["eid"]))
-                            at = np.flatnonzero(k[mine] == grip[0]) \
-                                if len(grip) else ()
-                            if len(at):
-                                mine = mine[at]
-                        if len(mine):
-                            c = tuple(map(int, put_arr[mine[0]]))
-                            held["cell"], held["mat"] = c, int(self.mat[c])
-                            held["label"] = MATNAME.get(held["mat"], "thing")
-                    elif held and (mats_put != FLESH).any():
-                        q["held"]["cell"] = tuple(map(
-                            int, put_arr[mats_put != FLESH][0]))
-                    break                     # say WHERE, or the next swing
-                                              # reaches for cells that have gone
+
+    def _limb_rests(self, b, put, kept):
+        """A limb came to rest: its owner's deed, bones and grip follow it."""
+        # EVERY CELL OF IT MAY HAVE LEFT THE WORLD — a limb swung off the
+        # edge comes back as nothing, and `np.array([])` is not a list of
+        # coordinates. Say the shape or the filter below has nothing to
+        # filter.
+        put_arr = np.array(put, np.int64).reshape(-1, 3)
+        mats_put = b["mats"][np.array(kept, np.int64)] \
+            if kept else b["mats"][:0]
+        for q in self.persons:            # the limb came to rest somewhere
+            if q["name"] == b["owner"] and q.get("segs") and q.get("_own"):
+                # AND IT IS HIS AGAIN. The claims made while it was in the
+                # air wrote his deed without it, and nothing said he was
+                # short when it came back, so the next claim gave it to
+                # whoever grew into it first. Before the corner is read:
+                # the arm is part of the body every offset is taken from.
+                self._add_to_deed(q, put_arr[mats_put == FLESH])
+                q["_claim_tick"] = None   # and this tick's claim lacks it:
+                                          # a step later in the same tick
+                                          # walked off and left it behind
+                origin = np.min(np.array(list(q["_own"])), axis=0)
+                # only the FLESH is the limb — a swung tool came along for
+                # the ride and is not part of anyone's arm
+                # EACH BONE BACK TO ITS OWN OFFSETS. Writing the whole
+                # arm under the arm's name leaves the bones holding the
+                # cells they were in before the swing — which are empty —
+                # and the next pose moves nothing and loses the limb.
+                seg_put = b["segof"][np.array(kept, np.int64)] \
+                    if b.get("segof") is not None and kept \
+                    else np.where(mats_put == FLESH, 0, -1)
+                for i, bone in enumerate(b.get("bones") or [b["seg"]]):
+                    q["segs"][bone] = put_arr[seg_put == i] - origin
+                held = q.get("held")
+                if held and held.get("eid"):
+                    # A NAMED THING IS HELD BY WHICH THING IT IS (3.3).
+                    # The grip goes back to the matter it was on: the
+                    # first cell of the thing in the swing is the grip's
+                    # (`_held_cells` puts it first, and `_swing` keeps the
+                    # order). Failing that, to any cell of the thing. The
+                    # first cell that is not flesh, which is all an
+                    # unnamed grip has, need not be the iron the hand
+                    # closed on when the axe is iron and wood.
+                    k = np.array(kept, np.int64)
+                    eids_put = b["eids"][k] if kept else b["eids"][:0]
+                    mine = np.flatnonzero(eids_put == held["eid"])
+                    if b.get("segof") is not None and len(mine):
+                        grip = np.flatnonzero((b["segof"] == -1)
+                                              & (b["eids"] == held["eid"]))
+                        at = np.flatnonzero(k[mine] == grip[0]) \
+                            if len(grip) else ()
+                        if len(at):
+                            mine = mine[at]
+                    if len(mine):
+                        c = tuple(map(int, put_arr[mine[0]]))
+                        held["cell"], held["mat"] = c, int(self.mat[c])
+                        held["label"] = MATNAME.get(held["mat"], "thing")
+                elif held and (mats_put != FLESH).any():
+                    q["held"]["cell"] = tuple(map(
+                        int, put_arr[mats_put != FLESH][0]))
+                break                     # say WHERE, or the next swing
+                                          # reaches for cells that have gone
+
+    def _landed_arrays(self, b, put, kept):
+        """The landing as arrays: (put_all, k_all, eids_all, landed_fl)."""
         put_all = np.array(put, np.int64).reshape(-1, 3)
         k_all = np.array(kept, np.int64)
         eids_all = b["eids"][k_all] if kept else b["eids"][:0]
         landed_fl = (b["mats"][k_all] == FLESH) if kept \
             else np.zeros(0, bool)
 
-        def theirs(q):
-            """The cells this landing put that are somebody else's flesh."""
-            return landed_fl & (eids_all != 0) & (eids_all != q.get("eid", 0))
-        if b.get("owner") is not None and not b.get("part"):   # hand the person
-            for q in self.persons:                       # their own body, exactly
-                if q["name"] == b["owner"]:              # where it came down
-                    if not put:
-                        # A LANDING CAN PLACE NOTHING, and it is not the end of
-                        # him. The limb branch above already knows the shape of
-                        # this — "a limb swung off the edge comes back as
-                        # nothing" — and the branch for the man it belongs to
-                        # went on to take the mean of those nothing cells. The
-                        # mean of an empty list is NaN and `int(NaN)` raises:
-                        # one world in 120 died here, at tick 1, on a body
-                        # travelling fast enough that every cell of its landing
-                        # pose was off the lattice.
-                        #
-                        # He keeps the anchor he had. The first version of this
-                        # guard reasoned that an empty landing meant he had
-                        # gone past the edge for good and marked him dead —
-                        # measured, and wrong: the body was still in
-                        # `self.bodies` with all 291 voxels, `gone` was empty,
-                        # and forty ticks later it came down and put 41 of them
-                        # back on the lattice. An empty landing is a landing
-                        # that did not take, and the flight carries on.
-                        #
-                        # AND IT MUST NOT TOUCH THE DEED EITHER. Writing
-                        # `_own = frozenset(put)` before this check wiped his
-                        # ownership with an empty set, which is how a man who
-                        # was halfway through landing ended up with no claim on
-                        # the voxels he had already put on the floor — and the
-                        # neighbour took them. Placing nothing changes nothing.
-                        break
-                    # THE DEED IS ADDED TO, NOT TAKEN WHOLESALE (roadmap 87).
-                    # A person can own more than one free body, so this runs
-                    # more than once for the same man, and each run used to
-                    # replace the deed: a second body of his carrying no flesh
-                    # wiped the good deed his real body had just set (harvest
-                    # seed 34: 692 voxels against 25). It also deeded the tool
-                    # he was holding. Now each landing adds its flesh.
+        return put_all, k_all, eids_all, landed_fl
+
+    def _land_owner(self, b, put, put_all, k_all, eids_all, landed_fl):
+        """Hand the person their own body, exactly where it came down."""
+        for q in self.persons:
+            if q["name"] == b["owner"]:
+                if not put:
+                    # A LANDING CAN PLACE NOTHING, and it is not the end of
+                    # him. The limb branch above already knows the shape of
+                    # this — "a limb swung off the edge comes back as
+                    # nothing" — and the branch for the man it belongs to
+                    # went on to take the mean of those nothing cells. The
+                    # mean of an empty list is NaN and `int(NaN)` raises:
+                    # one world in 120 died here, at tick 1, on a body
+                    # travelling fast enough that every cell of its landing
+                    # pose was off the lattice.
                     #
-                    # This fix was built once before and taken back out: with
-                    # the deed right, two men who came down interleaved had no
-                    # footing and were launched again every third tick, and
-                    # the wrong deed had hidden that by giving them one lump.
-                    # What changed since is the landing itself: it no longer
-                    # shreds a body (`_lay_down`), and the claim no longer
-                    # lets one man grow into another's missing cells.
-                    self._add_to_deed(q, np.array(put, np.int64))
-                    q["_claim_tick"] = None
-                    q["_landed"] = self.tick   # legs have to gather again
-                    # where he was left propped, if the walls hold him up:
-                    # the corner of his flesh, which physiology reads back
-                    own = np.array(list(q["_own"]), np.int64).reshape(-1, 3)
-                    q["_propped"] = (tuple(int(v) for v in own.min(axis=0))
-                                     if b.get("propped") and len(own) else None)
-                    if b.get("propped") and b.get("propped_way"):
-                        q["_propped_way"] = b["propped_way"]
-                    else:
-                        q.pop("_propped_way", None)
-                    # where he came down: what this landing put, less any
-                    # flesh of somebody else's that came down with him
-                    # (and less what he held: a stone in his hand is not
-                    # where HE is, `_with_held`)
-                    his = ~theirs(q)
-                    if b.get("held_from") is not None:
-                        his &= k_all < b["held_from"]
-                    at = put_all[his] if his.any() else put_all
-                    q["anchor"] = (int(round(float(np.mean(at[:, 0])))),
-                                   int(round(float(np.mean(at[:, 1])))))
-                    # AND WHAT HE HELD CAME DOWN WITH HIM (`_with_held`): the
-                    # grip goes where the cell in his hand went. If that one
-                    # cell did not land (past the edge of the world) but the
-                    # rest of the thing did, the hand is on the rest of it,
-                    # found by its eid as the limb's landing above does: a
-                    # grip is not lost because one cell of the thing was.
-                    # Only a thing with none of it left in the world is let
-                    # go (`_held_cells` finds it gone), and that is a fact,
-                    # not a choice the hand made.
-                    if b.get("grip") is not None and q.get("held"):
-                        g = np.flatnonzero(k_all == b["grip"])
-                        e = q["held"].get("eid") or 0
-                        if len(g):
-                            q["held"]["cell"] = tuple(map(int, put_all[g[0]]))
-                        elif e and (eids_all == e).any():
-                            c = tuple(map(int, put_all[eids_all == e][0]))
-                            q["held"]["cell"], q["held"]["mat"] = \
-                                c, int(self.mat[c])
-                            q["held"]["label"] = MATNAME.get(
-                                q["held"]["mat"], "thing")
-                    # HE COMES DOWN WITH THE SPEED HE HAD. The footing law
-                    # (`_law_footing`, the same tick) puts it into the turn he
-                    # makes if the landing leaves his weight past what holds
-                    # him up, as a push's speed (`push_person`); a landing
-                    # that leaves him balanced spends it, as it always did.
-                    if b.get("fly") and float(np.hypot(*b["vel"][:2])) > LAND_V:
-                        q["_land_v"] = (float(b["vel"][0]), float(b["vel"][1]))
+                    # He keeps the anchor he had. The first version of this
+                    # guard reasoned that an empty landing meant he had
+                    # gone past the edge for good and marked him dead —
+                    # measured, and wrong: the body was still in
+                    # `self.bodies` with all 291 voxels, `gone` was empty,
+                    # and forty ticks later it came down and put 41 of them
+                    # back on the lattice. An empty landing is a landing
+                    # that did not take, and the flight carries on.
+                    #
+                    # AND IT MUST NOT TOUCH THE DEED EITHER. Writing
+                    # `_own = frozenset(put)` before this check wiped his
+                    # ownership with an empty set, which is how a man who
+                    # was halfway through landing ended up with no claim on
+                    # the voxels he had already put on the floor — and the
+                    # neighbour took them. Placing nothing changes nothing.
                     break
-        if not b.get("part") and put:
-            # AND ANYONE ELSE WHOSE FLESH CAME DOWN IN IT has landed too, where
-            # his own flesh is: the owner of a body names one man, the eid on
-            # the flesh names everyone in it (`_launch`).
-            for q in self.persons:
-                if q["name"] == b.get("owner") or not q.get("eid"):
-                    continue
-                his = landed_fl & (eids_all == q["eid"])
-                if his.any():
-                    q["_claim_tick"] = None
-                    q["_landed"] = self.tick
-                    q["anchor"] = (int(round(float(put_all[his, 0].mean()))),
-                                   int(round(float(put_all[his, 1].mean()))))
-        return put_all[landed_fl], eids_all[landed_fl]   # the flesh it put
+                self._settle_owner(b, q, put, put_all, k_all, eids_all, landed_fl)
+                break
+
+    def _settle_owner(self, b, q, put, put_all, k_all, eids_all, landed_fl):
+        """The landing placed cells: add them to the deed, say where he came down
+        and what he came down with."""
+        # THE DEED IS ADDED TO, NOT TAKEN WHOLESALE (roadmap 87).
+        # A person can own more than one free body, so this runs
+        # more than once for the same man, and each run used to
+        # replace the deed: a second body of his carrying no flesh
+        # wiped the good deed his real body had just set (harvest
+        # seed 34: 692 voxels against 25). It also deeded the tool
+        # he was holding. Now each landing adds its flesh.
+        #
+        # This fix was built once before and taken back out: with
+        # the deed right, two men who came down interleaved had no
+        # footing and were launched again every third tick, and
+        # the wrong deed had hidden that by giving them one lump.
+        # What changed since is the landing itself: it no longer
+        # shreds a body (`_lay_down`), and the claim no longer
+        # lets one man grow into another's missing cells.
+        self._add_to_deed(q, np.array(put, np.int64))
+        q["_claim_tick"] = None
+        q["_landed"] = self.tick   # legs have to gather again
+        # where he was left propped, if the walls hold him up:
+        # the corner of his flesh, which physiology reads back
+        own = np.array(list(q["_own"]), np.int64).reshape(-1, 3)
+        q["_propped"] = (tuple(int(v) for v in own.min(axis=0))
+                         if b.get("propped") and len(own) else None)
+        if b.get("propped") and b.get("propped_way"):
+            q["_propped_way"] = b["propped_way"]
+        else:
+            q.pop("_propped_way", None)
+        # where he came down: what this landing put, less any
+        # flesh of somebody else's that came down with him
+        # (and less what he held: a stone in his hand is not
+        # where HE is, `_with_held`)
+        his = ~_others_flesh(landed_fl, eids_all, q)
+        if b.get("held_from") is not None:
+            his &= k_all < b["held_from"]
+        at = put_all[his] if his.any() else put_all
+        q["anchor"] = (int(round(float(np.mean(at[:, 0])))),
+                       int(round(float(np.mean(at[:, 1])))))
+        self._regrip_landed(b, q, put_all, k_all, eids_all)
+        # HE COMES DOWN WITH THE SPEED HE HAD. The footing law
+        # (`_law_footing`, the same tick) puts it into the turn he
+        # makes if the landing leaves his weight past what holds
+        # him up, as a push's speed (`push_person`); a landing
+        # that leaves him balanced spends it, as it always did.
+        if b.get("fly") and float(np.hypot(*b["vel"][:2])) > LAND_V:
+            q["_land_v"] = (float(b["vel"][0]), float(b["vel"][1]))
+
+    def _regrip_landed(self, b, q, put_all, k_all, eids_all):
+        """What he held came down with him: the grip goes where the cell in his
+        hand went."""
+        # AND WHAT HE HELD CAME DOWN WITH HIM (`_with_held`): the
+        # grip goes where the cell in his hand went. If that one
+        # cell did not land (past the edge of the world) but the
+        # rest of the thing did, the hand is on the rest of it,
+        # found by its eid as the limb's landing above does: a
+        # grip is not lost because one cell of the thing was.
+        # Only a thing with none of it left in the world is let
+        # go (`_held_cells` finds it gone), and that is a fact,
+        # not a choice the hand made.
+        if b.get("grip") is not None and q.get("held"):
+            g = np.flatnonzero(k_all == b["grip"])
+            e = q["held"].get("eid") or 0
+            if len(g):
+                q["held"]["cell"] = tuple(map(int, put_all[g[0]]))
+            elif e and (eids_all == e).any():
+                c = tuple(map(int, put_all[eids_all == e][0]))
+                q["held"]["cell"], q["held"]["mat"] = \
+                    c, int(self.mat[c])
+                q["held"]["label"] = MATNAME.get(
+                    q["held"]["mat"], "thing")
+
+    def _land_companions(self, b, put_all, eids_all, landed_fl):
+        """Anyone else whose flesh came down in the body has landed too."""
+        # AND ANYONE ELSE WHOSE FLESH CAME DOWN IN IT has landed too, where
+        # his own flesh is: the owner of a body names one man, the eid on
+        # the flesh names everyone in it (`_launch`).
+        for q in self.persons:
+            if q["name"] == b.get("owner") or not q.get("eid"):
+                continue
+            his = landed_fl & (eids_all == q["eid"])
+            if his.any():
+                q["_claim_tick"] = None
+                q["_landed"] = self.tick
+                q["anchor"] = (int(round(float(put_all[his, 0].mean()))),
+                               int(round(float(put_all[his, 1].mean()))))
 
     def _limbs_home(self, owner):
         """Bring every limb `owner` has out in a swing back onto him, now,

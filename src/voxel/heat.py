@@ -1217,6 +1217,220 @@ def _rise_k(E, mat, C, air, gd, vs, rmax, cair, amb):
                 E[i, j, l] = e
 
 
+def _axis_cut(axis):
+    """The two half-lattices of the faces along `axis`: `a` the lower cell of each face, `b` the upper."""
+    a = [slice(None)] * 3; b = [slice(None)] * 3
+    a[axis], b[axis] = slice(None, -1), slice(1, None)
+    return tuple(a), tuple(b)
+
+
+def _face_gap_G(G, ss, Ta, Tc, a, b, void, eps, A):
+    """Solid | solid faces `ss`: add the radiation across the gaps of a porous cell to the conductance."""
+    f32 = np.float32
+    tka, tkc = Ta + _K0, Tc + _K0
+    ea, ec = eps[a], eps[b]
+    rad = (np.maximum(void[a], void[b]) * (ea * ec / np.maximum(ea + ec - ea * ec, f32(1e-12)))
+           * (_FOURSIG * f32(0.25) * (tka * tka + tkc * tkc) * (tka + tkc)) * A)
+    return np.where(ss, G + rad, G)
+
+
+def _face_boil_h(hh, boil, wa, a, b, eps, eff, tw, tl, tbo):
+    """The boiling curve on the faces `boil` of a hot solid against water: `hh` with the curve's h there."""
+    f32 = np.float32
+    ew = np.where(wa, eps[b], eps[a])
+    es = np.where(boil, np.where(wa, eff[b], eff[a]), f32(1.0))
+    el = np.where(boil, np.where(wa, eff[a], eff[b]), f32(1.0))
+    tc = (es * tw + el * tl) / (es + el)
+    dT = tc - tbo
+    x = dT / _F_CHF
+    tk, sk = tc + _K0, tbo + _K0
+    q = np.where(
+        dT <= _F_CHF, _F_NUC * dT + _F_QCHF * (x * x * x),
+        np.where(dT < _F_LEID,
+                 _F_QPEAK + (_F_QMIN - _F_QPEAK) * ((dT - _F_CHF) / (_F_LEID - _F_CHF)),
+                 _F_FILM * dT + ew * (_FOURSIG * f32(0.25)) * ((tk * tk + sk * sk) * (tk + sk)) * dT))
+    hb = q / np.where(boil, tw - tl, f32(1.0))
+    wc = np.clip((tbo - tl - _F_SUB0) / _F_SUBF, f32(0.0), f32(1.0))
+    hb = np.where(dT >= _F_LEID, np.where(_F_HCOL > hb, hb + wc * (_F_HCOL - hb), hb), hb)
+    hb = np.where(dT < _F_LEID, np.maximum(hb, hh), hb)   # (see `_hboil`)
+    return np.where(boil & (dT > f32(0.0)), hb, hh)
+
+
+def _face_liquid_G(G, sa, sb, wa, wb, a, b, Ta, Tc, h_liq, bc, eps, eff, env, A, af):
+    """Solid | liquid faces: the liquid's h (the boiling curve where a hot solid boils water), through the solid
+    cell's overlay when it is immersed."""
+    sw = (sa & wb) | (wa & sb)
+    if sw.any():
+        hh = np.where(wa, h_liq[a], h_liq[b])
+        tw, tl = np.where(wa, Tc, Ta), np.where(wa, Ta, Tc)
+        # the boiling point of the liquid: BOIL, or its own (bundle `bp`)
+        tbo = _F_BOIL if not env.boils else np.where(wa, env.bp[a], env.bp[b])
+        boil = np.where(wa, bc[a], bc[b]) & (tw > tbo) & (tw > tl)
+        if boil.any():                           # the boiling curve
+            hh = _face_boil_h(hh, boil, wa, a, b, eps, eff, tw, tl, tbo)
+        Gw = hh * A * af[a] * af[b]
+        if env.overlay:                          # immersion: the solid cell's overlay
+            oid = ids_np(np.where(sa, env.bz[a], env.bz[b]), env.ov.shape[0])
+            Gw = np.where(oid != 0, exchange_np(
+                Gw, env.ov, oid, A * af[a] * af[b]), Gw)
+        G = np.where(sw, Gw, G)
+    return G
+
+
+def _face_gas_G(G, sa, sb, wa, wb, ga, gb, a, b, axis, Ta, Tc, lit, Lc, kcl, gsp, hgs, env, A, af):
+    """Surface | gas faces: free convection (`_hconv_np`) plus the radiation of hot gas (not onto a surface that
+    burns, which sits inside its own flame), through the surface cell's overlay when it has one."""
+    f32 = np.float32
+    sg = ((sa | wa) & gb) | (ga & (sb | wb))     # a surface and the gas
+    if sg.any():
+        tk_a, tk_c = Ta + _K0, Tc + _K0
+        gas_hot = np.where(ga, Ta > Tc, Tc > Ta)
+        burns = np.where(ga, lit[b], lit[a])
+        rad = np.where(gas_hot & ~burns, _EPSIG * (tk_a * tk_a + tk_c * tk_c)
+                       * (tk_a + tk_c), 0.0)
+        # the surface film (`_hconv`): the surface is the cell that is not gas; it faces up when
+        # the gas is above it (the gas is the higher cell)
+        hca = np.zeros(G.shape, np.float32)
+        hca[sg] = _hconv_np(np.where(ga, Tc - Ta, Ta - Tc)[sg], np.where(ga, Lc[b], Lc[a])[sg],
+                            axis, (~ga)[sg], np.where(ga, kcl[b], kcl[a])[sg],
+                            (np.where(ga, gsp[a], gsp[b])[sg] if hgs else 0.0))
+        if not env.overlay:
+            G = np.where(sg, np.where(gas_hot & burns, f32(0.0),
+                                      (hca + rad) * A * af[a] * af[b]), G)
+        else:                                    # the surface cell's overlay (BH2, BH3)
+            oid = ids_np(np.where(ga, env.bz[b], env.bz[a]), env.ov.shape[0])
+            hc, radw = film_np(env.ov, oid, Ta - Tc, hca, rad)
+            hc = np.where(oid == 0, hca, hc)
+            Ga = (hc + radw) * A * af[a] * af[b]
+            Ga = np.where(oid != 0, exchange_np(
+                Ga, env.ov, oid, A * af[a] * af[b]), Ga)
+            G = np.where(sg, np.where(gas_hot & burns, f32(0.0), Ga), G)
+    return G
+
+
+def _face_q_np(G, dt, Ta, Tc, Ca, Cc):
+    """The heat across each face over one tick (float32): G dt (Ta - Tc), relaxed by the exact series of its
+    own time constant, and clipped so no cell passes the temperature of its hottest neighbour (FACE_CLIP)."""
+    f32 = np.float32
+    d = Ta - Tc
+    q = (G * dt * d).astype(np.float32)
+    cm = np.minimum(Ca, Cc)
+    okc = cm > f32(1e-12)
+    xr = G * dt * (Ca + Cc) / np.where(okc, Ca * Cc, f32(1.0))        # g dt / Ceff
+    fr = f32(1.0) - xr * (f32(0.5) - xr * (f32(1.0 / 6.0) - xr * f32(1.0 / 24.0)))
+    big = xr >= f32(X_SERIES)
+    if big.any():
+        fr[big] = _relax_v(xr[big])
+    q = np.where(okc, q * fr, q)
+    lim = f32(FACE_CLIP) * np.minimum(Ca, Cc) * np.abs(d)
+    return np.clip(q, -lim, lim)
+
+
+def _conduct_axis_np(axis, u, k, eps, h_liq, lit, af, void, bc, eff, gsp, hgs, env, qs, qc, dx, dt, A):
+    """The numpy face law along one axis: the conductance of every face by what it joins, the heat it passes
+    (`_face_q_np`), written into the skins `qs` and cores `qc` in place. Returns the heat of each face."""
+    solid, wet, gas = u.solid, u.wet, u.gas
+    Ts, Tb = u.Ts, u.Tb
+    a, b = _axis_cut(axis)
+    sa, sb = solid[a], solid[b]
+    ga, gb = gas[a], gas[b]
+    wa, wb = wet[a], wet[b]
+    ua = (sa & ~sb) | (wa & gb)                  # a meets b with its skin
+    uc = (sb & ~sa) | (wb & ga)
+    Ta = np.where(ua, Ts[a], Tb[a])
+    Tc = np.where(uc, Ts[b], Tb[b])
+    Ca = np.where(ua, u.Csur[a], u.Ccor[a])
+    Cc = np.where(uc, u.Csur[b], u.Ccor[b])
+    ka, kb = k[a], k[b]
+    G = 2.0 * ka * kb / np.maximum(ka + kb, 1e-12) * dx
+    ss = sa & sb
+    if ss.any():                                 # radiation across the gaps of a porous cell
+        G = _face_gap_G(G, ss, Ta, Tc, a, b, void, eps, A)
+    G = _face_liquid_G(G, sa, sb, wa, wb, a, b, Ta, Tc, h_liq, bc, eps, eff, env, A, af)
+    G = _face_gas_G(G, sa, sb, wa, wb, ga, gb, a, b, axis, Ta, Tc, lit, u.Lc, u.kcl, gsp, hgs, env, A, af)
+    q = _face_q_np(G, dt, Ta, Tc, Ca, Cc)
+    qa = np.where(ua, q, 0.0)
+    qs[a] -= qa
+    qc[a] -= q - qa
+    qb = np.where(uc, q, 0.0)
+    qs[b] += qb
+    qc[b] += q - qb
+    return q
+
+
+def _conduct_skin(u, qs, qc, loss, env, dx, dt, skin):
+    """The skin: what reached it, what reached the core, then the slow leak between them (exact, so it cannot
+    overshoot). Writes `skin` in place (0 where a cell has no skin)."""
+    Ts, Tb = u.Ts, u.Tb
+    has = u.has
+    if has.any():
+        # Every number below is an element-wise expression, and the answer is read where `has` is
+        # (elsewhere the skin is 0): so it is worked out at those cells alone (E13, the skin is on a few
+        # thousand cells of a box of a quarter of a million), the same expressions on the same dtypes.
+        Cs_, Cb_ = u.Cs[has], u.Cb[has]
+        dts = (qs[has] - loss[has]).astype(Ts.dtype)     # the derived fields keep the temperature's dtype
+        ts = Ts[has] + dts / Cs_
+        tb = Tb[has] + qc[has].astype(Tb.dtype) / Cb_
+        gap = (ts - tb) * np.exp(-env.gsb(u, dx)[has] * dt * (1.0 / Cs_ + 1.0 / Cb_))
+        skin[...] = 0.0
+        skin[has] = gap * Cb_ / u.C[has]
+    else:
+        skin[...] = 0.0
+
+
+def _conduct_fused(u, k, kind, lit, void, eps, afd, bc, eff, qs, qc, h_liq, dx, dt, A, env, gsp, hgs):
+    """The compiled face law (`_face_heat`) along each axis, writing the skins `qs` and cores `qc` in place.
+    `kind` is the face-kind mask when `_cond_prep_k` made it, else it is worked out here. Returns the heat of
+    each face when the bundle asks for it (env.ff), else []."""
+    f32 = np.float32
+    flux = []                                        # face by face, if asked (env.ff)
+    if kind is None:
+        kind = np.where(u.solid, 0, np.where(u.gas, 1, 2)).astype(np.uint8)
+    for di, dj, dl in ((1, 0, 0), (0, 1, 0), (0, 0, 1)):
+        fq = _face_heat(u.Ts, u.Tb, u.Csur, u.Ccor, k, h_liq, kind, lit, void, eps, afd[dj + 2 * dl],
+                        bc, eff, qs, qc, dx, dt, A, f32(H_CONV), _EPSIG, _FOURSIG, _K0,
+                        f32(FACE_CLIP), di, dj, dl, env.env, env.bz, env.ov, env.bp,
+                        u.Lc, u.kcl, gsp, hgs, FORCED_C, FORCED_M)
+        if env.ff:
+            flux.append(fq)
+    return flux
+
+
+def _hotter(t_flame, tm):
+    """The hotter of the flame temperature so far (None: no flame yet) and `tm` (None: this fuel made none)."""
+    if tm is None:
+        return t_flame
+    return tm if t_flame is None else max(t_flame, tm)
+
+
+def _fuel_flame_temp(heat, ratio, health, dm):
+    """The flame's own °C from this fuel and the air (`health`) it burnt in, or None where nothing burnt."""
+    if not dm.any():
+        return None
+    return float(flame_temp(heat, ratio,                 # from this fuel
+                            float((health * dm).sum() / dm.sum())))  # and its air
+
+
+def _solid_heat_split(m, dm, c, heat, tsur_w, area, f, A, dt):
+    """Where the heat of `dm` grams of solid `m` burnt goes: (to_skin, to_gas, radiated J, lick). A PYRO solid
+    burns its volatiles in a flame that gives the surface back up to q_fl (`lick`: the flame it can lick its
+    neighbours with, per face of gap) and radiates CHI_R; charcoal (GLOW) burns AT its surface, no flame."""
+    sens = dm * c * (tsur_w - AMBIENT)                   # the gas leaves warm
+    if m in PYRO:
+        L_g, q_fl, lim = PYRO[m]
+        rel = dm * (heat + L_g)                          # the volatiles burn
+        fb = np.minimum(q_fl * area * dt * f, (1.0 - CHI_R) * rel)
+        to_skin = fb - dm * L_g - sens
+        to_gas = (1.0 - CHI_R) * rel - fb + sens
+        rad = float((CHI_R * rel).sum())
+        lick = q_fl * A * dt * f * (dm > 0)              # per face of gap it licks
+        return to_skin, to_gas, rad, lick
+    lim, keep, ramp = GLOW[m]
+    to_skin = keep * dm * heat - sens
+    to_gas = (1.0 - keep) * dm * heat + sens
+    return to_skin, to_gas, 0.0, None
+
+
 class HeatMixin:
     fused_cells = True                   # False: the NumPy references of the per-cell laws (`_cond_k_np`, `_env_radiation_np`, `_law_rise_np`), for tests
     _flame_T = _T_FREE                   # the flame's temperature, °C (`_burn_cells`)
@@ -1932,18 +2146,13 @@ class HeatMixin:
         dx, dt = f32(0.1 * self.scale), f32(TICK_S)
         A = dx * dx
         u = self._surfaces(sl)
-        solid, wet, gas, T, Ts, Tb = u.solid, u.wet, u.gas, u.T, u.Ts, u.Tb
-        mat, fl = u.mat, u.fl
+        solid, wet, fl = u.solid, u.wet, u.fl
+        Ts, mat = u.Ts, u.mat
         # conductivity of each cell's half of a face. A cell that holds a mix
         # (T1) reads the mix's k and emissivity; with no mix in the world the
         # pick returns the pure table's array itself (`_mix_pick`).
         sc, fc = self._mix_window(sl)
-        kind = lit = None
-        ref = None if self.gas_flow else self._rest_ref(sl)       # cold (T8): warm against the cell's own rest
-        if ref is None and self._fused_cells_ok(u, sc, fc):
-            k, kind, lit = self._cond_prep_fast(u, sl)   # one compiled pass: k, kind, lit (`_cond_prep_k`)
-        else:
-            k = self._cond_k_np(u, sc, fc, ref)
+        k, kind, lit = self._conduct_k(u, sl, sc, fc)
         h_liq = _FK_ARR[fl]
         eps = _mix_pick(self.mixes, "eps", self._emiss_table()[mat], sc)
         eps = self._eps_over(eps, sl)                    # T3: what is on the faces
@@ -1955,7 +2164,6 @@ class HeatMixin:
             lit = np.where(solid, (Ts >= _IGN_ARR[mat]) & (u.smass > 0),
                            (fl == OIL) & (Ts >= FLUID[OIL][3]))
         afd = (u.afx, u.afy, u.afz)                      # the area factor of a face of each axis (shapeclass)
-        Lc, kcl = u.Lc, u.kcl
         gsp = self._gas_speed(sl)                        # the gas speed per cell, None when the gas is still
         hgs = gsp is not None
         if gsp is None:
@@ -1968,124 +2176,41 @@ class HeatMixin:
         if eff is None:
             eff = np.zeros(E.shape, np.float32)
         # THE FACE-ENVIRONMENT BUNDLE (faceenv.py): inert unless a lane fills it
-        # in, and then the same for the compiled law and the numpy one below.
+        # in, and then the same for the compiled law and the numpy one.
         env = self._face_env(sl)
         if env.env and not env.fits(Ts.shape):           # (compiled code does not check)
             raise ValueError(f"the face-environment bundle is cut to "
                              f"{env.bz.shape if env.overlay else env.bp.shape}, "
                              f"the cells it is used on are {Ts.shape}")
-        flux = []                                        # face by face, if asked (env.ff)
         if self.fused and HAVE_NUMBA:
-            if kind is None:
-                kind = np.where(solid, 0, np.where(gas, 1, 2)).astype(np.uint8)
-            for di, dj, dl in ((1, 0, 0), (0, 1, 0), (0, 0, 1)):
-                fq = _face_heat(Ts, Tb, u.Csur, u.Ccor, k, h_liq, kind, lit, void, eps, afd[dj + 2 * dl],
-                                bc, eff, qs, qc, dx, dt, A, f32(H_CONV), _EPSIG, _FOURSIG, _K0,
-                                f32(FACE_CLIP), di, dj, dl, env.env, env.bz, env.ov, env.bp,
-                                Lc, kcl, gsp, hgs, FORCED_C, FORCED_M)
-                if env.ff:
-                    flux.append(fq)
-        for axis in (range(3) if not (self.fused and HAVE_NUMBA) else ()):
-            a = [slice(None)] * 3; b = [slice(None)] * 3
-            a[axis], b[axis] = slice(None, -1), slice(1, None)
-            a, b = tuple(a), tuple(b)
-            af = afd[axis]
-            sa, sb = solid[a], solid[b]
-            ga, gb = gas[a], gas[b]
-            wa, wb = wet[a], wet[b]
-            ua = (sa & ~sb) | (wa & gb)                  # a meets b with its skin
-            uc = (sb & ~sa) | (wb & ga)
-            Ta = np.where(ua, Ts[a], Tb[a])
-            Tc = np.where(uc, Ts[b], Tb[b])
-            Ca = np.where(ua, u.Csur[a], u.Ccor[a])
-            Cc = np.where(uc, u.Csur[b], u.Ccor[b])
-            ka, kb = k[a], k[b]
-            G = 2.0 * ka * kb / np.maximum(ka + kb, 1e-12) * dx
-            ss = sa & sb
-            if ss.any():                                 # radiation across the
-                tka, tkc = Ta + _K0, Tc + _K0            # gaps of a porous cell
-                ea, ec = eps[a], eps[b]
-                rad = (np.maximum(void[a], void[b]) * (ea * ec / np.maximum(ea + ec - ea * ec, f32(1e-12)))
-                       * (_FOURSIG * f32(0.25) * (tka * tka + tkc * tkc) * (tka + tkc)) * A)
-                G = np.where(ss, G + rad, G)
-            sw = (sa & wb) | (wa & sb)
-            if sw.any():
-                hh = np.where(wa, h_liq[a], h_liq[b])
-                tw, tl = np.where(wa, Tc, Ta), np.where(wa, Ta, Tc)
-                # the boiling point of the liquid: BOIL, or its own (bundle `bp`)
-                tbo = _F_BOIL if not env.boils else np.where(wa, env.bp[a], env.bp[b])
-                boil = np.where(wa, bc[a], bc[b]) & (tw > tbo) & (tw > tl)
-                if boil.any():                           # the boiling curve
-                    ew = np.where(wa, eps[b], eps[a])
-                    es = np.where(boil, np.where(wa, eff[b], eff[a]), f32(1.0))
-                    el = np.where(boil, np.where(wa, eff[a], eff[b]), f32(1.0))
-                    tc = (es * tw + el * tl) / (es + el)
-                    dT = tc - tbo
-                    x = dT / _F_CHF
-                    tk, sk = tc + _K0, tbo + _K0
-                    q = np.where(
-                        dT <= _F_CHF, _F_NUC * dT + _F_QCHF * (x * x * x),
-                        np.where(dT < _F_LEID,
-                                 _F_QPEAK + (_F_QMIN - _F_QPEAK) * ((dT - _F_CHF) / (_F_LEID - _F_CHF)),
-                                 _F_FILM * dT + ew * (_FOURSIG * f32(0.25)) * ((tk * tk + sk * sk) * (tk + sk)) * dT))
-                    hb = q / np.where(boil, tw - tl, f32(1.0))
-                    wc = np.clip((tbo - tl - _F_SUB0) / _F_SUBF, f32(0.0), f32(1.0))
-                    hb = np.where(dT >= _F_LEID, np.where(_F_HCOL > hb, hb + wc * (_F_HCOL - hb), hb), hb)
-                    hb = np.where(dT < _F_LEID, np.maximum(hb, hh), hb)   # (see `_hboil`)
-                    hh = np.where(boil & (dT > f32(0.0)), hb, hh)
-                Gw = hh * A * af[a] * af[b]
-                if env.overlay:                          # immersion: the solid cell's overlay
-                    oid = ids_np(np.where(sa, env.bz[a], env.bz[b]), env.ov.shape[0])
-                    Gw = np.where(oid != 0, exchange_np(
-                        Gw, env.ov, oid, A * af[a] * af[b]), Gw)
-                G = np.where(sw, Gw, G)
-            sg = ((sa | wa) & gb) | (ga & (sb | wb))     # a surface and the gas
-            if sg.any():
-                tk_a, tk_c = Ta + _K0, Tc + _K0
-                gas_hot = np.where(ga, Ta > Tc, Tc > Ta)
-                burns = np.where(ga, lit[b], lit[a])
-                rad = np.where(gas_hot & ~burns, _EPSIG * (tk_a * tk_a + tk_c * tk_c)
-                               * (tk_a + tk_c), 0.0)
-                # the surface film (`_hconv`): the surface is the cell that is not gas; it faces up when
-                # the gas is above it (the gas is the higher cell)
-                hca = np.zeros(G.shape, np.float32)
-                hca[sg] = _hconv_np(np.where(ga, Tc - Ta, Ta - Tc)[sg], np.where(ga, Lc[b], Lc[a])[sg],
-                                    axis, (~ga)[sg], np.where(ga, kcl[b], kcl[a])[sg],
-                                    (np.where(ga, gsp[a], gsp[b])[sg] if hgs else 0.0))
-                if not env.overlay:
-                    G = np.where(sg, np.where(gas_hot & burns, f32(0.0),
-                                              (hca + rad) * A * af[a] * af[b]), G)
-                else:                                    # the surface cell's overlay (BH2, BH3)
-                    oid = ids_np(np.where(ga, env.bz[b], env.bz[a]), env.ov.shape[0])
-                    hc, radw = film_np(env.ov, oid, Ta - Tc, hca, rad)
-                    hc = np.where(oid == 0, hca, hc)
-                    Ga = (hc + radw) * A * af[a] * af[b]
-                    Ga = np.where(oid != 0, exchange_np(
-                        Ga, env.ov, oid, A * af[a] * af[b]), Ga)
-                    G = np.where(sg, np.where(gas_hot & burns, f32(0.0), Ga), G)
-            d = Ta - Tc
-            q = (G * dt * d).astype(np.float32)
-            cm = np.minimum(Ca, Cc)
-            okc = cm > f32(1e-12)
-            xr = G * dt * (Ca + Cc) / np.where(okc, Ca * Cc, f32(1.0))        # g dt / Ceff
-            fr = f32(1.0) - xr * (f32(0.5) - xr * (f32(1.0 / 6.0) - xr * f32(1.0 / 24.0)))
-            big = xr >= f32(X_SERIES)
-            if big.any():
-                fr[big] = _relax_v(xr[big])
-            q = np.where(okc, q * fr, q)
-            lim = f32(FACE_CLIP) * np.minimum(Ca, Cc) * np.abs(d)
-            q = np.clip(q, -lim, lim)
-            if env.ff:
-                flux.append(q)
-            qa = np.where(ua, q, 0.0)
-            qs[a] -= qa
-            qc[a] -= q - qa
-            qb = np.where(uc, q, 0.0)
-            qs[b] += qb
-            qc[b] += q - qb
-        # radiation out of the world, from every surface that looks onto gas
-        # (the seam `_env_radiation`: what the surface radiates TO)
-        rad_from = (solid | wet) & (u.n_gas > 0)
+            flux = _conduct_fused(u, k, kind, lit, void, eps, afd, bc, eff, qs, qc, h_liq,
+                                  dx, dt, A, env, gsp, hgs)
+        else:
+            flux = [_conduct_axis_np(axis, u, k, eps, h_liq, lit, afd[axis], void, bc, eff, gsp, hgs,
+                                     env, qs, qc, dx, dt, A) for axis in range(3)]
+            flux = flux if env.ff else []                # face by face, if asked (env.ff)
+        loss = self._conduct_apply(qs, qc, u, eps, sl)
+        _conduct_skin(u, qs, qc, loss, env, dx, dt, skin)
+        if flux:
+            self._face_flux(sl, flux)
+
+    def _conduct_k(self, u, sl, sc, fc):
+        """The conductivity of each cell's half of a face, and the kind and burning masks when the compiled
+        pass makes them (else None): (k, kind, lit)."""
+        kind = lit = None
+        ref = None if self.gas_flow else self._rest_ref(sl)       # cold (T8): warm against the cell's own rest
+        if ref is None and self._fused_cells_ok(u, sc, fc):
+            k, kind, lit = self._cond_prep_fast(u, sl)   # one compiled pass: k, kind, lit (`_cond_prep_k`)
+        else:
+            k = self._cond_k_np(u, sc, fc, ref)
+        return k, kind, lit
+
+    def _conduct_apply(self, qs, qc, u, eps, sl):
+        """Add the heat of the faces to the window's E, then take the radiation out of the world from every
+        surface that looks onto gas (the seam `_env_radiation`: what the surface radiates TO), booked in
+        `shed`. Returns the heat each cell radiated away."""
+        E = self.E[sl]                                   # a view: writing to it writes the world
+        rad_from = (u.solid | u.wet) & (u.n_gas > 0)
         radiates = rad_from.any()
         if radiates:
             loss = self._env_radiation(u, eps, sl)
@@ -2101,24 +2226,7 @@ class HeatMixin:
             self.shed += gone
             self._radiated(gone)
         _BR.touch_index(self, "E", sl)                   # bricks: the window E was written in
-        # the skin: what reached it, what reached the core, then the slow
-        # leak between them (exact, so it cannot overshoot)
-        has = u.has
-        if has.any():
-            # Every number below is an element-wise expression, and the answer is read where `has` is
-            # (elsewhere the skin is 0): so it is worked out at those cells alone (E13, the skin is on a few
-            # thousand cells of a box of a quarter of a million), the same expressions on the same dtypes.
-            Cs_, Cb_ = u.Cs[has], u.Cb[has]
-            dts = (qs[has] - loss[has]).astype(Ts.dtype)     # the derived fields keep the temperature's dtype
-            ts = Ts[has] + dts / Cs_
-            tb = Tb[has] + qc[has].astype(Tb.dtype) / Cb_
-            gap = (ts - tb) * np.exp(-env.gsb(u, dx)[has] * dt * (1.0 / Cs_ + 1.0 / Cb_))
-            skin[...] = 0.0
-            skin[has] = gap * Cb_ / u.C[has]
-        else:
-            skin[...] = 0.0
-        if flux:
-            self._face_flux(sl, flux)
+        return loss
 
     def _cond_k_np(self, u, sc, fc, ref):
         """THE REFERENCE for the conductivity of each cell's half of a face (float32): the pure tables (or the
@@ -2491,21 +2599,13 @@ class HeatMixin:
         quarter of the way from fresh air to the limit, then fails in a straight
         line to nothing at it (`_o2_factor`; flaming stops near 15% O2, F11).
         The heat-release rate is `hrr`."""
-        # nothing hot enough to burn, judged by the warmest part of each cell
-        # (skin or core: neither is further from the cell's average than its
-        # skin is, as a skin holds no more than its core): then nothing below
-        # can change, and it is not worth asking
-        T0 = self.T()
-        hi = T0 + np.abs(self._skin_field())
-        warm = (hi >= _IGN_ARR[self.mat]) & (self.smass > 0)
-        if not (warm.any()
-                or ((self.fl == OIL) & (self.fvol > 0) & (hi >= FLUID[OIL][3])).any()):
+        warm = self._burn_warm()                         # None: nothing hot enough to burn
+        if warm is None:
             self._hrr = (self.tick, 0.0)
             _FIRES[self] = (self.tick, None)
             self._blasts = []
             return
-        full = (slice(None),) * 3
-        u = self._surfaces(full)
+        u = self._surfaces((slice(None),) * 3)
         T, C, has, Tsur = u.T, u.C, u.has, u.Ts
         skin = self._skin_field()
         dx, dt = 0.1 * self.scale, TICK_S
@@ -2515,58 +2615,102 @@ class HeatMixin:
         n_open = _count_nb(airish)
         access = airish | (n_open > 0)
         Cnode = np.where(has, u.Cs, C)
-        # a fire ENTRAINS air — its plume drags in far more oxygen than diffusion
-        # brings. Each burning voxel may draw an allowance from ITS OWN airspace,
-        # scaled by how much oxygen that airspace still holds: a sealed room's fire
-        # starves as the room empties, the room NEXT DOOR keeps its air unless a
-        # doorway (or a burned-through wall) joins the two into one lung.
-        fresh = O2_PER_L * self.vox_l
-        # ONLY THE CELLS THAT CAN BURN (`sleep_regions`). Every cell a solid
-        # burns in this tick is among the `warm` ones: it is that material
-        # (or charcoal its wood or flesh became this tick, which was hotter
-        # than that wood's point), it has mass, and its skin is past its
-        # point, which no part of a cell is hotter than `hi`. So each
-        # material's burning cells are picked from that list, and every
-        # array is read and written at those cells by index, in the order a
-        # boolean mask gives them, rather than through a mask swept over the
-        # whole world twenty times a material. Which airspace each one
-        # breathes is asked of those cells alone, too (`_region_at`).
+        # ONLY THE CELLS THAT CAN BURN (`sleep_regions`): every cell a solid burns in this tick is among the
+        # `warm` ones, so each material's burning cells are picked from that list by index, in the order a
+        # boolean mask gives them (see `_burn_pick`)
         sleeps = self._sleeps()
         warm_at = np.flatnonzero(warm) if sleeps else None
         surf = None if sleeps else self._region_of_surface()
+        surf_of = self._burn_surf_of(surf)
+        cshape = tuple((s + self._CS - 1) // self._CS for s in self.shape)
+        drawn_c = np.zeros(cshape, np.float64)               # entrained O2, owed by the fire's OWN neighborhood
+        drawn_r = np.zeros(self._region_count, np.float64)   # and only ever paid by the fire's OWN airspace
+        health_of, reach = self._burn_health(air, O2_PER_L * self.vox_l, surf_of)
+        ration = self._burn_ration(surf_of, dt, drawn_c, drawn_r)
+        gas_heat = np.zeros(self.shape, np.float64)          # flame heat for the
+        released = 0.0                                       # open cells beside it
+        radiated = 0.0
+        burnt = np.zeros(self.shape, np.float32)             # J each cell released
+        t_flame = None                                       # the flame's own °C
+        boost = self._blast_boost(u, Tsur, n_open) if getattr(self, "_blasts", None) else None
+        chd = self._char_field()
+        lick = np.zeros(self.shape, np.float64)              # flame each burning cell
+        licking = np.zeros(self.shape, bool)                 # can lick its neighbours with
+        # D6: a cell that holds a mix is not burnt, charred or ashed by the law of
+        # the material it views as (heatmix.CRUTCHES, "_burn_cells"). None: no mix.
+        ok_s, ok_f = self.legacy_ok(fluid=False), self.legacy_ok(solid=False)
+        ok_flat = None if ok_s is None else ok_s.reshape(-1)
+        for m, (dens, c, _k, ign, heat, rate) in SOLID.items():
+            if ign is None:
+                continue
+            w = self._burn_pick(m, ign, sleeps, warm_at, Tsur, n_open, ok_s, ok_flat)
+            if w is None:
+                continue
+            dm, area, health, f = self._burn_solid_dm(m, w, rate, ign, Tsur, Cnode, n_open, u.af, A, dt,
+                                                      boost, health_of, ration)
+            to_skin, to_gas, rad, lick_w = _solid_heat_split(m, dm, c, heat, Tsur[w], area, f, A, dt)
+            radiated += rad
+            if lick_w is not None:
+                lick[w] = lick_w
+                licking[w] = True
+            t_flame = _hotter(t_flame, _fuel_flame_temp(heat, O2_RATIO.get(m, 1.3), health, dm))
+            released += self._burn_solid_apply(m, w, dm, area, to_skin, to_gas, heat, dens,
+                                               burnt, chd, skin, has, Cnode, C, gas_heat)
+            if m in (WOOD, FLESH, ROPE):
+                self._burn_char(m, ign, dens, sleeps, warm_at, Tsur, ok_s, ok_flat, gas_heat, chd)
+            self._burn_out(m, dens, ok_s, gas_heat, chd)
+        if licking.any():
+            self._flame_reach(lick, licking, gas_heat, u, Tsur, Cnode, C)
+        rad, rel, tm = self._burn_oil_pool(u, has, skin, Tsur, Cnode, C, access, sleeps, gas_heat, burnt,
+                                           A, dt, health_of, ration, ok_f)
+        radiated += rad
+        released += rel
+        t_flame = _hotter(t_flame, tm)
+        self._flame_T = t_flame if t_flame is not None else _T_FREE
+        self._blasts = []
+        _FIRES[self] = (self.tick, None)
+        if burnt.any():
+            self._fires_and_flames(burnt, gas_heat, u)
+        if gas_heat.any():
+            self._burn_gas_heat(gas_heat, air, u)
+        if radiated:
+            self.shed += radiated
+            self._rad_bank = getattr(self, "_rad_bank", 0.0) + radiated
+        self._hrr = (self.tick, released / dt)
+        if (drawn_c > 0).any():
+            self._burn_o2_debt(drawn_c, drawn_r, reach, air, T)
 
+    def _burn_warm(self):
+        """The cells whose warmest part (skin or core: neither is further from the cell's average than its skin
+        is, as a skin holds no more than its core) is past its material's ignition point and that hold mass, or
+        None when nothing, oil included, is hot enough to burn: then nothing below can change."""
+        T0 = self.T()
+        hi = T0 + np.abs(self._skin_field())
+        warm = (hi >= _IGN_ARR[self.mat]) & (self.smass > 0)
+        if not (warm.any()
+                or ((self.fl == OIL) & (self.fvol > 0) & (hi >= FLUID[OIL][3])).any()):
+            return None
+        return warm
+
+    def _burn_surf_of(self, surf):
+        """The airspace region of cells `at`: read off the surface map when there is one, else asked of the cells."""
         def surf_of(at):
             return surf[at] if surf is not None else self._region_at(at)
-        cshape = tuple((s + self._CS - 1) // self._CS for s in self.shape)
-        drawn_c = np.zeros(cshape, np.float64)               # entrained O2, owed by the
-                                                             # fire's OWN neighborhood
-        drawn_r = np.zeros(self._region_count, np.float64)   # and only ever paid by the
-                                                             # fire's OWN airspace
-        # entrainment health is LOCAL (this cell's air), not the room average —
-        # so a fire beside the doorway keeps breathing the draft while the far
-        # corner starves first, and the blaze TAPERS instead of dying as one
+        return surf_of
+
+    def _burn_health(self, air, fresh, surf_of):
+        """A fire ENTRAINS air: its plume drags in far more oxygen than diffusion brings. Returns (health_of, reach):
+        `health_of(at)` is how much oxygen the air of the burning cells `at` still holds (0..1), local to the cell
+        (a fire beside the doorway keeps breathing the draft while the far corner starves first), and `reach` is
+        the catchment (in coarse cells) that health and the debt of `_burn_o2_debt` must share, or the fire eats
+        a small pocket, reads the vacuum as suffocation and strangles itself while the room is full of air."""
         o2c = self._cells_where(air, self.o2)
-        # WHERE THE AIR IS does not change when the air changes — only when the
-        # WALLS do. This was a full downsample of the lattice plus a wide blur
-        # of it, rebuilt every tick, for a field that depends on nothing but
-        # which voxels are air. Thrown away by `_air_regions`, which already
-        # compares the air mask against last tick's and so already knows: no
-        # extra comparison, and right by construction rather than by anyone
-        # remembering that a burning wall changes where the air is.
-        #
-        # Keyed on the MATTER fields first, which was the obvious thing and the
-        # wrong one — a fire eats wood, `smass` changes every tick, and the
-        # cache was thrown away every tick for a field that had not moved.
+        # WHERE THE AIR IS changes only when the WALLS do: kept by `_air_regions`, which compares the air mask
+        # against last tick's (keying it on the matter fields threw it away every tick, as a fire eats wood)
         airc = self._aircells
         if airc is None:
             airc = self._aircells = self._cells(air.astype(np.float32))
-        # a plume's CATCHMENT: it entrains from meters around, not from its own
-        # shoebox — health and the debt below must use the SAME reach, or the
-        # fire eats a small pocket, reads the vacuum as suffocation, and
-        # strangles itself while the room is still full of air (measured).
-        # The blur is AIR-WEIGHTED: a wall is not a region of zero oxygen, it
-        # is simply not air — averaging it in as 0 suffocated every fire that
-        # burned near a floor (measured: health 0.21 under a fresh sky)
+        # the blur is AIR-WEIGHTED: a wall is not a region of zero oxygen, it is simply not air
         reach = max(2, int(round(PLUME_REACH_M / (0.1 * self.scale * self._CS))))
         o2b = self._blur_cells(o2c, reach)               # o2c is already per-SLOT
         airb = self._airblur
@@ -2575,9 +2719,7 @@ class HeatMixin:
                 self._blur_cells(airc, reach), 1e-6)
         hc = np.clip((o2b / airb) / fresh, 0.0, 1.0)     # so o2b/airb = per-AIR-voxel
         health_vox = None if self._sleeps() else self._upcell(hc).astype(np.float32)
-        # the cell blur cannot see a voxel-thin wall — ceiling each fire's
-        # health by ITS airspace's true average, so a sealed room's fire still
-        # starves as the room empties, whatever the far side of the wall holds
+        # the cell blur cannot see a voxel-thin wall: ceiling each fire's health by ITS airspace's true average
         reg_air = self.air_region[air]
         reg_frac = np.ones(max(self._region_count, 1), np.float32)
         if air.any():
@@ -2597,13 +2739,14 @@ class HeatMixin:
                 at = at if isinstance(at, tuple) else np.nonzero(at)
                 hv = hc[at[0] // cs, at[1] // cs, at[2] // cs].astype(np.float32)
             return np.where(r >= 0, np.minimum(hv, reg_frac[np.maximum(r, 0)]), 0.0)
+        return health_of, reach
 
+    def _burn_ration(self, surf_of, dt, drawn_c, drawn_r):
+        """Returns `ration(mask, ratio, dm_want, area, health)`: the O2-limited dm for the masked voxels. It
+        consumes the local pores first and logs the entrained remainder (into `drawn_c`, `drawn_r`, in place)
+        against the voxel's own coarse-cell neighborhood and airspace."""
         def ration(mask, ratio, dm_want, area, health):
-            """O2-limit dm for the masked voxels; consume local pores first, log the
-            entrained remainder against the voxel's own coarse-cell neighborhood
-            (the plume pulls from the meter around it, not from the far corner).
-            What a face may pull in is O2_FACE per m² of it, scaled by how much
-            oxygen its air still holds."""
+            """What a face may pull in is O2_FACE per m² of it, scaled by how much oxygen its air still holds."""
             r = surf_of(mask)
             allow = O2_FACE * area * dt * health * (r >= 0)
             dm = np.minimum(dm_want, (self.o2[mask] + allow) / ratio)
@@ -2618,121 +2761,105 @@ class HeatMixin:
                 np.add.at(drawn_c, tuple(cells.T), need[ok])
                 np.add.at(drawn_r, r[ok], need[ok])
             return dm
+        return ration
 
-        gas_heat = np.zeros(self.shape, np.float64)          # flame heat for the
-        released = 0.0                                       # open cells beside it
-        radiated = 0.0
-        burnt = np.zeros(self.shape, np.float32)             # J each cell released
-        t_flame = None                                       # the flame's own °C
-        boost = self._blast_boost(u, Tsur, n_open) if getattr(self, "_blasts", None) else None
-        chd = self._char_field()
-        lick = np.zeros(self.shape, np.float64)              # flame each burning cell
-        licking = np.zeros(self.shape, bool)                 # can lick its neighbours with
-        # D6: a cell that holds a mix is not burnt, charred or ashed by the law of
-        # the material it views as (heatmix.CRUTCHES, "_burn_cells"). None: no mix.
-        ok_s, ok_f = self.legacy_ok(fluid=False), self.legacy_ok(solid=False)
-        ok_flat = None if ok_s is None else ok_s.reshape(-1)
-        for m, (dens, c, _k, ign, heat, rate) in SOLID.items():
-            if ign is None:
-                continue
-            if sleeps:                                   # (see `warm_at`)
-                c_ = warm_at
-                c_ = c_[(self.mat.reshape(-1)[c_] == m) & (self.smass.reshape(-1)[c_] > 0)
-                        & (Tsur.reshape(-1)[c_] >= ign) & (n_open.reshape(-1)[c_] > 0)]
-                if ok_flat is not None:
-                    c_ = c_[ok_flat[c_]]
-                if not c_.size:
-                    continue
-                w = np.unravel_index(c_, self.shape)
-            else:
-                w = ((self.mat == m) & (self.smass > 0) & (Tsur >= ign) & (n_open > 0))
-                if ok_s is not None:
-                    w &= ok_s
-                if not w.any():
-                    continue
-            area = n_open[w] * A * u.af[w] * BURN_AREA.get(m, 1.0)
-            health = health_of(w)
-            # a blast of air (bellows) lets the face burn faster than the
-            # natural draught does: the extra oxygen burns its share of fuel
-            rate_w = rate if boost is None else rate + boost[w] / O2_RATIO.get(m, 1.3)
-            if m in PYRO:
-                L_g, q_fl, lim = PYRO[m]
-                f = _o2_factor(health, lim)
-                want = np.minimum((Tsur[w] - ign) * Cnode[w] / L_g, rate_w * area * dt * f)
-            else:
-                lim, keep, ramp = GLOW[m]
-                f = _o2_factor(health, lim)
-                want = rate_w * area * dt * f * np.clip((Tsur[w] - ign) / ramp, 0.0, 1.0)
-            want = np.minimum(want, self.smass[w])
-            dm = ration(w, O2_RATIO.get(m, 1.3), want, area, health)   # no oxygen, no fire
-            sens = dm * c * (Tsur[w] - AMBIENT)              # the gas leaves warm
-            if m in PYRO:
-                rel = dm * (heat + L_g)                      # the volatiles burn
-                fb = np.minimum(q_fl * area * dt * f, (1.0 - CHI_R) * rel)
-                to_skin = fb - dm * L_g - sens
-                to_gas = (1.0 - CHI_R) * rel - fb + sens
-                radiated += float((CHI_R * rel).sum())
-                lick[w] = q_fl * A * dt * f * (dm > 0)       # per face of gap it licks
-                licking[w] = True
-            else:
-                to_skin = keep * dm * heat - sens
-                to_gas = (1.0 - keep) * dm * heat + sens
-            if dm.any():                                     # the flame's own temperature,
-                tm = float(flame_temp(heat, O2_RATIO.get(m, 1.3),   # from this fuel
-                                      float((health * dm).sum() / dm.sum())))  # and its air
-                t_flame = tm if t_flame is None else max(t_flame, tm)
-            burnt[w] = (dm * heat).astype(np.float32)
-            if m in (WOOD, FLESH, ROPE):                     # the char it leaves grows
-                chd[w] += (dm / (dens * 1000.0 * np.maximum(area, 1e-9))   # inward as the
-                           / (1.0 - CHAR_YIELD)).astype(np.float32)        # fuel is lost
-            self.smass[w] -= dm
-            _BR.touch_index(self, ("matter", "E"), w)
-            self.E[w] += to_skin.astype(np.float32)
-            skin[w] += np.where(has[w], to_skin * (1.0 / Cnode[w] - 1.0 / C[w]),
-                                0.0).astype(np.float32)
-            gas_heat[w] += to_gas
-            released += float((dm * heat).sum())
-            self.smoke[w] += dm * SOOT.get(m, 0.7)           # only the soot SHOWS
-            self.p_add[w] += dm * 0.8                        # hot gas EXPANDS — gently:
-                                                             # the outward push must not
-                                                             # blow away the fire's own air
-            if m in (WOOD, FLESH, ROPE):                     # the VOLATILES flame off
-                if sleeps:                                   # (~80% of the mass);
-                    c_ = warm_at                             # what's left is charcoal
-                    sm = self.smass.reshape(-1)[c_]
-                    charring = c_[(self.mat.reshape(-1)[c_] == m)
-                                  & (Tsur.reshape(-1)[c_] >= ign)
-                                  & (sm < 0.18 * dens * self.vox_l) & (sm > 0)]
-                    if ok_flat is not None:
-                        charring = charring[ok_flat[charring]]
-                    cm_ = np.unravel_index(charring, self.shape)
-                    _MC.matter_change(self, cm_, mat=CHAR, cause="chars", book_mass=False,   # the char keeps its temperature;
-                                      to=_to_gas(gas_heat, cm_))              # the capacity it gave up warms the gas
-                    chd[cm_] = 0.0                                          # (it IS char now)
-                else:
-                    charring = ((self.mat == m) & (Tsur >= ign)
-                                & (self.smass < 0.18 * dens * self.vox_l)
-                                & (self.smass > 0))
-                    if ok_s is not None:
-                        charring &= ok_s
-                    _MC.matter_change(self, charring, mat=CHAR, cause="chars", book_mass=False,   # black forever, embers
-                                      to=_to_gas(gas_heat, charring))
-                    chd[charring] = 0.0
-            gone = (self.mat == m) & (self.smass < 0.05 * dens * self.vox_l)
+    def _burn_pick(self, m, ign, sleeps, warm_at, Tsur, n_open, ok_s, ok_flat):
+        """The cells of material `m` that burn this tick (mass, skin past `ign`, an open face), as the index tuple
+        `np.unravel_index` gives (sleeping cells: picked from `warm_at`) or a mask; None when there are none."""
+        if sleeps:                                       # (see `warm_at`)
+            c_ = warm_at
+            c_ = c_[(self.mat.reshape(-1)[c_] == m) & (self.smass.reshape(-1)[c_] > 0)
+                    & (Tsur.reshape(-1)[c_] >= ign) & (n_open.reshape(-1)[c_] > 0)]
+            if ok_flat is not None:
+                c_ = c_[ok_flat[c_]]
+            if not c_.size:
+                return None
+            return np.unravel_index(c_, self.shape)
+        w = ((self.mat == m) & (self.smass > 0) & (Tsur >= ign) & (n_open > 0))
+        if ok_s is not None:
+            w &= ok_s
+        if not w.any():
+            return None
+        return w
+
+    def _burn_solid_dm(self, m, w, rate, ign, Tsur, Cnode, n_open, af, A, dt, boost, health_of, ration):
+        """The mass each burning cell `w` of material `m` loses: its face area, the oxygen its air holds, the
+        material's rate (a blast of air lets the face burn faster than the natural draught does: the extra
+        oxygen burns its share of fuel), and the oxygen it can draw. Returns (dm, area, health, f)."""
+        area = n_open[w] * A * af[w] * BURN_AREA.get(m, 1.0)
+        health = health_of(w)
+        rate_w = rate if boost is None else rate + boost[w] / O2_RATIO.get(m, 1.3)
+        if m in PYRO:
+            L_g, q_fl, lim = PYRO[m]
+            f = _o2_factor(health, lim)
+            want = np.minimum((Tsur[w] - ign) * Cnode[w] / L_g, rate_w * area * dt * f)
+        else:
+            lim, keep, ramp = GLOW[m]
+            f = _o2_factor(health, lim)
+            want = rate_w * area * dt * f * np.clip((Tsur[w] - ign) / ramp, 0.0, 1.0)
+        want = np.minimum(want, self.smass[w])
+        dm = ration(w, O2_RATIO.get(m, 1.3), want, area, health)   # no oxygen, no fire
+        return dm, area, health, f
+
+    def _burn_solid_apply(self, m, w, dm, area, to_skin, to_gas, heat, dens,
+                          burnt, chd, skin, has, Cnode, C, gas_heat):
+        """Book what burning `dm` of material `m` does at `w`: the heat released, the char depth, the mass, the
+        skin and the cell's heat, the flame's heat for the gas, the smoke and the push. Returns the J released."""
+        burnt[w] = (dm * heat).astype(np.float32)
+        if m in (WOOD, FLESH, ROPE):                     # the char it leaves grows
+            chd[w] += (dm / (dens * 1000.0 * np.maximum(area, 1e-9))   # inward as the
+                       / (1.0 - CHAR_YIELD)).astype(np.float32)        # fuel is lost
+        self.smass[w] -= dm
+        _BR.touch_index(self, ("matter", "E"), w)
+        self.E[w] += to_skin.astype(np.float32)
+        skin[w] += np.where(has[w], to_skin * (1.0 / Cnode[w] - 1.0 / C[w]),
+                            0.0).astype(np.float32)
+        gas_heat[w] += to_gas
+        released = float((dm * heat).sum())
+        self.smoke[w] += dm * SOOT.get(m, 0.7)           # only the soot SHOWS
+        self.p_add[w] += dm * 0.8                        # hot gas EXPANDS — gently:
+                                                         # the outward push must not
+                                                         # blow away the fire's own air
+        return released
+
+    def _burn_char(self, m, ign, dens, sleeps, warm_at, Tsur, ok_s, ok_flat, gas_heat, chd):
+        """The VOLATILES flame off (~80% of the mass); what is left of a cell of `m` below that is charcoal."""
+        if sleeps:
+            c_ = warm_at
+            sm = self.smass.reshape(-1)[c_]
+            charring = c_[(self.mat.reshape(-1)[c_] == m)
+                          & (Tsur.reshape(-1)[c_] >= ign)
+                          & (sm < 0.18 * dens * self.vox_l) & (sm > 0)]
+            if ok_flat is not None:
+                charring = charring[ok_flat[charring]]
+            cm_ = np.unravel_index(charring, self.shape)
+            _MC.matter_change(self, cm_, mat=CHAR, cause="chars", book_mass=False,   # the char keeps its temperature;
+                              to=_to_gas(gas_heat, cm_))              # the capacity it gave up warms the gas
+            chd[cm_] = 0.0                                          # (it IS char now)
+        else:
+            charring = ((self.mat == m) & (Tsur >= ign)
+                        & (self.smass < 0.18 * dens * self.vox_l)
+                        & (self.smass > 0))
             if ok_s is not None:
-                gone &= ok_s
-            chd[gone] = 0.0
-            self.smoke[gone] += self.smass[gone] * 0.5
-            _MC.matter_change(self, gone, mat=ASH, smass=self.smass[gone] * 0.5,   # ...becomes gas + a little ash;
-                              cause="burns out", book_mass=False,                  # the half that leaves takes its
-                              to=_to_gas(gas_heat, gone))                          # heat to the gas beside it
-        if licking.any():
-            self._flame_reach(lick, licking, gas_heat, u, Tsur, Cnode, C)
-        ign, heat, rate = FLUID[OIL][3], FLUID[OIL][4], FLUID[OIL][5]
-        dens, c_oil = FLUID[OIL][0], FLUID[OIL][1]
-        # the BODY of a pool cannot pass its boiling point either: a liquid
-        # stirs itself, so heat that reaches its middle past that point (a
-        # flame held into the pan) rises to its top, where it boils off below
+                charring &= ok_s
+            _MC.matter_change(self, charring, mat=CHAR, cause="chars", book_mass=False,   # black forever, embers
+                              to=_to_gas(gas_heat, charring))
+            chd[charring] = 0.0
+
+    def _burn_out(self, m, dens, ok_s, gas_heat, chd):
+        """A cell of `m` with almost nothing left burns out: ...becomes gas + a little ash."""
+        gone = (self.mat == m) & (self.smass < 0.05 * dens * self.vox_l)
+        if ok_s is not None:
+            gone &= ok_s
+        chd[gone] = 0.0
+        self.smoke[gone] += self.smass[gone] * 0.5
+        _MC.matter_change(self, gone, mat=ASH, smass=self.smass[gone] * 0.5,   # ...becomes gas + a little ash;
+                          cause="burns out", book_mass=False,                  # the half that leaves takes its
+                          to=_to_gas(gas_heat, gone))                          # heat to the gas beside it
+
+    def _burn_pool_skin(self, u, has, skin, Tsur, ign, ok_f):
+        """The BODY of a pool cannot pass its boiling point either: a liquid stirs itself, so heat that reaches
+        its middle past that point (a flame held into the pan) rises to its top, where it boils off below."""
         pool = (self.fl == OIL) & (self.fvol > 0) & has
         if ok_f is not None:
             pool &= ok_f
@@ -2742,120 +2869,120 @@ class HeatMixin:
             if (q > 0).any():                    # core -> skin; the cell's heat
                 skin[pool] += (q / Cs_).astype(np.float32)   # is unchanged
                 Tsur[pool] += q / Cs_
+
+    def _burn_oil_pool(self, u, has, skin, Tsur, Cnode, C, access, sleeps, gas_heat, burnt,
+                       A, dt, health_of, ration, ok_f):
+        """Oil is a pool: the heat in its body past the boiling point rises to its skin, and the pool burns at
+        its top where that skin is past ignition and the air is open. Returns (radiated J, released J, the
+        flame's °C or None), zeros where nothing burns."""
+        ign, heat, rate = FLUID[OIL][3], FLUID[OIL][4], FLUID[OIL][5]
+        dens, c_oil = FLUID[OIL][0], FLUID[OIL][1]
+        self._burn_pool_skin(u, has, skin, Tsur, ign, ok_f)
         o = (self.fl == OIL) & (self.fvol > 0) & (Tsur >= ign) & access
         if ok_f is not None:
             o &= ok_f
-        if o.any():
-            L_g, q_fl, lim = PYRO_OIL
-            if sleeps:                                   # by index, as the solids
-                o = np.nonzero(o)
-            health = health_of(o)
-            f = _o2_factor(health, lim)
-            area = np.full(len(health), A)                   # a pool burns at its top
-            # a pool boils off as fast as its flame heats its skin; the
-            # ceiling only holds back a smear too thin to have a skin
-            # the skin liquid is what boils: it leaves at the boiling point, and the heat the skin holds above
-            # that point pays for BOTH the latent heat and the warming of the liquid that leaves from 20 C
-            # (lane 3h: the warming used to be drawn from the cell's MEAN, which the flame never refilled, so
-            # the pool's mean fell to -100 C under a 20 kW flame; the writer of that negative E)
-            L_eff = L_g + c_oil * (ign - AMBIENT)
-            boil = np.minimum((Tsur[o] - ign) * Cnode[o] / L_eff, self.fvol[o] * dens)
-            want = np.minimum(boil, rate * area * dt * f)
-            dg = ration(o, O2_RATIO_OIL, want, area, health)
-            # and a liquid cannot pass its boiling point: what the heat boils
-            # off beyond what burns (past the rate, or with no oxygen for it)
-            # leaves UNBURNED, a hot fuel-rich vapour that rises into the gas
-            # above and sets there as oily smoke. Without it, a pool held over
-            # a big flame went on heating, past 2000 °C
-            vap = np.maximum(boil - dg, 0.0)
-            rel = dg * (heat + L_g)
-            fb = np.minimum(q_fl * area * dt * f, (1.0 - CHI_R) * rel)
-            to_skin = fb - (dg + vap) * L_g
-            # what leaves, burned or not, takes the warmth it had as liquid at
-            # the point it boils at; it left from the skin, so that warmth comes
-            # out of the skin node with the latent heat (see `boil`)
-            sens = (dg + vap) * c_oil * (ign - AMBIENT)
-            if dg.any():
-                tm = float(flame_temp(heat, O2_RATIO_OIL, float((health * dg).sum() / dg.sum())))
-                t_flame = tm if t_flame is None else max(t_flame, tm)
-            burnt[o] = (dg * heat).astype(np.float32)
-            self.fvol[o] -= (dg + vap) / dens
-            _BR.touch_index(self, ("matter", "E"), o)
-            self.E[o] += (to_skin - sens).astype(np.float32)
-            skin[o] += np.where(has[o], (to_skin - sens) * (1.0 / Cnode[o] - 1.0 / C[o]),
-                                0.0).astype(np.float32)
-            gas_heat[o] += (1.0 - CHI_R) * rel - fb + sens + vap * L_g
-            self.smoke[o] += vap
-            radiated += float((CHI_R * rel).sum())
-            released += float((dg * heat).sum())
-            self.p_add[o] += dg * 0.8
-            self.smoke[o] += dg * SOOT_OIL                   # oil burns SOOTY — it all
-            out = (self.fl == OIL) & (self.fvol <= 0.01)     # leaves as smoke mass
-            if ok_f is not None:
-                out &= ok_f
-            self.fl[out] = NOFLUID
-            self.fvol[out] = 0.0
-            _BR.touch_index(self, "matter", out)
-        self._flame_T = t_flame if t_flame is not None else _T_FREE
-        self._blasts = []
-        _FIRES[self] = (self.tick, None)
-        if burnt.any():
-            self._fires_and_flames(burnt, gas_heat, u)
-        if gas_heat.any():
-            # the flame is the gas beside the burning face: its heat goes there,
-            # shared among the open cells of DRY gas (a shallow pool's cell is
-            # open to the air but is not the flame); a face with none heats
-            # its own cell
-            dry = air & (self.fvol <= FILM * self.cap)
-            src = gas_heat != 0
-            # all of it happens within two cells of a burning face: done in the
-            # box around them, which changes nothing (cells outside get 0)
-            box = self._window(src, 2)
-            dry_b, src_b, gh = dry[box], src[box], gas_heat[box]
-            n_dry = _count_nb(dry_b)
-            n = np.maximum(n_dry, 1).astype(np.float64)
-            share = np.where(src_b, gh / n, 0.0)
-            add = np.where(src_b & (n_dry == 0), gh, 0.0)
-            for axis in range(3):
-                lo = [slice(None)] * 3; hi = [slice(None)] * 3
-                lo[axis], hi[axis] = slice(None, -1), slice(1, None)
-                lo, hi = tuple(lo), tuple(hi)
-                add[hi] += np.where(dry_b[hi], share[lo], 0.0)
-                add[lo] += np.where(dry_b[lo], share[hi], 0.0)
-            self.E[box] += add.astype(np.float32)
-            _BR.touch_index(self, "E", box)
-            self._flame_zone(dry, u)
-        if radiated:
-            self.shed += radiated
-            self._rad_bank = getattr(self, "_rad_bank", 0.0) + radiated
-        self._hrr = (self.tick, released / dt)
-        if (drawn_c > 0).any():
-            # collect the debt from the same catchment the health read, in
-            # proportion to where the air actually IS — but never across a
-            # wall: the cell blur gives the catchment its SHAPE (fading with
-            # distance), while the airspace REGION bounds who can pay (a
-            # voxel-thin wall is invisible at cell scale, and chamber B's air
-            # must stay chamber B's). Gradients now form across a room, and
-            # wind + diffusion must genuinely resupply a far corner — but a
-            # plume never starves while its own catchment still holds air.
-            # the debt is paid by the gas that actually PASSED THROUGH the
-            # flame — the hot plume and the ceiling layer it feeds — far more
-            # than by the cool inflow skimming the floor. Weighting by warmth
-            # is what makes the HOT LAYER the depleted one (and the classic
-            # room-fire profile: foul air descending from above, crawl-low
-            # air surviving longest at the floor).
-            hot_w = 1.0 + np.clip(T - AMBIENT, 0.0, 300.0) / 50.0
-            wvox = self._upcell(self._blur_cells(drawn_c, reach)
-                                .astype(np.float32)) * self.o2 * hot_w
-            for r in np.nonzero(drawn_r > 0)[0]:
-                in_r = air & (self.air_region == r)
-                w_r = np.where(in_r, wvox, 0.0)
-                wsum = float(w_r.sum())
-                if wsum <= 1e-9:
-                    continue
-                take = np.minimum(w_r * (drawn_r[r] / wsum), self.o2)
-                self.o2 -= take.astype(np.float32)
-                _BR.touch_all(self, "gas")
+        if not o.any():
+            return 0.0, 0.0, None
+        return self._burn_oil(o, sleeps, ign, heat, rate, dens, c_oil, Tsur, Cnode, C, has, skin,
+                              gas_heat, burnt, A, dt, health_of, ration, ok_f)
+
+    def _burn_oil(self, o, sleeps, ign, heat, rate, dens, c_oil, Tsur, Cnode, C, has, skin,
+                  gas_heat, burnt, A, dt, health_of, ration, ok_f):
+        """An oil pool burns at its top (`o`, the burning cells). Returns (radiated J, released J, the flame's °C
+        or None)."""
+        L_g, q_fl, lim = PYRO_OIL
+        if sleeps:                                   # by index, as the solids
+            o = np.nonzero(o)
+        health = health_of(o)
+        f = _o2_factor(health, lim)
+        area = np.full(len(health), A)                   # a pool burns at its top
+        # a pool boils off as fast as its flame heats its skin; the
+        # ceiling only holds back a smear too thin to have a skin
+        # the skin liquid is what boils: it leaves at the boiling point, and the heat the skin holds above
+        # that point pays for BOTH the latent heat and the warming of the liquid that leaves from 20 C
+        # (lane 3h: the warming used to be drawn from the cell's MEAN, which the flame never refilled, so
+        # the pool's mean fell to -100 C under a 20 kW flame; the writer of that negative E)
+        L_eff = L_g + c_oil * (ign - AMBIENT)
+        boil = np.minimum((Tsur[o] - ign) * Cnode[o] / L_eff, self.fvol[o] * dens)
+        want = np.minimum(boil, rate * area * dt * f)
+        dg = ration(o, O2_RATIO_OIL, want, area, health)
+        # and a liquid cannot pass its boiling point: what the heat boils
+        # off beyond what burns (past the rate, or with no oxygen for it)
+        # leaves UNBURNED, a hot fuel-rich vapour that rises into the gas
+        # above and sets there as oily smoke. Without it, a pool held over
+        # a big flame went on heating, past 2000 °C
+        vap = np.maximum(boil - dg, 0.0)
+        rel = dg * (heat + L_g)
+        fb = np.minimum(q_fl * area * dt * f, (1.0 - CHI_R) * rel)
+        to_skin = fb - (dg + vap) * L_g
+        # what leaves, burned or not, takes the warmth it had as liquid at
+        # the point it boils at; it left from the skin, so that warmth comes
+        # out of the skin node with the latent heat (see `boil`)
+        sens = (dg + vap) * c_oil * (ign - AMBIENT)
+        tm = _fuel_flame_temp(heat, O2_RATIO_OIL, health, dg)
+        burnt[o] = (dg * heat).astype(np.float32)
+        self.fvol[o] -= (dg + vap) / dens
+        _BR.touch_index(self, ("matter", "E"), o)
+        self.E[o] += (to_skin - sens).astype(np.float32)
+        skin[o] += np.where(has[o], (to_skin - sens) * (1.0 / Cnode[o] - 1.0 / C[o]),
+                            0.0).astype(np.float32)
+        gas_heat[o] += (1.0 - CHI_R) * rel - fb + sens + vap * L_g
+        self.smoke[o] += vap
+        rad = float((CHI_R * rel).sum())
+        released = float((dg * heat).sum())
+        self.p_add[o] += dg * 0.8
+        self.smoke[o] += dg * SOOT_OIL                   # oil burns SOOTY — it all
+        out = (self.fl == OIL) & (self.fvol <= 0.01)     # leaves as smoke mass
+        if ok_f is not None:
+            out &= ok_f
+        self.fl[out] = NOFLUID
+        self.fvol[out] = 0.0
+        _BR.touch_index(self, "matter", out)
+        return rad, released, tm
+
+    def _burn_gas_heat(self, gas_heat, air, u):
+        """The flame is the gas beside the burning face: its heat goes there, shared among the open cells of DRY
+        gas (a shallow pool's cell is open to the air but is not the flame); a face with none heats its own cell."""
+        dry = air & (self.fvol <= FILM * self.cap)
+        src = gas_heat != 0
+        # all of it happens within two cells of a burning face: done in the
+        # box around them, which changes nothing (cells outside get 0)
+        box = self._window(src, 2)
+        dry_b, src_b, gh = dry[box], src[box], gas_heat[box]
+        n_dry = _count_nb(dry_b)
+        n = np.maximum(n_dry, 1).astype(np.float64)
+        share = np.where(src_b, gh / n, 0.0)
+        add = np.where(src_b & (n_dry == 0), gh, 0.0)
+        for axis in range(3):
+            lo = [slice(None)] * 3; hi = [slice(None)] * 3
+            lo[axis], hi[axis] = slice(None, -1), slice(1, None)
+            lo, hi = tuple(lo), tuple(hi)
+            add[hi] += np.where(dry_b[hi], share[lo], 0.0)
+            add[lo] += np.where(dry_b[lo], share[hi], 0.0)
+        self.E[box] += add.astype(np.float32)
+        _BR.touch_index(self, "E", box)
+        self._flame_zone(dry, u)
+
+    def _burn_o2_debt(self, drawn_c, drawn_r, reach, air, T):
+        """Collect the oxygen the fires drew in from outside their own pores, from the same catchment the health
+        read, in proportion to where the air actually IS, but never across a wall: the cell blur gives the
+        catchment its SHAPE (fading with distance), the airspace REGION bounds who can pay (a voxel-thin wall is
+        invisible at cell scale, and chamber B's air must stay chamber B's). A plume never starves while its own
+        catchment still holds air. The debt is paid by the gas that PASSED THROUGH the flame (the hot plume and
+        the ceiling layer it feeds), far more than by the cool inflow at the floor: weighting by warmth makes
+        the HOT LAYER the depleted one (foul air descending from above, crawl-low air surviving longest)."""
+        hot_w = 1.0 + np.clip(T - AMBIENT, 0.0, 300.0) / 50.0
+        wvox = self._upcell(self._blur_cells(drawn_c, reach)
+                            .astype(np.float32)) * self.o2 * hot_w
+        for r in np.nonzero(drawn_r > 0)[0]:
+            in_r = air & (self.air_region == r)
+            w_r = np.where(in_r, wvox, 0.0)
+            wsum = float(w_r.sum())
+            if wsum <= 1e-9:
+                continue
+            take = np.minimum(w_r * (drawn_r[r] / wsum), self.o2)
+            self.o2 -= take.astype(np.float32)
+            _BR.touch_all(self, "gas")
 
     def _flame_reach(self, reach, reached, gas_heat, u, Tsur, Cnode, C):
         """A flame licks THROUGH THE GAPS of a partly filled cell. A stick is a

@@ -152,6 +152,52 @@ class FlatRoutesMixin:
         return out
 
 
+# ── plain helpers of the legs and of the footing law (read their inputs, return
+# what they compute; no world state) ────────────────────────────────────────
+def _stride_steps(path, ax_, ay_, sx, sy):
+    """The grid steps to try toward the head of the route, best first: the
+    longer axis first, and a DIAGONAL ON THE ROUTE ahead of both, as one step
+    the length of a voxel's diagonal. Which cell is next is read from the
+    column the route starts at (the rounded centre), not from the centre
+    itself, which a lopsided body puts off the grid."""
+    steps = ((sx, 0), (0, sy)) if abs(path[0][0] - ax_) >= \
+        abs(path[0][1] - ay_) else ((0, sy), (sx, 0))
+    gx = path[0][0] - int(round(ax_))
+    gy = path[0][1] - int(round(ay_))
+    if gx and gy:
+        steps = ((int(np.sign(gx)), int(np.sign(gy))),) + steps
+    return steps
+
+
+def _stride_pass_cells(path, ax_, ay_, step, kk):
+    """A LUNGE STEPS OVER THE CELLS THE ROUTE NAMED. The route's head is
+    dropped only when it is under 1 cell away, so after a stride of k cells
+    the cell one behind the new place was still the head and the next step
+    went BACK to it (stairs trace, wave 15 batch 3a: a back step after every
+    lunge; a flat one at a tread's lip put a foot over the edge). Drops, in
+    place, the head cells the lunge went over (`ax_`, `ay_` the centre before
+    the step)."""
+    ox, oy = int(round(ax_)), int(round(ay_))
+    passed = {(ox + step[0] * i, oy + step[1] * i)
+              for i in range(1, kk + 1)}
+    while path and (int(path[0][0]), int(path[0][1])) in passed:
+        path.pop(0)
+
+
+def _haul_history(p, cells, holders, tick):
+    """A BODY THAT IS BEING HAULED KEEPS THE SPEED IT IS HAULED AT: the
+    floor-plane position of the last few ticks is kept (for hauled bodies
+    only) so that, if the haul takes it over an edge, it goes over with that
+    speed and not from rest (`_tip_over`)."""
+    if p["name"] in holders:
+        hist = p.setdefault("_xy_hist", [])
+        hist.append((tick, float(cells[:, 0].mean()),
+                     float(cells[:, 1].mean())))
+        del hist[:-HAUL_TICKS]
+    elif "_xy_hist" in p:
+        del p["_xy_hist"]
+
+
 class MotionMixin(PathingMixin, FlatRoutesMixin, ReflexMixin, BodyContactMixin):
     # PathingMixin is FIRST: with the step range at 0 (BODY has no step_up_m
     # key) it gives the old fit and the same paths, tie for tie (T11, 13a).
@@ -1065,164 +1111,185 @@ class MotionMixin(PathingMixin, FlatRoutesMixin, ReflexMixin, BodyContactMixin):
             # under it is the footing law's now, not the legs'.
             if moved and not self._underfoot(cells):
                 return
-            # walking is PLANNED, not greedy: legs that jam forever on the
-            # first baffle aren't legs (greedy + wall-slide both livelocked,
-            # measured). A shortest route over stand-able columns is the
-            # body's motor competence — knowing the way around the table is
-            # not thinking, any more than balance is.
-            # WHAT IS CARRIED WALKS WITH THE BODY. A thing hanging from the
-            # fist is one kinematic unit with the hand that holds it — walked
-            # as separate matter it is a wall in front of its own carrier, and
-            # the carrier jams on it forever (and the planner jams first, so
-            # the carried cells count as the body's own there too). A held
-            # thing still ON the floor (too heavy to lift) is not carried; it
-            # TRAILS, like a dragged person does.
-            obj = self._held_cells(p) if p.get("held") else None
-            carried = obj is not None and not self._underfoot(obj)
-            walk_cells = np.concatenate([cells, obj]) if carried else cells
-            if (not p.get("_path")) or self.tick - p.get("_planned", -99) > 30:
-                p["_path"] = self._plan_path(walk_cells, ex, p)
-                p["_planned"] = self.tick
-            path = p.get("_path") or []
-            while path and max(abs(path[0][0] - ax_), abs(path[0][1] - ay_)) < 1.0:
-                path.pop(0)
+            walk_cells, carried, path = self._stride_route(p, cells, ex,
+                                                           ax_, ay_)
             if not path:
                 return
-            sx = int(np.sign(path[0][0] - ax_))
-            sy = int(np.sign(path[0][1] - ay_))
-            # YOU TURN TO WALK. A body squares up to where its next step goes
-            # before it takes it, and the turn is that stride. Only when it
-            # walks: a body standing still keeps whatever way the scene built
-            # it, which is also how a scene says which way someone faces.
-            ahead = (sx, 0) if (abs(path[0][0] - ax_) >= abs(path[0][1] - ay_)
-                                and sx) or not sy else (0, sy)
-            if ahead != (0, 0) and not carried:
-                was = p.get("facing")
-                p["facing"] = (float(ahead[0]), float(ahead[1]))
-                if self._square_up(p):
-                    return
-                p["facing"] = was if was is not None else p["facing"]
-            steps = ((sx, 0), (0, sy)) if abs(path[0][0] - ax_) >= \
-                abs(path[0][1] - ay_) else ((0, sy), (sx, 0))
-            # A DIAGONAL ON THE ROUTE IS ONE STEP, the length of a voxel's
-            # diagonal, and it is paid for as that: sqrt(2) of a stride. Taken
-            # as two grid steps, a body on a 45 degree route covered the ground
-            # at 0.71 of its pace. Which cell is next is read from the column
-            # the route starts at (the rounded centre), not from the centre
-            # itself, which a lopsided body puts off the grid.
-            gx = path[0][0] - int(round(ax_))
-            gy = path[0][1] - int(round(ay_))
-            if gx and gy:
-                steps = ((int(np.sign(gx)), int(np.sign(gy))),) + steps
-            for step in steps:
+            aim = self._stride_aim(p, path, ax_, ay_, carried)
+            if aim is None:
+                return
+            sx, sy, ahead = aim
+            for step in _stride_steps(path, ax_, ay_, sx, sy):
                 if step == (0, 0):
                     continue
-                # THE LEGS HAVE A STEP RANGE (T11, wave 13c): a body that can
-                # step up or down a few centimetres takes its step by
-                # `_step_to`, which tries a flat step first and then the
-                # smallest rise that works. With the range at 0 it is the old
-                # flat `_walk`, exactly.
-                kk = 1
-                if stepping:
-                    got = self._step_to_k(walk_cells, step[0], step[1], p,
-                                          lunge)
-                    done = got is not None
-                    dz, kk = got if done else (0, 1)
-                else:
-                    dz = 0
-                    done = self._walk(walk_cells, *step)
+                done, dz, kk = self._stride_leg(p, walk_cells, step,
+                                                stepping, lunge)
                 if done:
-                    # a step with a rise may reach several cells (see
-                    # `_step_to_k`): everything below moves by the whole of it
-                    sk = (step[0] * kk, step[1] * kk)
-                    # A STEP IS A SMALL LANDING, and it makes the noise one
-                    # does: the body coming down a centimetre, through flesh,
-                    # onto whatever the floor is. As hard as the body is going:
-                    # the heel strikes at the walking speed squared.
-                    zlo = int(walk_cells[:, 2].min()) + dz
-                    fx_, fy_ = (int(round(ax_)) + sk[0],
-                                int(round(ay_)) + sk[1])
-                    stepped = self.emit("steps", actor=p["pid"],
-                                        place=(float(fx_), float(fy_),
-                                               float(zlo)),
-                                        site="will:steps")
-                    walk = 0.1 * self.scale / (WILL["walk_mps"] * TICK_S)
-                    if zlo > 0 and 0 <= fx_ < self.shape[0] \
-                            and 0 <= fy_ < self.shape[1]:
-                        kg = float(self.smass[tuple(walk_cells.T)].sum()) / 1000.0
-                        quick = walk / max(pace, 1e-9)
-                        self._noise((fx_, fy_, zlo), kg * GRAVITY
-                                    * SOUND["step_drop_m"] * quick * quick,
-                                    [FLESH, int(self.mat[fx_, fy_, zlo - 1])],
-                                    who=p["name"], ev=stepped.id)
-                    if self.contact_laws and zlo > 0:
-                        self._foot_contact(p, fx_, fy_, zlo, step,
-                                           walk / max(pace, 1e-9), walk_cells,
-                                           stepped)
-                    self._carry_own(p, sk[0], sk[1], dz)
-                    if step[0] and step[1]:
-                        p["facing"] = (float(ahead[0]), float(ahead[1]))
-                        p["_stride"] -= (np.sqrt(2.0) - 1.0) * pace * kk
-                    else:
-                        p["facing"] = (float(step[0]), float(step[1]))
-                    if kk > 1:                 # the extra cells are paid for
-                        p["_stride"] -= (kk - 1) * pace
-                    if dz:
-                        # A RISE COSTS TIME AND WORK: the move takes
-                        # max(d / v_walk, h / vz_max) seconds against a flat
-                        # cell's d / v_walk, and the extra is taken out of the
-                        # stride; the work and the heat of a descent are booked.
-                        t_dz = self._step_books(
-                            p, walk_cells + np.array([sk[0], sk[1], dz],
-                                                     dtype=walk_cells.dtype),
-                            sk[0], sk[1], dz)
-                        t_flat = (0.1 * self.scale * float(np.hypot(*sk))
-                                  / stairs.V_WALK)
-                        p["_stride"] -= max(t_dz / t_flat - 1.0, 0.0) * pace
-                    if carried:
-                        c = p["held"]["cell"]
-                        p["held"]["cell"] = (c[0] + sk[0],
-                                             c[1] + sk[1], c[2] + dz)
-                    self._haul(p, *sk)
-                    if not carried:
-                        self._haul_held(p)
-                    if haul > 0.0:
-                        self._rub(p, cells)    # friction becomes heat, and heat
-                                               # is what combustion reads
-                    cells = cells + np.array([sk[0], sk[1], dz],
-                                             dtype=cells.dtype)
-                    if kk > 1:
-                        # A LUNGE STEPS OVER THE CELLS THE ROUTE NAMED. The
-                        # route's head is dropped only when it is under 1 cell
-                        # away, so after a stride of k cells the cell one
-                        # behind the new place was still the head and the next
-                        # step went BACK to it (stairs trace, wave 15 batch 3a:
-                        # a back step after every lunge; a flat one at a tread's
-                        # lip put a foot over the edge).
-                        ox, oy = int(round(ax_)), int(round(ay_))
-                        passed = {(ox + step[0] * i, oy + step[1] * i)
-                                  for i in range(1, kk + 1)}
-                        while path and (int(path[0][0]), int(path[0][1])) in passed:
-                            path.pop(0)
-                    ax_, ay_ = ax_ + sk[0], ay_ + sk[1]
+                    cells, ax_, ay_ = self._stride_landed(
+                        p, cells, walk_cells, path, step, kk, dz, ax_, ay_,
+                        carried, haul, pace, ahead)
                     moved = True
                     break
             else:
-                p["_path"] = None                    # blocked mid-route: replan
-                # AND LEARN IT. A body that remembers a way as clear will plan
-                # the same way again the moment it replans, and jam against the
-                # thing in it forever. Walking into something is a percept: you
-                # find out the corridor is shut by shutting your shin in it.
-                free = p.get("free")
-                if free is not None:
-                    for st in ((sx, 0), (0, sy)):
-                        if st == (0, 0):
-                            continue
-                        bx = int(round(ax_)) + st[0]
-                        by = int(round(ay_)) + st[1]
-                        if 0 <= bx < free.shape[0] and 0 <= by < free.shape[1]:
-                            free[bx, by] = False
+                self._stride_blocked(p, ax_, ay_, sx, sy)
                 return
+
+    def _stride_route(self, p, cells, ex, ax_, ay_):
+        """The route of this stride: (the cells that walk, whether a held thing
+        is carried with them, the route with the cells already reached taken
+        off its head). An empty route means there is nowhere to step."""
+        # walking is PLANNED, not greedy: legs that jam forever on the
+        # first baffle aren't legs (greedy + wall-slide both livelocked,
+        # measured). A shortest route over stand-able columns is the
+        # body's motor competence — knowing the way around the table is
+        # not thinking, any more than balance is.
+        # WHAT IS CARRIED WALKS WITH THE BODY. A thing hanging from the
+        # fist is one kinematic unit with the hand that holds it — walked
+        # as separate matter it is a wall in front of its own carrier, and
+        # the carrier jams on it forever (and the planner jams first, so
+        # the carried cells count as the body's own there too). A held
+        # thing still ON the floor (too heavy to lift) is not carried; it
+        # TRAILS, like a dragged person does.
+        obj = self._held_cells(p) if p.get("held") else None
+        carried = obj is not None and not self._underfoot(obj)
+        walk_cells = np.concatenate([cells, obj]) if carried else cells
+        if (not p.get("_path")) or self.tick - p.get("_planned", -99) > 30:
+            p["_path"] = self._plan_path(walk_cells, ex, p)
+            p["_planned"] = self.tick
+        path = p.get("_path") or []
+        while path and max(abs(path[0][0] - ax_), abs(path[0][1] - ay_)) < 1.0:
+            path.pop(0)
+        return walk_cells, carried, path
+
+    def _stride_aim(self, p, path, ax_, ay_, carried):
+        """Which way the next step goes, and the body squared up to it:
+        (sx, sy, ahead), or None when the turn itself is this stride."""
+        sx = int(np.sign(path[0][0] - ax_))
+        sy = int(np.sign(path[0][1] - ay_))
+        # YOU TURN TO WALK. A body squares up to where its next step goes
+        # before it takes it, and the turn is that stride. Only when it
+        # walks: a body standing still keeps whatever way the scene built
+        # it, which is also how a scene says which way someone faces.
+        ahead = (sx, 0) if (abs(path[0][0] - ax_) >= abs(path[0][1] - ay_)
+                            and sx) or not sy else (0, sy)
+        if ahead != (0, 0) and not carried:
+            was = p.get("facing")
+            p["facing"] = (float(ahead[0]), float(ahead[1]))
+            if self._square_up(p):
+                return None
+            p["facing"] = was if was is not None else p["facing"]
+        return sx, sy, ahead
+
+    def _stride_leg(self, p, walk_cells, step, stepping, lunge):
+        """Try one grid step: (done, rise, cells reached)."""
+        # THE LEGS HAVE A STEP RANGE (T11, wave 13c): a body that can
+        # step up or down a few centimetres takes its step by
+        # `_step_to`, which tries a flat step first and then the
+        # smallest rise that works. With the range at 0 it is the old
+        # flat `_walk`, exactly.
+        kk = 1
+        if stepping:
+            got = self._step_to_k(walk_cells, step[0], step[1], p, lunge)
+            done = got is not None
+            dz, kk = got if done else (0, 1)
+        else:
+            dz = 0
+            done = self._walk(walk_cells, *step)
+        return done, dz, kk
+
+    def _stride_landed(self, p, cells, walk_cells, path, step, kk, dz,
+                       ax_, ay_, carried, haul, pace, ahead):
+        """A step was taken (the matter has moved): the sound, the contact,
+        what the stride pays for it, what rides along, and the body's new
+        flesh and centre — (cells, ax_, ay_)."""
+        # a step with a rise may reach several cells (see
+        # `_step_to_k`): everything below moves by the whole of it
+        sk = (step[0] * kk, step[1] * kk)
+        self._stride_footfall(p, walk_cells, step, sk, dz, ax_, ay_, pace)
+        self._carry_own(p, sk[0], sk[1], dz)
+        self._stride_pay(p, walk_cells, step, sk, kk, dz, ahead, pace)
+        if carried:
+            c = p["held"]["cell"]
+            p["held"]["cell"] = (c[0] + sk[0],
+                                 c[1] + sk[1], c[2] + dz)
+        self._haul(p, *sk)
+        if not carried:
+            self._haul_held(p)
+        if haul > 0.0:
+            self._rub(p, cells)    # friction becomes heat, and heat
+                                   # is what combustion reads
+        cells = cells + np.array([sk[0], sk[1], dz],
+                                 dtype=cells.dtype)
+        if kk > 1:
+            _stride_pass_cells(path, ax_, ay_, step, kk)
+        return cells, ax_ + sk[0], ay_ + sk[1]
+
+    def _stride_footfall(self, p, walk_cells, step, sk, dz, ax_, ay_, pace):
+        # A STEP IS A SMALL LANDING, and it makes the noise one
+        # does: the body coming down a centimetre, through flesh,
+        # onto whatever the floor is. As hard as the body is going:
+        # the heel strikes at the walking speed squared.
+        zlo = int(walk_cells[:, 2].min()) + dz
+        fx_, fy_ = (int(round(ax_)) + sk[0],
+                    int(round(ay_)) + sk[1])
+        stepped = self.emit("steps", actor=p["pid"],
+                            place=(float(fx_), float(fy_),
+                                   float(zlo)),
+                            site="will:steps")
+        walk = 0.1 * self.scale / (WILL["walk_mps"] * TICK_S)
+        if zlo > 0 and 0 <= fx_ < self.shape[0] \
+                and 0 <= fy_ < self.shape[1]:
+            kg = float(self.smass[tuple(walk_cells.T)].sum()) / 1000.0
+            quick = walk / max(pace, 1e-9)
+            self._noise((fx_, fy_, zlo), kg * GRAVITY
+                        * SOUND["step_drop_m"] * quick * quick,
+                        [FLESH, int(self.mat[fx_, fy_, zlo - 1])],
+                        who=p["name"], ev=stepped.id)
+        if self.contact_laws and zlo > 0:
+            self._foot_contact(p, fx_, fy_, zlo, step,
+                               walk / max(pace, 1e-9), walk_cells,
+                               stepped)
+
+    def _stride_pay(self, p, walk_cells, step, sk, kk, dz, ahead, pace):
+        """The way the body faces after the step, and what the step costs out
+        of the stride: a diagonal, a lunge over more cells, a rise."""
+        if step[0] and step[1]:
+            p["facing"] = (float(ahead[0]), float(ahead[1]))
+            p["_stride"] -= (np.sqrt(2.0) - 1.0) * pace * kk
+        else:
+            p["facing"] = (float(step[0]), float(step[1]))
+        if kk > 1:                 # the extra cells are paid for
+            p["_stride"] -= (kk - 1) * pace
+        if dz:
+            # A RISE COSTS TIME AND WORK: the move takes
+            # max(d / v_walk, h / vz_max) seconds against a flat
+            # cell's d / v_walk, and the extra is taken out of the
+            # stride; the work and the heat of a descent are booked.
+            t_dz = self._step_books(
+                p, walk_cells + np.array([sk[0], sk[1], dz],
+                                         dtype=walk_cells.dtype),
+                sk[0], sk[1], dz)
+            t_flat = (0.1 * self.scale * float(np.hypot(*sk))
+                      / stairs.V_WALK)
+            p["_stride"] -= max(t_dz / t_flat - 1.0, 0.0) * pace
+
+    def _stride_blocked(self, p, ax_, ay_, sx, sy):
+        """Every step was refused: the route is dropped, and the way that was
+        found shut is remembered."""
+        p["_path"] = None                    # blocked mid-route: replan
+        # AND LEARN IT. A body that remembers a way as clear will plan
+        # the same way again the moment it replans, and jam against the
+        # thing in it forever. Walking into something is a percept: you
+        # find out the corridor is shut by shutting your shin in it.
+        free = p.get("free")
+        if free is not None:
+            for st in ((sx, 0), (0, sy)):
+                if st == (0, 0):
+                    continue
+                bx = int(round(ax_)) + st[0]
+                by = int(round(ay_)) + st[1]
+                if 0 <= bx < free.shape[0] and 0 <= by < free.shape[1]:
+                    free[bx, by] = False
 
     # CONTACT EVENTS AND THE SLIP LAW (T3, wave 13c C13). The gate is a plain
     # attribute of the world: False gives the old world bit for bit. It composes
@@ -1349,177 +1416,212 @@ class MotionMixin(PathingMixin, FlatRoutesMixin, ReflexMixin, BodyContactMixin):
         aloft = {b.get("owner") for b in self.bodies} | self.matter.aloft_owners()
         holders = {q["dragging"]: q for q in self.persons if q.get("dragging")}
         for p in self.persons:
-            landed_v = p.pop("_land_v", None)    # (set by a landing this tick)
-            if p["name"] in aloft and p.get("_reflex"):
-                # IN THE AIR THE FOOT IS OVER NOTHING NO LONGER: what the
-                # reflex was counting down to is over. A count that went on
-                # through a leap or a fall would answer the moment he lands,
-                # with no delay at all; he gets a fresh one.
-                self._reflex_done(p, "balance")
-                p.pop("_bal_plan", None)
-            if not p["alive"] or p["safe"] or p["name"] in aloft:
-                continue
+            self._footing_person(p, aloft, holders)
+
+    def _footing_person(self, p, aloft, holders):
+        """The footing law for one person: does the body stand, and if it does
+        not (or is taken over), it goes over."""
+        landed_v = p.pop("_land_v", None)    # (set by a landing this tick)
+        if p["name"] in aloft and p.get("_reflex"):
+            # IN THE AIR THE FOOT IS OVER NOTHING NO LONGER: what the
+            # reflex was counting down to is over. A count that went on
+            # through a leap or a fall would answer the moment he lands,
+            # with no delay at all; he gets a fresh one.
+            self._reflex_done(p, "balance")
+            p.pop("_bal_plan", None)
+        if not p["alive"] or p["safe"] or p["name"] in aloft:
+            return
+        comp, sl = self._person_cells(p)
+        if comp is None or not comp.any():
+            return
+        cells = self._claim_cells(p, comp, sl)
+        _haul_history(p, cells, holders, self.tick)
+        standing = self._underfoot(cells)
+        if standing:
+            went = self._footing_standing_over(p, cells, landed_v)
+            if went is None:
+                return
+            over, why = went
+            cells = self._footing_arm_down(p, cells)
+            if cells is None:
+                return
+        else:
+            hangs, over = self._footing_unsupported(p, cells, holders)
+            if hangs:
+                return
+            why = "loses their footing"
+        self._footing_go_over(p, cells, over, standing, why)
+
+    def _footing_standing_over(self, p, cells, landed_v):
+        """A body stood on something: how far its weight is over its base, as
+        (over, why), or None when it keeps its feet."""
+        # STOOD ON SOMETHING — but a body is not only its own weight.
+        # What it holds up rides on the same two feet, and a man
+        # dangling from an arm hangs well beyond the toes.
+        over = self._pulled_over(p, cells)
+        if over is not None:
+            return over, "is pulled off their feet by what they are holding"
+        # AND A BODY CAN OVERBALANCE ALL BY ITSELF. Balance was
+        # only ever asked about what a man was CARRYING, so a man
+        # carrying nothing could not fall over however he stood —
+        # which nobody noticed while a body was one rigid block,
+        # because a block that stands up straight has its weight
+        # over its feet by construction. Give it a waist and the
+        # hole opens: measured, a man bent 46 degrees with his head
+        # fourteen voxels past his toes stood there indefinitely.
+        over = self._overbalanced(p, cells)
+        if over is not None and landed_v is not None:
+            # He came down with this speed, onto a place that
+            # does not hold his weight: it goes into the turn
+            # he makes (a landing that leaves him balanced
+            # spends it, as it always did).
+            p["_v"] = landed_v
+            over = self._overbalanced(p, cells) or over
+        if over is None:
+            self._footing_kept_feet(p, cells)
+            return None
+        if self._footing_propped(p, cells, over):
+            return None
+        # THE REFLEX FIRST: a body that is over its base does not
+        # simply go over. Unload the foot that is over nothing,
+        # step to firm ground, take hold of a hold, else fall
+        # (`_balance_reflex`).
+        if self._balance_reflex(p, cells, over):
+            return None
+        return over, "overbalances"
+
+    def _footing_kept_feet(self, p, cells):
+        """The body is over its base: a counter-rotation that saved it is
+        written down, and a reflex or a push's speed is steadied."""
+        cr = p.get("_cr")
+        if cr is not None and cr[0] == self.tick and \
+                self.body_contact and not p.get("_cr_ev"):
+            # THE BODY KEPT ITS FEET WITHOUT A STEP (Hof's
+            # counter-rotation, a hand on a wall): written
+            # down as the reflex's own act
+            p["_cr_ev"] = True
+            self._reflex_fire(
+                p, "balance", "stands",
+                f"{p['name']} flings out their arms and keeps their feet"
+                if len(cr[1]) == 1 else
+                f"{p['name']} puts a hand on {cr[1][-1][8:]} and keeps their feet",
+                result="steadied", how="+".join(cr[1]))
+        if p.get("_reflex") or p.get("_v"):
+            self._steadied(p, cells)
+
+    @staticmethod
+    def _footing_propped(p, cells, over):
+        """LEANING ON WHAT STOPPED HIS LAST FALL IS NOT GOING OVER AGAIN. A
+        fall that the room cut short (a wall, a table) leaves him propped
+        (`_land_body`), and nothing about his weight has changed until he
+        moves: tipping him again every few ticks was a man in the air for
+        ever.
+
+        ONLY THE WAY IT STOPPED HIM. What stopped the fall is on that side;
+        his weight going over the OTHER way (a man stood back up on another
+        man's shoulder, past the shoulder's far edge) is held by nothing, and
+        he goes."""
+        way = p.get("_propped_way")
+        return p.get("_propped") == tuple(
+            int(v) for v in cells.min(axis=0)) and (
+            way is None or over[way[0]] * way[1] > 0.0)
+
+    def _footing_arm_down(self, p, cells):
+        """AND THE ARM COMES DOWN — all the way, at once. Returns the body's
+        flesh read again, or None when nothing of him is left to read."""
+        # You cannot
+        # keep a thing at arm's length while it is taking you over: the
+        # reach is the first thing to go, which shortens the lever,
+        # which is why a man goes over ONCE instead of being thrown off
+        # his feet again on every tick he spends back on them.
+        #
+        # ALL THE WAY, and not a tick at a time. Holding a limb out is
+        # work a standing body does, and a body going over has stopped
+        # doing it — the arm falls, it does not unwind at a shoulder's
+        # pace. Dropping only the INTENTION left `_law_pose` to walk the
+        # angle home, and since the flesh waits at every angle the
+        # lattice cannot draw, the man landed with the weight still out
+        # and went over a second time, and a third.
+        p["reach"] = {}
+        came_down = False
+        for limb in list(p.get("pose") or {}):
+            if self._repose(p, limb, 0.0) == "moved":
+                (p["pose"]).pop(limb, None)
+                (p.get("drawn") or {}).pop(limb, None)
+                came_down = True
+        if came_down:
+            # AND HE IS NOT WHERE HE WAS A MOMENT AGO. `cells` was
+            # read before the arm came down, so it named the cells
+            # the arm had just left (air now) and not the ones it
+            # went to: he went over and his arm stayed on the floor,
+            # a man and an arm apart until the arm was swung again
+            # (fuzzer seed 6: 44 cells of him left behind at t40,
+            # [342, 18] at t43). Read him again.
             comp, sl = self._person_cells(p)
             if comp is None or not comp.any():
-                continue
+                return None
             cells = self._claim_cells(p, comp, sl)
-            over, why = None, "loses their footing"
-            # A BODY THAT IS BEING HAULED KEEPS THE SPEED IT IS HAULED AT: the
-            # floor-plane position of the last few ticks is kept (for hauled
-            # bodies only) so that, if the haul takes it over an edge, it goes
-            # over with that speed and not from rest (`_tip_over`).
-            if p["name"] in holders:
-                hist = p.setdefault("_xy_hist", [])
-                hist.append((self.tick, float(cells[:, 0].mean()),
-                             float(cells[:, 1].mean())))
-                del hist[:-HAUL_TICKS]
-            elif "_xy_hist" in p:
-                del p["_xy_hist"]
-            standing = self._underfoot(cells)
-            if standing:
-                # STOOD ON SOMETHING — but a body is not only its own weight.
-                # What it holds up rides on the same two feet, and a man
-                # dangling from an arm hangs well beyond the toes.
-                over = self._pulled_over(p, cells)
-                why = "is pulled off their feet by what they are holding"
-                if over is None:
-                    # AND A BODY CAN OVERBALANCE ALL BY ITSELF. Balance was
-                    # only ever asked about what a man was CARRYING, so a man
-                    # carrying nothing could not fall over however he stood —
-                    # which nobody noticed while a body was one rigid block,
-                    # because a block that stands up straight has its weight
-                    # over its feet by construction. Give it a waist and the
-                    # hole opens: measured, a man bent 46 degrees with his head
-                    # fourteen voxels past his toes stood there indefinitely.
-                    over = self._overbalanced(p, cells)
-                    if over is not None and landed_v is not None:
-                        # He came down with this speed, onto a place that
-                        # does not hold his weight: it goes into the turn
-                        # he makes (a landing that leaves him balanced
-                        # spends it, as it always did).
-                        p["_v"] = landed_v
-                        over = self._overbalanced(p, cells) or over
-                    if over is None:
-                        cr = p.get("_cr")
-                        if cr is not None and cr[0] == self.tick and \
-                                self.body_contact and not p.get("_cr_ev"):
-                            # THE BODY KEPT ITS FEET WITHOUT A STEP (Hof's
-                            # counter-rotation, a hand on a wall): written
-                            # down as the reflex's own act
-                            p["_cr_ev"] = True
-                            self._reflex_fire(
-                                p, "balance", "stands",
-                                f"{p['name']} flings out their arms and keeps their feet"
-                                if len(cr[1]) == 1 else
-                                f"{p['name']} puts a hand on {cr[1][-1][8:]} and keeps their feet",
-                                result="steadied", how="+".join(cr[1]))
-                        if p.get("_reflex") or p.get("_v"):
-                            self._steadied(p, cells)
-                        continue
-                    why = "overbalances"
-                    # LEANING ON WHAT STOPPED HIS LAST FALL IS NOT GOING OVER
-                    # AGAIN. A fall that the room cut short (a wall, a table)
-                    # leaves him propped (`_land_body`), and nothing about his
-                    # weight has changed until he moves: tipping him again
-                    # every few ticks was a man in the air for ever.
-                    #
-                    # ONLY THE WAY IT STOPPED HIM. What stopped the fall is
-                    # on that side; his weight going over the OTHER way (a
-                    # man stood back up on another man's shoulder, past the
-                    # shoulder's far edge) is held by nothing, and he goes.
-                    way = p.get("_propped_way")
-                    if p.get("_propped") == tuple(
-                            int(v) for v in cells.min(axis=0)) and (
-                            way is None or over[way[0]] * way[1] > 0.0):
-                        continue
-                    # THE REFLEX FIRST: a body that is over its base does not
-                    # simply go over. Unload the foot that is over nothing,
-                    # step to firm ground, take hold of a hold, else fall
-                    # (`_balance_reflex`).
-                    if self._balance_reflex(p, cells, over):
-                        continue
-                # AND THE ARM COMES DOWN — all the way, at once. You cannot
-                # keep a thing at arm's length while it is taking you over: the
-                # reach is the first thing to go, which shortens the lever,
-                # which is why a man goes over ONCE instead of being thrown off
-                # his feet again on every tick he spends back on them.
-                #
-                # ALL THE WAY, and not a tick at a time. Holding a limb out is
-                # work a standing body does, and a body going over has stopped
-                # doing it — the arm falls, it does not unwind at a shoulder's
-                # pace. Dropping only the INTENTION left `_law_pose` to walk the
-                # angle home, and since the flesh waits at every angle the
-                # lattice cannot draw, the man landed with the weight still out
-                # and went over a second time, and a third.
-                p["reach"] = {}
-                came_down = False
-                for limb in list(p.get("pose") or {}):
-                    if self._repose(p, limb, 0.0) == "moved":
-                        (p["pose"]).pop(limb, None)
-                        (p.get("drawn") or {}).pop(limb, None)
-                        came_down = True
-                if came_down:
-                    # AND HE IS NOT WHERE HE WAS A MOMENT AGO. `cells` was
-                    # read before the arm came down, so it named the cells
-                    # the arm had just left (air now) and not the ones it
-                    # went to: he went over and his arm stayed on the floor,
-                    # a man and an arm apart until the arm was swung again
-                    # (fuzzer seed 6: 44 cells of him left behind at t40,
-                    # [342, 18] at t43). Read him again.
-                    comp, sl = self._person_cells(p)
-                    if comp is None or not comp.any():
-                        continue
-                    cells = self._claim_cells(p, comp, sl)
-            else:
-                h = holders.get(p["name"])
-                if h is not None and self._grip_holds(h, cells):
-                    continue                  # he HANGS from the grip: a hand
-                                              # that can lift him can hold him
-                # ...but is anything still touching? Only what BEARS him
-                # counts, and what he carries is not what carries him: a
-                # hand over a block he holds is not a ledge (fuzzer seed 119
-                # was set down on the thing in his hand every third tick).
-                foot, _grips = self._footing(p, cells)
-                if len(foot):
-                    kg = self.smass[tuple(cells.T)]
-                    tot = max(float(kg.sum()), 1e-9)
-                    over = (float((cells[:, 0] * kg).sum()) / tot
-                            - float(foot[:, 0].mean()),
-                            float((cells[:, 1] * kg).sum()) / tot
-                            - float(foot[:, 1].mean()))
-            body = None
-            if over is not None and standing:
-                # GOING OVER IS A TURN ABOUT THE EDGE OF THE BASE, under real
-                # g (`_tip`), not a hop: the weight swings out over what
-                # holds it up and the body arrives where a rigid thing of its
-                # inertia would.
-                body = self._tip_over(p, cells, over)
-                if body is False:
-                    continue                  # wedged against the world
-            if body is None:
-                # NOT STANDING ON ANYTHING (his soles are over air; only a
-                # forearm is on the lip): he cannot turn about the lip as a
-                # rigid body, because the rest of him hangs against the face
-                # of it. He goes off it moving outward as well as down, the
-                # speed a rotation about that edge would have given him by
-                # the time he cleared it (v^2 = 2 g overhang): without it he
-                # dropped a voxel onto the rock his arm had been on and was
-                # set back down in the same place, three times a second.
-                vel = [0.0, 0.0, 0.0]
-                if over is not None:
-                    ox, oy = over
-                    axis, o = (0, ox) if abs(ox) >= abs(oy) else (1, oy)
-                    vel[axis] = float(np.sign(o) * np.sqrt(
-                        2.0 * GRAVITY * abs(o) * 0.1 * self.scale))
-                body = self._launch(cells, vel, owner=p["name"])
-            falls_ev = self.emit("falls", actor=p["pid"], why=why,
-                                  text=f"{p['name']} {why}",
-                                  to=p, site="footing:falls")
-            # SO A BLOW THIS BODY LANDS CAN BE BLAMED ON THE FALL, not on the
-            # faller -- the attribution rule for a whole-body fall (3.4):
-            # `hits` gets actor None, the faller as instrument, and this as
-            # cause.
-            body["falls_ev"] = falls_ev.id
+        return cells
+
+    def _footing_unsupported(self, p, cells, holders):
+        """A body whose soles are over nothing: (hangs, over). `hangs` is True
+        when he hangs from a grip that can hold him; else `over` is how far his
+        weight is past what still touches him (None when nothing does)."""
+        over = None
+        h = holders.get(p["name"])
+        if h is not None and self._grip_holds(h, cells):
+            return True, over     # he HANGS from the grip: a hand
+                                  # that can lift him can hold him
+        # ...but is anything still touching? Only what BEARS him
+        # counts, and what he carries is not what carries him: a
+        # hand over a block he holds is not a ledge (fuzzer seed 119
+        # was set down on the thing in his hand every third tick).
+        foot, _grips = self._footing(p, cells)
+        if len(foot):
+            kg = self.smass[tuple(cells.T)]
+            tot = max(float(kg.sum()), 1e-9)
+            over = (float((cells[:, 0] * kg).sum()) / tot
+                    - float(foot[:, 0].mean()),
+                    float((cells[:, 1] * kg).sum()) / tot
+                    - float(foot[:, 1].mean()))
+        return False, over
+
+    def _footing_go_over(self, p, cells, over, standing, why):
+        """The body goes over: tipped about the edge of its base when it stood,
+        else launched off the lip, and the fall written down."""
+        body = None
+        if over is not None and standing:
+            # GOING OVER IS A TURN ABOUT THE EDGE OF THE BASE, under real
+            # g (`_tip`), not a hop: the weight swings out over what
+            # holds it up and the body arrives where a rigid thing of its
+            # inertia would.
+            body = self._tip_over(p, cells, over)
+            if body is False:
+                return                  # wedged against the world
+        if body is None:
+            # NOT STANDING ON ANYTHING (his soles are over air; only a
+            # forearm is on the lip): he cannot turn about the lip as a
+            # rigid body, because the rest of him hangs against the face
+            # of it. He goes off it moving outward as well as down, the
+            # speed a rotation about that edge would have given him by
+            # the time he cleared it (v^2 = 2 g overhang): without it he
+            # dropped a voxel onto the rock his arm had been on and was
+            # set back down in the same place, three times a second.
+            vel = [0.0, 0.0, 0.0]
+            if over is not None:
+                ox, oy = over
+                axis, o = (0, ox) if abs(ox) >= abs(oy) else (1, oy)
+                vel[axis] = float(np.sign(o) * np.sqrt(
+                    2.0 * GRAVITY * abs(o) * 0.1 * self.scale))
+            body = self._launch(cells, vel, owner=p["name"])
+        falls_ev = self.emit("falls", actor=p["pid"], why=why,
+                             text=f"{p['name']} {why}",
+                             to=p, site="footing:falls")
+        # SO A BLOW THIS BODY LANDS CAN BE BLAMED ON THE FALL, not on the
+        # faller -- the attribution rule for a whole-body fall (3.4):
+        # `hits` gets actor None, the faller as instrument, and this as
+        # cause.
+        body["falls_ev"] = falls_ev.id
 
     # ── the balance reflex (the contract is in reflex.py) ───────────────────
     def _steadied(self, p, own):

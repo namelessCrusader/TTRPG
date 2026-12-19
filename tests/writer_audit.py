@@ -27,7 +27,7 @@ from src.voxel import bricks as B
 WRITERS = [
     ("edgewear", "_deposit"), ("fields", "_fluid_commit"), ("fields", "set_fluid"), ("fields", "set_solid"),
     ("fluids", "_deposit_drop"), ("fluids", "_fly_drops"), ("fluids", "_move_fluid"), ("fluids", "_move_mixed"),
-    ("fluids", "_splash"), ("heat", "_burn_cells"), ("heat", "_law_skin_water"), ("heatmix", "_clear_fluid"),
+    ("fluids", "_splash"), ("heat", "_burn_oil"), ("heat", "_burn_solid_apply"), ("heat", "_law_skin_water"), ("heatmix", "_clear_fluid"),
     ("heatmix", "_store_fvol"), ("matlaws", "spall_pass"), ("matterchange", "matter_change"),
     ("reactions", "_edit_lump"), ("support", "_shatter"), ("things", "_unmake_at_rest"),
     ("wetmix", "_apply_face"), ("wetmix", "_ice_level"), ("wetmix", "_law_boil"), ("wetmix", "_surface_sinks"),
