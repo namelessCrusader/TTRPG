@@ -22,7 +22,7 @@ from lab.mindL import b3r as R
 from lab.mindL import b3s as S
 from lab.mindL import b3t as T
 
-SCR = Path("/home/nisargparikh/.cache/mark1-build/mindL6/B3U")
+SCR = Path(os.environ.get("MARK1_WORK") or os.path.expanduser("~/.cache/mark1-build")) / "mindL6/B3U"
 CHT = SCR / "childhoods"
 RES = Path(__file__).resolve().parents[1] / "results" / "mindL6" / "B3U"
 SEEDS = (11, 12, 13, 14, 15, 16)

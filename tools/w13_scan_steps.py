@@ -28,7 +28,7 @@ os.environ["PYTHONHASHSEED"] = "0"
 os.environ["MARK1_REPO"] = REPO
 sys.path.insert(0, REPO)
 sys.path.insert(0, os.path.join(REPO, "tools"))
-RESULTS = os.environ.get("W13_RESULTS", "/home/nisargparikh/.cache/mark1-build/w13/M/results.json")
+RESULTS = os.environ.get("W13_RESULTS", os.path.join(os.environ.get("MARK1_WORK") or os.path.expanduser("~/.cache/mark1-build"), "w13/M/results.json"))
 KEY = "scan_steps"
 
 import numpy as np                                                # noqa: E402

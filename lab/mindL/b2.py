@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
-SCR = Path("/home/nisargparikh/.cache/mark1-build/mindL6/B2")
+SCR = Path(os.environ.get("MARK1_WORK") or os.path.expanduser("~/.cache/mark1-build")) / "mindL6/B2"
 CH = SCR / "childhoods"
 RES = Path(__file__).resolve().parents[1] / "results" / "mindL6" / "B2"
 SEEDS = tuple(range(11, 26))

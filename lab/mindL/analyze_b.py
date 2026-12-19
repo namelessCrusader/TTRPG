@@ -1,11 +1,12 @@
 """Stage B tables (mindL5). lab/.venv/bin/python -m lab.mindL.analyze_b  -> prints, writes tables.txt and tables.json in results/mindL5/B"""
+import os
 import json
 from pathlib import Path
 
 import numpy as np
 from scipy import stats
 
-SCR = Path("/home/nisargparikh/.cache/mark1-build/mindL5/B")
+SCR = Path(os.environ.get("MARK1_WORK") or os.path.expanduser("~/.cache/mark1-build")) / "mindL5/B"
 RES = Path(__file__).resolve().parents[1] / "results" / "mindL5" / "B"
 SEEDS = list(range(11, 41))
 FAM = ["Jon", "Mara", "Pip", "Gran"]

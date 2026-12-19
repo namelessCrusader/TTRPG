@@ -24,7 +24,7 @@ import time
 HERE = os.path.dirname(os.path.realpath(__file__))
 REPO = os.path.realpath(os.environ.get("MARK1_REPO", os.path.dirname(HERE)))
 sys.path.insert(0, REPO)
-RESULTS = os.environ.get("W13_RESULTS", "/home/nisargparikh/.cache/mark1-build/w13/M/results.json")
+RESULTS = os.environ.get("W13_RESULTS", os.path.join(os.environ.get("MARK1_WORK") or os.path.expanduser("~/.cache/mark1-build"), "w13/M/results.json"))
 KEY = "route_bench"
 
 import numpy as np                                                # noqa: E402

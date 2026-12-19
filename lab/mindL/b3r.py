@@ -19,7 +19,7 @@ os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
 from lab.mindL import b2 as B2
 from lab.mindL import b3 as B3
 
-SCR = Path("/home/nisargparikh/.cache/mark1-build/mindL6/B3R")
+SCR = Path(os.environ.get("MARK1_WORK") or os.path.expanduser("~/.cache/mark1-build")) / "mindL6/B3R"
 CH = SCR / "childhoods"
 RES = Path(__file__).resolve().parents[1] / "results" / "mindL6" / "B3R"
 SEEDS, NIGHTS, CHILD_NIGHTS, PEOPLE = B2.SEEDS, B2.NIGHTS, B2.CHILD_NIGHTS, B2.PEOPLE

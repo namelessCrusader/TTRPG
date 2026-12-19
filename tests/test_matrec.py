@@ -29,7 +29,7 @@ ROOT = os.path.dirname(HERE)
 ORACLE = os.path.join(HERE, "data", "matrec_oracle_base19.json")
 TOOL = os.path.join(ROOT, "tools", "matrec_extract.py")
 SOURCED = os.path.join(HERE, "data", "sourced_numbers.json")
-WORK = os.environ.get("W13_WORK", "/home/nisargparikh/.cache/mark1-build/w13/A-T9a")
+WORK = os.environ.get("W13_WORK", os.path.join(os.environ.get("MARK1_WORK") or os.path.expanduser("~/.cache/mark1-build"), "w13/A-T9a"))
 
 
 def _tool():

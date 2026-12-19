@@ -40,7 +40,7 @@ sys.path.insert(0, HERE)
 
 import w13_manifest as M   # noqa: E402
 
-MARK = os.environ.get("MARK1_BUILD", "/home/nisargparikh/.cache/mark1-build")
+MARK = os.environ.get("MARK1_BUILD", os.environ.get("MARK1_WORK") or os.path.expanduser("~/.cache/mark1-build"))
 DEFAULT_BASE = os.path.join(MARK, "base18")
 LOCK = os.path.join(MARK, "test.lock")
 CAP = os.path.join(MARK, "cap.sh")

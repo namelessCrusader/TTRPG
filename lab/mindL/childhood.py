@@ -21,6 +21,7 @@ WHAT THE CHILD IS GIVEN (all from the library answer, D-c to D-e; (u) where mark
          told verb as known). The weight of what is told never grows past TOLD_CAP = 9 pseudo-counts a verb (u: three tellings), so experience always overrides.
   WATCHED. The mind's own watching (letter W) is on, with the weight of the watcher's AGE (drives2.watch_weight: nothing at birth; the child's outcome weight, falling to the adult's).
 LENGTH. The childhood is CHILD_NIGHTS nights long (30 or 90 here; a night is a day, so the real childhood is thousands: u; run two lengths as a sensitivity check). Ages run linearly
+import os
 from AGE0 = 1 to AGE1 = 12 over the nights.
 
     lab/.venv/bin/python -m lab.mindL.childhood  <seed> <person> <nights>      (one childhood, cached)
@@ -56,7 +57,7 @@ AGE0, AGE1 = 1.0, 12.0
 TEACH_PER_HOUR, TURN_MIN, PEER_SHARE = 7.0, 4.8, 0.75
 N_PEERS, RECENT, TOLD_CAP = 2, 12, 9.0
 WATER_ROOM = "the yard"
-SCR = Path("/home/nisargparikh/.cache/mark1-build/mindL6/B1/childhoods")
+SCR = Path(os.environ.get("MARK1_WORK") or os.path.expanduser("~/.cache/mark1-build")) / "mindL6/B1/childhoods"
 
 
 def errand_chance(sex, age):

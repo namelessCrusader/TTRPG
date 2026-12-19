@@ -1,5 +1,6 @@
 """Fam6 gate (ii) and (iii) on CONTROLLED pasts (mindL5 stage A). Same exposure for every pair; only who lived with whom and who was seen
 caring differs. lab/.venv/bin/python -m lab.mindL.gate_kin   (seconds; no world is run)."""
+import os
 import copy
 import json
 import math
@@ -12,7 +13,7 @@ import scipy.stats as st
 from lab.mindL import household as H
 from lab.mindL.concerns2 import CN2, KinConcerns, dials
 
-SCR = Path("/home/nisargparikh/.cache/mark1-build/mindL5/A")
+SCR = Path(os.environ.get("MARK1_WORK") or os.path.expanduser("~/.cache/mark1-build")) / "mindL5/A"
 RES = Path(__file__).resolve().parents[1] / "results" / "mindL5" / "A"
 N = 30
 

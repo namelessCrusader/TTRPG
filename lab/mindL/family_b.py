@@ -9,8 +9,8 @@ import time
 from pathlib import Path
 
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
-A = Path("/home/nisargparikh/.cache/mark1-build/mindL5/A")
-SCR = Path("/home/nisargparikh/.cache/mark1-build/mindL5/B")
+A = Path(os.environ.get("MARK1_WORK") or os.path.expanduser("~/.cache/mark1-build")) / "mindL5/A"
+SCR = Path(os.environ.get("MARK1_WORK") or os.path.expanduser("~/.cache/mark1-build")) / "mindL5/B"
 SEEDS = tuple(range(11, 41))
 SAMPLE_SEEDS = (101, 102, 103)
 FLOW_NIGHTS = 45

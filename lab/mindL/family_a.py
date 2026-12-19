@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
-SCR = Path("/home/nisargparikh/.cache/mark1-build/mindL5/A")
+SCR = Path(os.environ.get("MARK1_WORK") or os.path.expanduser("~/.cache/mark1-build")) / "mindL5/A"
 RES = Path(__file__).resolve().parents[1] / "results" / "mindL5" / "A"
 SAMPLE_SEEDS = (101, 102, 103)
 TWIN_SEEDS = (1, 2, 3)

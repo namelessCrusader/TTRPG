@@ -31,7 +31,7 @@ ROOT = os.path.dirname(HERE)
 ORACLE = os.path.join(HERE, "data", "matrec_oracle_base19.json")
 ORACLE18 = os.path.join(HERE, "data", "matrec_oracle_base18.json")     # kept: the tree before wave 12
 TOOL = os.path.join(ROOT, "tools", "matrec_extract.py")
-BASE18 = os.environ.get("W13_BASE18", "/home/nisargparikh/.cache/mark1-build/base18")
+BASE18 = os.environ.get("W13_BASE18", os.path.join(os.environ.get("MARK1_WORK") or os.path.expanduser("~/.cache/mark1-build"), "base18"))
 
 _spec = importlib.util.spec_from_file_location("matrec_extract_tool", TOOL)
 X = importlib.util.module_from_spec(_spec)

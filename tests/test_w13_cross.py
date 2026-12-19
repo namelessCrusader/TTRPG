@@ -33,7 +33,7 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 VOX = os.path.join(ROOT, "src", "voxel")
-MARK = os.environ.get("MARK1_BUILD", "/home/nisargparikh/.cache/mark1-build")
+MARK = os.environ.get("MARK1_BUILD", os.environ.get("MARK1_WORK") or os.path.expanduser("~/.cache/mark1-build"))
 
 
 def _load_manifest():

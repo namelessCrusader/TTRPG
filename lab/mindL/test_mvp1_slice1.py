@@ -18,7 +18,7 @@ from lab.mindL import reader
 from lab.mindL import seam_adapter as SA
 from lab.mindL.mind import Mind
 
-B3U_CH = Path("/home/nisargparikh/.cache/mark1-build/mindL6/B3U/childhoods")
+B3U_CH = Path(os.environ.get("MARK1_WORK") or os.path.expanduser("~/.cache/mark1-build")) / "mindL6/B3U/childhoods"
 CN2 = {**SA.ADULT, **SA.B3U_CFG, "concerns": "cn2"}        # the childhood learner of B3U (b3u.CHILD_CFG on childhood.LEARNER)
 
 

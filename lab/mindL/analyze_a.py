@@ -1,10 +1,11 @@
 """Stage A analysis: gate (i) twins, noise floor, step-size drift, care flows.  lab/.venv/bin/python -m lab.mindL.analyze_a"""
+import os
 import json
 from pathlib import Path
 import numpy as np
 from lab.mindL import household as H
 
-SCR = Path("/home/nisargparikh/.cache/mark1-build/mindL5/A")
+SCR = Path(os.environ.get("MARK1_WORK") or os.path.expanduser("~/.cache/mark1-build")) / "mindL5/A"
 RES = Path(__file__).resolve().parents[1] / "results" / "mindL5" / "A"
 SEEDS = (1, 2, 3)
 
